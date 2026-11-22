@@ -4,11 +4,10 @@
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { RoleEntity, RoleEntitySchema } from './../entity/role'
+import { RoleEntity, RoleEntitySchema, RoleExistsException, RoleNotFoundException } from './../entity/role'
 
 export const RoleUpdateSchema = RoleEntitySchema.pick({
   id: true
@@ -25,7 +24,13 @@ export class RoleUpdateUsecase implements IUsecase {
     const role = await this.roleRepository.findById(input.id)
 
     if (!role) {
-      throw new ApiNotFoundException('roleNotFound')
+      throw new RoleNotFoundException({ identifier: input.id })
+    }
+
+    const roleExists = await this.roleRepository.existsOnUpdate({ name: input.name }, input.id)
+
+    if (roleExists) {
+      throw new RoleExistsException({ identifier: input.name })
     }
 
     role.merge(input)

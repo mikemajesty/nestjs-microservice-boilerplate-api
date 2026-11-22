@@ -5,11 +5,10 @@ import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ICatGetById } from '@/modules/cat/interfaces'
-import { ApiNotFoundException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
-import { CatEntity, CatEntitySchema } from '../../entity/cat'
+import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
 import { CatGetByIdInput, CatGetByIdUsecase } from '../cat-get-by-id'
 
@@ -53,7 +52,7 @@ describe(CatGetByIdUsecase.name, () => {
   test('when cat not found, should expect an error', async () => {
     repository.findById = TestUtils.mockResolvedValue<CatEntity>(null)
 
-    await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(CatNotFoundException)
   })
 
   const mock = new ZodMockSchema(CatEntitySchema)

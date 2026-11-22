@@ -2,16 +2,16 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  */
 import {
-    ClientSession,
-    Document,
-    InsertManyOptions,
-    Model,
-    MongooseUpdateQueryOptions,
-    PaginateModel,
-    QueryOptions,
-    SaveOptions,
-    UpdateQuery,
-    UpdateWithAggregationPipeline
+  ClientSession,
+  Document,
+  InsertManyOptions,
+  Model,
+  MongooseUpdateQueryOptions,
+  PaginateModel,
+  QueryOptions,
+  SaveOptions,
+  UpdateQuery,
+  UpdateWithAggregationPipeline
 } from 'mongoose'
 
 import { DateUtils } from '@/utils/date'
@@ -23,17 +23,17 @@ import { PaginationInput, PaginationOutput, PaginationUtils } from '@/utils/pagi
 
 import { IRepository } from '../adapter'
 import {
-    CreatedModel,
-    CreatedOrUpdateModel,
-    DatabaseOperationCommand,
-    EntityConstructor,
-    FilterQueryFilter,
-    JoinType,
-    MakePartialFilter,
-    RemovedModel,
-    UpdatedModel
+  CreatedModel,
+  CreatedOrUpdateModel,
+  DatabaseOperationCommand,
+  EntityConstructor,
+  FilterQueryFilter,
+  JoinType,
+  MakePartialFilter,
+  RemovedModel,
+  UpdatedModel
 } from '../types'
-import { validateFindByCommandsFilter, WithDatabaseErrorContext } from '../util'
+import { validateFindByCommandsFilter, WithDatabaseErrorContext } from '../utils'
 
 export class MongoRepository<
   TModel extends Document = Document,
@@ -107,7 +107,7 @@ export class MongoRepository<
   ): Promise<CreatedOrUpdateModel> {
     const doc = document as { id: string | number }
     if (!doc['id']) {
-      throw new ApiBadRequestException('id is required')
+      throw new ApiBadRequestException({ message: 'id is required', metadata: { code: 'CREATE_OR_UPDATE_MISSING_ID' } })
     }
 
     const exists = await this.findById(doc['id'])

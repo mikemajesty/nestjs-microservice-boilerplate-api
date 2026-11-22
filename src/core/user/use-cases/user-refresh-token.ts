@@ -1,13 +1,13 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
+import { RoleNotFoundException } from '@/core/role/entity/role'
 import { ISessionAdapter } from '@/libs/session'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { UserEntity } from '../entity/user'
+import { UserEntity, UserNotFoundException } from '../entity/user'
 import { IUserRepository } from '../repository/user'
 
 export const RefreshTokenSchema = Schema.object({ refreshToken: Schema.string().trim().min(1) })
@@ -27,11 +27,11 @@ export class RefreshTokenUsecase implements IUsecase {
     const user = await this.userRepository.findOneWithRelation({ id: userId }, { roles: true })
 
     if (!user) {
-      throw new ApiNotFoundException('userNotFound')
+      throw new UserNotFoundException({ identifier: userId })
     }
 
     if (!user.roles.length) {
-      throw new ApiNotFoundException('roleNotFound')
+      throw new RoleNotFoundException()
     }
 
     return user

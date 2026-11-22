@@ -38,8 +38,8 @@ export class UserController {
   @Put(':id')
   @Version('1')
   @Permission('user:update')
-  async update(@Req() { body, user, tracing, params }: ApiRequest): Promise<UserUpdateOutput> {
-    return this.updateUsecase.execute({ ...body, id: params.id } as UserUpdateInput, { user, tracing })
+  async update(@Req() { body, params }: ApiRequest): Promise<UserUpdateOutput> {
+    return this.updateUsecase.execute({ ...body, id: params.id } as UserUpdateInput)
   }
 
   @Get()

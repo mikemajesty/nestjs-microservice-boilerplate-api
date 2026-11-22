@@ -15,7 +15,7 @@ export abstract class IUserCreate implements IUsecase {
 }
 
 export abstract class IUserUpdate implements IUsecase {
-  abstract execute(input: UserUpdateInput, trace: ApiTracingInput): Promise<UserUpdateOutput>
+  abstract execute(input: UserUpdateInput): Promise<UserUpdateOutput>
 }
 
 export abstract class IUserList implements IUsecase {

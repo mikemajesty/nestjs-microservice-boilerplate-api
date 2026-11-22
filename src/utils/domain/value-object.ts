@@ -10,7 +10,10 @@ export const BaseValueObject = <T>(schema: BaseZodType) => {
   abstract class ValueObject {
     protected constructor(value: T) {
       if (!schema) {
-        throw new ApiUnprocessableEntityException(`${this.constructor.name} required a schema`)
+        throw new ApiUnprocessableEntityException({
+          message: `${this.constructor.name} required a schema`,
+          metadata: { code: 'VALUE_OBJECT_SCHEMA_REQUIRED' }
+        })
       }
 
       const parsed = schema.parse(value) as T

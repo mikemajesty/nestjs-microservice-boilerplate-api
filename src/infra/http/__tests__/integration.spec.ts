@@ -148,7 +148,6 @@ describe(HttpService.name, () => {
   beforeEach(() => {
     TestUtils.clearMocks()
     http = new HttpService(logger)
-    // Full jitter delay = random * 2^retry * 1000. Zero keeps retry tests fast by default.
     TestUtils.spyOn(Math, 'random').mockReturnValue(0)
   })
 
@@ -166,6 +165,15 @@ describe(HttpService.name, () => {
       server.alwaysReply({ status: 503 })
 
       const error = await captureError(http.request().get(server.url).execute())
+
+      expect(error.statusCode).toBe(503)
+      expect(server.attempts).toHaveLength(1)
+    })
+
+    test('when a POST is executed without .retry(), should not retry even on a retryable status', async () => {
+      server.alwaysReply({ status: 503 })
+
+      const error = await captureError(http.request().post(server.url, { name: 'john' }).execute())
 
       expect(error.statusCode).toBe(503)
       expect(server.attempts).toHaveLength(1)
@@ -398,7 +406,6 @@ describe(HttpService.name, () => {
 
       await http.request().get(server.url).retry({ retries: 1 }).execute()
 
-      // HTTP-date has second precision, so the wait is between 1s and 2s.
       expect(server.attempts[1].at - server.attempts[0].at).toBeGreaterThanOrEqual(900)
     })
 
@@ -432,7 +439,6 @@ describe(HttpService.name, () => {
 
   describe('retry budget', () => {
     test('when a retry budget is configured, should keep attempts and backoff within it', async () => {
-      // Worst-case jitter: the first retry waits the full 2000ms.
       TestUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.alwaysReply({ status: 503, delayMs: 600 })
       const retryBudgetMs = 3000
@@ -447,7 +453,6 @@ describe(HttpService.name, () => {
     })
 
     test('when calculating the retry budget, should account for every attempt', async () => {
-      // Delays: 200ms, 400ms, 800ms. Fast failures should fit several retries in the budget.
       TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
       server.alwaysReply({ status: 503, delayMs: 100 })
       const retryBudgetMs = 1200
@@ -456,13 +461,11 @@ describe(HttpService.name, () => {
         captureError(http.request().get(server.url).retry({ retries: 5, retryBudgetMs }).execute())
       )
 
-      // 100 + 200 + 100 + 400 + 100 = 900ms; the next 800ms backoff no longer fits.
       expect(server.attempts).toHaveLength(3)
       expect(elapsedMs).toBeLessThan(retryBudgetMs + TIMING_TOLERANCE_MS)
     })
 
     test('when jitter changes the retry delay, should schedule using the actual delay', async () => {
-      // Delays: 200ms, 400ms, 800ms. With the default 4000ms budget all three retries fit.
       TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
       server.alwaysReply({ status: 503, delayMs: 100 })
 
@@ -472,8 +475,6 @@ describe(HttpService.name, () => {
     })
 
     test('when a retry attempt would exceed the budget, should abort it', async () => {
-      // 600ms failure + 2000ms backoff = 2600ms; only ~400ms of the 3000ms budget is left for
-      // the retry, while the server would only answer it after 2000ms.
       TestUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.replyWith({ status: 503, delayMs: 600 }).alwaysReply({ status: 200, delayMs: 2000 })
       const retryBudgetMs = 3000
@@ -488,7 +489,6 @@ describe(HttpService.name, () => {
     })
 
     test('when retryBudgetMs exceeds DEPENDENCY_TIMEOUT_MS, should cap it', async () => {
-      // HTTP_REQUEST_TIMEOUT_MS=5000 in tests -> DEPENDENCY_TIMEOUT_MS=4000.
       TestUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.alwaysReply({ status: 503, delayMs: 1500 })
       const dependencyTimeoutMs = TimeoutBudget.DEPENDENCY_TIMEOUT_MS
@@ -503,8 +503,6 @@ describe(HttpService.name, () => {
     })
 
     test('when the inbound deadline expires during retries, should stop retrying', async () => {
-      // Delays: 200ms, 400ms, 800ms. Without a deadline all 3 retries fit in the 4000ms budget;
-      // with 1000ms left the third backoff no longer fits.
       TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
       server.alwaysReply({ status: 503, delayMs: 100 })
       const deadlineMs = 1000
@@ -750,7 +748,6 @@ describe(HttpService.name, () => {
   })
 
   describe('payload size limits', () => {
-    // JSON body of roughly `size` bytes.
     const bodyOfSize = (size: number) => ({ data: 'x'.repeat(size) })
 
     test('when a default response limit is configured, should apply it to the HttpService instance', () => {
@@ -784,8 +781,6 @@ describe(HttpService.name, () => {
     })
 
     test('when an oversized response has a retryable 5xx status, should not retry it', async () => {
-      // Size errors have no response, so their fallback status (500) and the converted one (502)
-      // are both in the retry list here: the size check must win anyway.
       server.alwaysReply({ status: 200, body: bodyOfSize(ByteSize.fromKilobytes(4)) })
 
       await captureError(
@@ -801,7 +796,6 @@ describe(HttpService.name, () => {
     })
 
     test('when a gzip response is decompressed, should enforce the limit on its decompressed size', async () => {
-      // Highly compressible: tiny on the wire, 64KB once decompressed.
       server.alwaysReply({ status: 200, body: bodyOfSize(ByteSize.fromKilobytes(64)), gzip: true })
 
       const error = await captureError(
@@ -850,7 +844,6 @@ describe(HttpService.name, () => {
       expect(error).toBeInstanceOf(ApiInternalServerException)
       expect(error.message).toContain('maxBodyLength')
       expect(server.attempts).toHaveLength(0)
-      // The body never reaches the server, so the retry is only observable through the logs.
       expect(logger.warn).not.toHaveBeenCalledWith(
         expect.objectContaining({ message: expect.stringContaining('Retry scheduled') })
       )
@@ -1006,7 +999,6 @@ describe(HttpService.name, () => {
       expect(attemptsA).toHaveLength(3)
       expect(attemptsA[0].headers['x-a']).toBe('a')
 
-      // /b did not inherit the 200ms timeout, the retry or the x-a header.
       expect(errorB.statusCode).toBe(503)
       expect(attemptsB).toHaveLength(1)
       expect(attemptsB[0].headers['x-base']).toBe('base')

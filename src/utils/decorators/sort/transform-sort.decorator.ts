@@ -24,7 +24,11 @@ export function TransformSort<T>(...allowedSortList: AllowedSort<T>[]) {
       Object.keys(input.sort || {}).forEach((key) => {
         const allowed = sortList.find((s) => s.name === key)
 
-        if (!allowed) throw new ApiBadRequestException(`sort ${key} not allowed, allowed list: ${sortList.join(', ')}`)
+        if (!allowed)
+          throw new ApiBadRequestException({
+            message: `sort ${key} not allowed, allowed list: ${sortList.join(', ')}`,
+            metadata: { code: 'DATABASE_SORT_NOT_ALLOWED' }
+          })
       })
 
       for (const allowedFilter of sortList) {

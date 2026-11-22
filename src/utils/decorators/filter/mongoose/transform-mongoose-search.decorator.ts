@@ -29,7 +29,9 @@ export function TransformMongooseSearch<T>(allowedFilterList: AllowedFilter<T>[]
       Object.keys(input.search || {}).forEach((key) => {
         const allowed = filterNameList.includes(key)
         if (!allowed)
-          throw new ApiBadRequestException(`filter ${key} not allowed, allowed list: ${filterNameList.join(', ')}`)
+          throw new MongoConvertSearchException({
+            message: `filter ${key} not allowed, allowed list: ${filterNameList.join(', ')}`
+          })
       })
 
       const IS_ARRAY_FILTER = 'object'
@@ -102,5 +104,12 @@ export function TransformMongooseSearch<T>(allowedFilterList: AllowedFilter<T>[]
       const result = originalMethod.apply(this, args)
       return result
     }
+  }
+}
+
+export class MongoConvertSearchException extends ApiBadRequestException {
+  static code = 'DATABASE_FILTER_NOT_ALLOWED'
+  constructor({ message }: { message: string }) {
+    super({ message, metadata: { code: MongoConvertSearchException.code } })
   }
 }

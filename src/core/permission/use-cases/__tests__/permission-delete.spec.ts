@@ -5,15 +5,15 @@ import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import {
-    PermissionDeleteInput,
-    PermissionDeleteSchema,
-    PermissionDeleteUsecase
+  PermissionDeleteInput,
+  PermissionDeleteSchema,
+  PermissionDeleteUsecase
 } from '@/core/permission/use-cases/permission-delete'
-import { RoleEntity, RoleEnum } from '@/core/role/entity/role'
 import { CreatedModel } from '@/infra/repository'
 import { IPermissionDelete } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
+import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
@@ -65,9 +65,15 @@ describe(PermissionDeleteUsecase.name, () => {
   })
 
   test('when permission has association with role, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>({
-      roles: [{ name: RoleEnum.BACKOFFICE } as RoleEntity]
-    })
+    const permission = new ZodMockSchema(PermissionEntitySchema)
+    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(
+      permission.generate({
+        overrides: {
+          name: MockUtils.PermissionName()
+        },
+        factory: (data) => new PermissionEntity(data)
+      })
+    )
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiConflictException)
   })
@@ -75,7 +81,7 @@ describe(PermissionDeleteUsecase.name, () => {
   test('when permission has no roles property, should delete successfully', async () => {
     const permissionWithoutRoles = new ZodMockSchema(PermissionEntitySchema).generate({
       overrides: {
-        name: 'name:permission',
+        name: MockUtils.PermissionName(),
         roles: undefined
       },
       factory: (data) => new PermissionEntity(data)
@@ -94,7 +100,7 @@ describe(PermissionDeleteUsecase.name, () => {
   const mock = new ZodMockSchema(PermissionEntitySchema)
   const permission = mock.generate({
     overrides: {
-      name: 'name:permission',
+      name: MockUtils.PermissionName(),
       roles: []
     },
     factory: (data) => new PermissionEntity(data)

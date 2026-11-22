@@ -40,7 +40,7 @@ export class AuthenticationGuard implements CanActivate {
     const isPublic = this.reflector.getAllAndOverride<boolean>(PUBLIC_GUARD, [context.getHandler(), context.getClass()])
 
     if (!isPublic) {
-      this.reject(request, 'no token provided')
+      this.reject({ request, message: 'no token provided', code: 'AUTH_TOKEN_MISSING' })
     }
 
     return true
@@ -60,7 +60,7 @@ export class AuthenticationGuard implements CanActivate {
     const [scheme, token] = tokenHeader.trim().split(/\s+/)
 
     if (scheme !== 'Bearer' || !token) {
-      this.reject(request, 'malformed authorization header')
+      this.reject({ request, message: 'malformed authorization header', code: 'AUTH_HEADER_MALFORMED' })
     }
 
     return token
@@ -70,19 +70,19 @@ export class AuthenticationGuard implements CanActivate {
     try {
       return await this.tokenService.verify<UserRequest>({ token })
     } catch {
-      this.reject(request, 'invalidToken')
+      this.reject({ request, message: 'invalid token', code: 'AUTH_TOKEN_INVALID' })
     }
   }
 
   private async ensureActiveSession(request: AppFastifyRequest, user: UserRequest): Promise<void> {
     if (!user.sid) {
-      this.reject(request, 'invalidToken')
+      this.reject({ request, message: 'invalid token', code: 'AUTH_TOKEN_INVALID' })
     }
 
     const active = await this.isSessionActive(request, user)
 
     if (!active) {
-      this.reject(request, 'you have been logged out')
+      this.reject({ request, message: 'session is no longer active', code: 'AUTH_SESSION_INACTIVE' })
     }
   }
 
@@ -90,12 +90,18 @@ export class AuthenticationGuard implements CanActivate {
     try {
       return await this.session.isActive({ userId: user.id, sessionId: user.sid })
     } catch {
-      this.reject(request, 'unable to verify session')
+      this.reject({ request, message: 'unable to verify session', code: 'AUTH_SESSION_UNVERIFIABLE' })
     }
   }
 
-  private reject(request: AppFastifyRequest, message: string): never {
-    finishTracingWithError(request, ApiUnauthorizedException.STATUS, message)
-    throw new ApiUnauthorizedException(message)
+  private reject({ request, message, code }: AuthenticationGuardRejectInput): never {
+    finishTracingWithError(request, ApiUnauthorizedException.STATUS, code)
+    throw new ApiUnauthorizedException({ message, metadata: { context: AuthenticationGuard.name, code } })
   }
+}
+
+export type AuthenticationGuardRejectInput = {
+  request: AppFastifyRequest
+  message: string
+  code: string
 }

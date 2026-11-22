@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { UserEntity, UserEntitySchema } from '@/core/user/entity/user'
+import { UserEntity, UserEntitySchema, UserNotFoundException } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import { SendEmailInput } from '@/infra/email'
 import { ISecretsAdapter } from '@/infra/secrets'
@@ -9,7 +9,6 @@ import { IEventAdapter } from '@/libs/event'
 import { EventNameEnum } from '@/libs/event/types'
 import { ITokenAdapter } from '@/libs/token'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { IDGeneratorUtils } from '@/utils/id-generator'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
@@ -38,7 +37,7 @@ export class ResetPasswordSendEmailUsecase implements IUsecase {
     const user = await this.userRepository.findOne({ email })
 
     if (!user) {
-      throw new ApiNotFoundException('user not found')
+      throw new UserNotFoundException()
     }
 
     const resetPassword = await this.resetPasswordRepository.findByIdUserId(user.id)

@@ -28,8 +28,10 @@ import { SecretsService } from './service'
           const message = zodError.issues
             .map((i: ZodExceptionIssue) => `${SecretsService.name}.${i.path.join('.')}: ${i.message}`)
             .join(',')
-          console.error(new ApiInternalServerException(message, { context: SecretsService.name }))
-          process.exit(1)
+          throw new ApiInternalServerException({
+            message,
+            metadata: { context: SecretsService.name, code: 'INVALID_SECRETS' }
+          })
         }
       },
       inject: [ConfigService]

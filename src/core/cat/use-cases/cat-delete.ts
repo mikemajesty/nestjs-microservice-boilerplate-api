@@ -3,12 +3,10 @@
  */
 import { ICatRepository } from '@/core/cat/repository/cat'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
-import { ApiTracingInput } from '@/utils/request'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { CatEntity, CatEntitySchema } from '../entity/cat'
+import { CatEntity, CatEntitySchema, CatNotFoundException } from '../entity/cat'
 
 export const CatDeleteSchema = CatEntitySchema.pick({
   id: true
@@ -18,17 +16,16 @@ export class CatDeleteUsecase implements IUsecase {
   constructor(private readonly catRepository: ICatRepository) {}
 
   @ValidateSchema(CatDeleteSchema)
-  async execute({ id }: CatDeleteInput, { tracing, user }: ApiTracingInput): Promise<CatDeleteOutput> {
+  async execute({ id }: CatDeleteInput): Promise<CatDeleteOutput> {
     const cat = await this.catRepository.findById(id)
 
     if (!cat) {
-      throw new ApiNotFoundException()
+      throw new CatNotFoundException({ identifier: id })
     }
 
     cat.deactivate()
 
     await this.catRepository.softRemove({ id: cat.id })
-    tracing.logEvent('cat-deleted', { action: 'deleted', by: user.id, entity: id })
 
     return cat.toData()
   }

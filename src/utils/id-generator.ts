@@ -4,7 +4,7 @@
 import { randomBytes, UUID } from 'crypto'
 import * as uuid from 'uuid'
 
-import { ApiUnauthorizedException } from './exception'
+import { ApiBadRequestException } from './exception'
 
 /**
  * ID Generator Utility Class
@@ -57,25 +57,25 @@ export class IDGeneratorUtils {
 
     if (version === 3) {
       if (!namespace) {
-        throw new ApiUnauthorizedException('Namespace is required for UUID version 3')
+        throw new ApiBadRequestException({ message: 'Namespace is required for UUID version 3' })
       }
       if (!uuid.validate(namespace)) {
-        throw new ApiUnauthorizedException('Invalid namespace UUID for UUID version 3')
+        throw new ApiBadRequestException({ message: 'Invalid namespace UUID for UUID version 3' })
       }
       return `${prefix}${uuid.v3(uuid.v4(), namespace)}${suffix}`
     }
 
     if (version === 5) {
       if (!namespace) {
-        throw new ApiUnauthorizedException('Namespace is required for UUID version 5')
+        throw new ApiBadRequestException({ message: 'Namespace is required for UUID version 5' })
       }
       if (!uuid.validate(namespace)) {
-        throw new ApiUnauthorizedException('Invalid namespace UUID for UUID version 5')
+        throw new ApiBadRequestException({ message: 'Invalid namespace UUID for UUID version 5' })
       }
       return `${prefix}${uuid.v5(uuid.v4(), namespace)}${suffix}`
     }
 
-    throw new ApiUnauthorizedException(`unsupported UUID version: ${version}`)
+    throw new ApiBadRequestException({ message: `unsupported UUID version: ${version}` })
   }
 
   /**

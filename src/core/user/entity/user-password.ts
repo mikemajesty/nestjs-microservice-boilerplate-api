@@ -33,7 +33,10 @@ export class UserPasswordEntity extends BaseEntity<UserPasswordEntity>() {
 
   async createPassword(): Promise<void> {
     if (PasswordUtils.isHash(this.password)) {
-      throw new ApiConflictException('Password is already hashed')
+      throw new ApiConflictException({
+        message: 'Password is already hashed',
+        metadata: { code: 'PASSWORD_ALREADY_HASHED' }
+      })
     }
 
     this.password = await PasswordUtils.hash(this.password)
@@ -44,8 +47,12 @@ export class UserPasswordEntity extends BaseEntity<UserPasswordEntity>() {
   }
 
   async verifyPassword(plainPassword: string): Promise<void> {
-    if (!(await this.matchesPassword(plainPassword))) {
-      throw new ApiBadRequestException('incorrectPassword')
+    const matchesPassword = await this.matchesPassword(plainPassword)
+    if (!matchesPassword) {
+      throw new ApiBadRequestException({
+        message: 'Incorrect password',
+        metadata: { code: 'INCORRECT_PASSWORD' }
+      })
     }
   }
 

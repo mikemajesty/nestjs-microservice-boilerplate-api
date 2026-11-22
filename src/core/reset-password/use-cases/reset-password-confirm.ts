@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { UserEntity } from '@/core/user/entity/user'
+import { UserEntity, UserNotFoundException } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import { IUserRepository } from '@/core/user/repository/user'
 import { SendEmailInput } from '@/infra/email'
@@ -10,7 +10,7 @@ import { EventNameEnum } from '@/libs/event/types'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
+import { ApiBadRequestException, ApiUnauthorizedException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
@@ -37,7 +37,10 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
     const samePassword = input.password === input.confirmPassword
 
     if (!samePassword) {
-      throw new ApiBadRequestException('passwords are different')
+      throw new ApiBadRequestException({
+        message: 'Passwords do not match',
+        metadata: { code: 'PASSWORDS_DO_NOT_MATCH' }
+      })
     }
 
     const user = await this.findUserByResetToken(input.token)
@@ -66,13 +69,13 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
     const isResetToken = token.purpose === RESET_PASSWORD_TOKEN_PURPOSE
 
     if (!isResetToken) {
-      throw new ApiUnauthorizedException('invalidToken')
+      throw new ApiUnauthorizedException({ message: 'invalid token', metadata: { code: 'TOKEN_INVALID' } })
     }
 
     const user = await this.userRepository.findOneWithRelation({ id: token.id }, { password: true })
 
     if (!user) {
-      throw new ApiNotFoundException('user not found')
+      throw new UserNotFoundException()
     }
 
     await this.ensurePendingToken(user.id, resetToken)
@@ -85,7 +88,7 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
     const isPendingToken = pending?.token === resetToken
 
     if (!isPendingToken) {
-      throw new ApiUnauthorizedException('token was expired')
+      throw new ApiUnauthorizedException({ message: 'token was expired', metadata: { code: 'TOKEN_EXPIRED' } })
     }
   }
 }

@@ -4,12 +4,11 @@
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { RoleEntitySchema } from '../entity/role'
+import { RoleEntitySchema, RoleNotFoundException } from '../entity/role'
 import { IRoleRepository } from '../repository/role'
 
 export const RoleDeletePermissionSchema = RoleEntitySchema.pick({
@@ -28,17 +27,13 @@ export class RoleDeletePermissionUsecase implements IUsecase {
     const role = await this.roleRepository.findOne({ id: input.id })
 
     if (!role) {
-      throw new ApiNotFoundException('roleNotFound')
+      throw new RoleNotFoundException({ identifier: input.id })
     }
 
     const permissions = await this.permissionRepository.findIn({ name: input.permissions })
 
-    for (const permission of input.permissions) {
-      const permissionExists = permissions.find((p) => p.name === permission)
-      if (!permissionExists) {
-        continue
-      }
-      role.removePermissionByName(permission)
+    for (const permission of permissions) {
+      role.removePermission((p) => p.name === permission.name)
     }
 
     await this.roleRepository.create(role.toData())

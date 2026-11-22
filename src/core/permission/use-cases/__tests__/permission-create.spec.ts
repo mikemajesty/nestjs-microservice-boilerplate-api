@@ -57,14 +57,14 @@ describe(PermissionCreateUsecase.name, () => {
   const permissionCreateSchemaMock = new ZodMockSchema(PermissionCreateSchema)
   const input = permissionCreateSchemaMock.generate<PermissionCreateInput>({
     overrides: {
-      name: 'create:permission'
+      name: MockUtils.PermissionName()
     }
   })
 
   const mock = new ZodMockSchema(PermissionEntitySchema)
   const output = mock.generate({
     overrides: {
-      name: 'create:permission'
+      name: MockUtils.PermissionName()
     },
     factory: (data) => new PermissionEntity(data)
   })

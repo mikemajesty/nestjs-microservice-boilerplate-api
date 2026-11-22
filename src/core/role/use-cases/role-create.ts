@@ -9,7 +9,7 @@ import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
 import { IRoleRepository } from '../repository/role'
-import { RoleEntity, RoleEntitySchema } from './../entity/role'
+import { RoleEntity, RoleEntitySchema, RoleExistsException } from './../entity/role'
 
 export const RoleCreateSchema = RoleEntitySchema.pick({
   name: true
@@ -24,6 +24,12 @@ export class RoleCreateUsecase implements IUsecase {
   @ValidateSchema(RoleCreateSchema)
   async execute(input: RoleCreateInput): Promise<RoleCreateOutput> {
     const entity = new RoleEntity({ id: IDGeneratorUtils.uuid(), ...input })
+
+    const roleExists = await this.roleRepository.findOne({ name: entity.name })
+
+    if (roleExists) {
+      throw new RoleExistsException({ identifier: entity.name })
+    }
 
     const role = await this.roleRepository.create(entity.toData())
 

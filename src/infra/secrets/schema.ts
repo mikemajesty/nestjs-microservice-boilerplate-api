@@ -25,11 +25,11 @@ export const SecretsSchema = () =>
     MONGO: Schema.object({
       MONGO_URL: Schema.string(),
       MONGO_DATABASE: Schema.string(),
-      MONGO_EXPRESS_URL: Schema.string().url()
+      MONGO_EXPRESS_URL: Schema.url()
     }),
     POSTGRES: Schema.object({
-      POSTGRES_URL: Schema.string().url(),
-      POSTGRES_PGADMIN_URL: Schema.string().url()
+      POSTGRES_URL: Schema.url(),
+      POSTGRES_PGADMIN_URL: Schema.url()
     }),
     PORT: Schema.number()
       .or(Schema.string())

@@ -9,6 +9,7 @@ import { IRoleCreate } from '@/modules/role/interfaces'
 import { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
+import { RoleEntity, RoleEntitySchema, RoleExistsException } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
 import { RoleCreateInput, RoleCreateOutput, RoleCreateSchema, RoleCreateUsecase } from '../role-create'
 
@@ -54,8 +55,20 @@ describe(RoleCreateUsecase.name, () => {
   const mock = new ZodMockSchema(RoleCreateSchema)
   const input = mock.generate()
 
+  test('when role exists, should expect an error', async () => {
+    const mock = new ZodMockSchema(RoleEntitySchema)
+    const role = mock.generate<RoleEntity>({
+      overrides: {
+        permissions: []
+      }
+    })
+    repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role)
+    await expect(usecase.execute(input)).rejects.toThrow(RoleExistsException)
+  })
+
   test('when role created successfully, should expect a role created', async () => {
     const output: RoleCreateOutput = { created: true, id: MockUtils.UUID() }
+    repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(null)
     repository.create = TestUtils.mockResolvedValue<RoleCreateOutput>(output)
 
     await expect(usecase.execute(input)).resolves.toEqual(output)

@@ -53,7 +53,8 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
 
     const errorResponse: ApiErrorType = {
       error: {
-        code: status,
+        code: exception?.parameters?.code,
+        status,
         [TRACEID_HEADER]: exception[TRACEID_HEADER],
         context: exception.context ?? ObjectUtils.reach(exception, (o) => o.parameters.context),
         details: ObjectUtils.reach(exception, (o) => o.parameters.details),

@@ -3,6 +3,7 @@
  */
 import { RoleEntity, RoleEntitySchema, RoleEnum } from '@/core/role/entity/role'
 import { BaseEntity } from '@/utils/domain'
+import { ApiConflictException, ApiNotFoundException, MetadataDomainException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
 
 const ID = Schema.uuid()
@@ -46,5 +47,46 @@ export class PermissionEntity extends BaseEntity<PermissionEntity>() {
 
   removeAllRoles() {
     delete this.roles
+  }
+
+  exists(name: Permission['name']): boolean {
+    return name === this.name
+  }
+
+  hasAssociation(): void {
+    if (this.roles && this.roles.length) {
+      const roles = (this.roles as RoleEntity[]).map((r) => r.name)
+      throw new PermissionHasAssociationException({ roles })
+    }
+  }
+}
+
+export class PermissionExistsException extends ApiConflictException {
+  static readonly code = 'PERMISSION_ALREADY_EXISTS' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: `Permission already exists.`,
+      metadata: { ...metadata, code: PermissionExistsException.code }
+    })
+  }
+}
+
+export class PermissionHasAssociationException extends ApiConflictException {
+  static readonly code = 'PERMISSION_HAS_ASSOCIATION' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: `Permission has association with role.`,
+      metadata: { ...metadata, code: PermissionHasAssociationException.code }
+    })
+  }
+}
+
+export class PermissionNotFoundException extends ApiNotFoundException {
+  static readonly code = 'PERMISSION_NOT_FOUND' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: `Permission not found.`,
+      metadata: { ...metadata, code: PermissionNotFoundException.code }
+    })
   }
 }

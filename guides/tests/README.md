@@ -5,7 +5,8 @@ Comprehensive testing tools that ensure **quality, reliability, and efficiency**
 ## 📋 **Available Utilities**
 
 ### Core Testing Tools
-- **[TestUtils](util.md)** | [📄 Code](../../src/utils/test/utils.ts) - Typed mocks and validation assertions
+
+- **[TestUtils](utils.md)** | [📄 Code](../../src/utils/test/utils.ts) - Typed mocks and validation assertions
 - **[MockUtils and ZodMockSchema](mock.md)** | [📄 Code](../../src/utils/test/mock.ts) - Common test values and schema-based data generation
 - **[Testcontainers](containers.md)** | [📄 Code](../../src/utils/test/e2e/containers.ts) - Real infrastructure testing with Docker containers
 - **[Test Standards](standards.md)** - Canonical conventions for `core`, `modules`, infrastructure, utilities, and middleware
@@ -20,4 +21,4 @@ Comprehensive testing tools that ensure **quality, reliability, and efficiency**
 
 ---
 
-*Testing utilities that transform complexity into simplicity, ensuring confidence and speed in development.*
+_Testing utilities that transform complexity into simplicity, ensuring confidence and speed in development._

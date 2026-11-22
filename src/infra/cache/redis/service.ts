@@ -48,7 +48,7 @@ export class CacheRedisService implements Omit<ICacheAdapter<Redis>, 'mSet'> {
     let timer: NodeJS.Timeout | undefined
     try {
       const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new ApiInternalServerException('Redis ping timeout')), 2000)
+        timer = setTimeout(() => reject(new ApiInternalServerException({ message: 'Redis ping timeout' })), 2000)
       })
       const result = await Promise.race([this.client.ping(), timeout])
       return result as string
@@ -134,13 +134,17 @@ export class CacheRedisService implements Omit<ICacheAdapter<Redis>, 'mSet'> {
 
     const results = await multi.exec()
     if (!results) {
-      throw new ApiInternalServerException('Cache multiExec aborted')
+      throw new ApiInternalServerException({
+        message: 'Cache multiExec aborted',
+        metadata: { commands, code: 'CACHE_MULTI_EXEC_ABORTED' }
+      })
     }
 
     for (const [err, result] of results) {
       if (err) {
-        throw new ApiInternalServerException('Cache multiExec command failed', {
-          metadata: { error: err, result }
+        throw new ApiInternalServerException({
+          message: 'Cache multiExec command failed',
+          metadata: { error: err, result, commands, code: 'CACHE_MULTI_EXEC_COMMAND_FAILED' }
         })
       }
     }

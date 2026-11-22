@@ -12,14 +12,15 @@ import { IRoleDeletePermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
 import { IDGeneratorUtils } from '@/utils/id-generator'
 import { ZodExceptionIssue } from '@/utils/schema'
+import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEnum } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
 import {
-    RoleDeletePermissionInput,
-    RoleDeletePermissionSchema,
-    RoleDeletePermissionUsecase
+  RoleDeletePermissionInput,
+  RoleDeletePermissionSchema,
+  RoleDeletePermissionUsecase
 } from '../role-delete-permission'
 
 describe(RoleDeletePermissionUsecase.name, () => {
@@ -75,7 +76,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
   const permissionDeleteInputMock = new ZodMockSchema(RoleDeletePermissionSchema)
   const input = permissionDeleteInputMock.generate({
     overrides: {
-      permissions: ['user:create', 'user:update']
+      permissions: [MockUtils.PermissionName(), 'user:update']
     }
   })
 
@@ -88,7 +89,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
   const permissiontMock = new ZodMockSchema(PermissionEntitySchema)
   const permissions = permissiontMock.generateMany(10, {
     overrides: {
-      name: 'user:create'
+      name: MockUtils.PermissionName()
     },
     factory: (data) => new PermissionEntity(data)
   })
@@ -112,7 +113,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
       factory: (data) => new PermissionEntity(data)
     })
     const permissionInDb = permissiontMock.generate({
-      overrides: { name: 'user:create' },
+      overrides: { name: MockUtils.PermissionName() },
       factory: (data) => new PermissionEntity(data)
     })
 
@@ -125,7 +126,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
     permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([permissionInDb])
     repository.create = TestUtils.mockResolvedValue<CreatedModel>(null)
 
-    await expect(usecase.execute({ ...input, permissions: ['user:create'] })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: [MockUtils.PermissionName()] })).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 })

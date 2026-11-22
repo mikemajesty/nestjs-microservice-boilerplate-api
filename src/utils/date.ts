@@ -15,7 +15,7 @@ export class DateUtils {
     const zone = input?.timezone ?? this.UTC
 
     if (!this.isValidTimezone(zone)) {
-      throw new ApiInternalServerException(`Invalid timezone provided to DateUtils.build: ${zone}`)
+      throw new ApiInternalServerException({ message: `Invalid timezone provided to DateUtils.build: ${zone}` })
     }
 
     const dateTime = DateTime.fromJSDate(date, { zone: this.UTC }).setZone(zone)
@@ -31,7 +31,7 @@ export class DateUtils {
     const zone = timezone ?? this.UTC
 
     if (!this.isValidTimezone(zone)) {
-      throw new ApiInternalServerException(`Invalid timezone provided to DateUtils.asLuxonDate: ${zone}`)
+      throw new ApiInternalServerException({ message: `Invalid timezone provided to DateUtils.asLuxonDate: ${zone}` })
     }
 
     if (typeof date === 'string') {
@@ -82,7 +82,7 @@ export class DateUtils {
     const parsed = new Date(val)
 
     if (isNaN(parsed.getTime())) {
-      throw new ApiInternalServerException('Invalid date string provided to DateUtils')
+      throw new ApiInternalServerException({ message: 'Invalid date string provided to DateUtils' })
     }
 
     return parsed

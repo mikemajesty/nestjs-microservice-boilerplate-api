@@ -4,12 +4,10 @@
 import { ICatRepository } from '@/core/cat/repository/cat'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
-import { ApiTracingInput } from '@/utils/request'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { CatEntity, CatEntitySchema } from '../entity/cat'
+import { CatEntity, CatEntitySchema, CatNotFoundException } from '../entity/cat'
 
 export const CatUpdateSchema = CatEntitySchema.pick({
   id: true
@@ -22,11 +20,11 @@ export class CatUpdateUsecase implements IUsecase {
   ) {}
 
   @ValidateSchema(CatUpdateSchema)
-  async execute(input: CatUpdateInput, { tracing, user }: ApiTracingInput): Promise<CatUpdateOutput> {
+  async execute(input: CatUpdateInput): Promise<CatUpdateOutput> {
     const cat = await this.catRepository.findById(input.id)
 
     if (!cat) {
-      throw new ApiNotFoundException()
+      throw new CatNotFoundException({ identifier: input.id })
     }
 
     cat.merge(input)
@@ -36,8 +34,6 @@ export class CatUpdateUsecase implements IUsecase {
     this.loggerService.info({ message: 'cat updated.', metadata: { cat: input } })
 
     const updated = await this.catRepository.findById(cat.id)
-
-    tracing.logEvent('cat-updated', { action: 'updated', by: user.id, entity: cat.id })
 
     return updated!.toData()
   }

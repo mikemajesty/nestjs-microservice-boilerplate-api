@@ -29,9 +29,13 @@ export class RequestTimeoutInterceptor implements NestInterceptor {
     const finalTimeout = deadline.remainingMs()
 
     if (finalTimeout === 0) {
-      throw new ApiTimeoutException('Request deadline has expired', {
-        context: RequestTimeoutInterceptor.name,
-        details: [`timeoutMs: 0`]
+      throw new ApiTimeoutException({
+        message: 'Request deadline has expired',
+        metadata: {
+          context: RequestTimeoutInterceptor.name,
+          details: [`requestDeadline: ${upstreamDeadline?.expiresAt}`, `localTimeout: ${localTimeout}`],
+          code: 'REQUEST_DEADLINE_EXPIRED'
+        }
       })
     }
 
@@ -45,9 +49,13 @@ export class RequestTimeoutInterceptor implements NestInterceptor {
               if (err instanceof TimeoutError) {
                 return throwError(
                   () =>
-                    new ApiTimeoutException(`Request Timeout. Limit: ${finalTimeout}ms exceeded.`, {
-                      context: RequestTimeoutInterceptor.name,
-                      details: [`timeoutMs: ${finalTimeout}`]
+                    new ApiTimeoutException({
+                      message: `Request Timeout. Limit: ${finalTimeout}ms exceeded.`,
+                      metadata: {
+                        context: RequestTimeoutInterceptor.name,
+                        details: [`timeoutMs: ${finalTimeout}`],
+                        code: 'REQUEST_TIMEOUT'
+                      }
                     })
                 )
               }

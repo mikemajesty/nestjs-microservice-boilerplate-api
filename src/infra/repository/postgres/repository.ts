@@ -2,39 +2,40 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  */
 import {
-    BaseEntity,
-    EntityManager,
-    FindManyOptions,
-    FindOneOptions,
-    FindOptionsOrder,
-    FindOptionsSelect,
-    FindOptionsWhere,
-    In,
-    IsNull,
-    Not,
-    Raw,
-    Repository,
-    SaveOptions
+  BaseEntity,
+  EntityManager,
+  FindManyOptions,
+  FindOneOptions,
+  FindOptionsOrder,
+  FindOptionsSelect,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  Not,
+  Raw,
+  Repository,
+  SaveOptions
 } from 'typeorm'
 
 import { NormalizeTypeOrmFilter } from '@/utils/decorators'
 import { IEntity } from '@/utils/domain'
 import { ApiInternalServerException } from '@/utils/exception'
+import { ObjectUtils } from '@/utils/object'
 import { PaginationInput, PaginationOutput, PaginationUtils } from '@/utils/pagination'
 import { MakePartial } from '@/utils/types'
 
 import { IRepository } from '../adapter'
 import {
-    CreatedModel,
-    CreatedOrUpdateModel,
-    DatabaseOperationCommand,
-    EntityConstructor,
-    JoinType,
-    MakePartialFilter,
-    RemovedModel,
-    UpdatedModel
+  CreatedModel,
+  CreatedOrUpdateModel,
+  DatabaseOperationCommand,
+  EntityConstructor,
+  JoinType,
+  MakePartialFilter,
+  RemovedModel,
+  UpdatedModel
 } from '../types'
-import { createRelations, WithDatabaseErrorContext } from '../util'
+import { createRelations, WithDatabaseErrorContext } from '../utils'
 
 export class TypeORMRepository<
   TModel extends BaseEntity & IEntity = BaseEntity & IEntity,
@@ -123,7 +124,13 @@ export class TypeORMRepository<
   async createOrUpdate<TUpdate = MakePartial<TEntity>>(updated: TUpdate): Promise<CreatedOrUpdateModel> {
     const documentEntity: IEntity = updated as IEntity
     if (!documentEntity?.id) {
-      throw new ApiInternalServerException('id is required', { context: `${TypeORMRepository.name}.createOrUpdate` })
+      throw new ApiInternalServerException({
+        message: `${ObjectUtils.nameOf<IEntity>(`id`)} is required`,
+        metadata: {
+          context: `${TypeORMRepository.name}.createOrUpdate`,
+          code: 'CREATE_OR_UPDATE_ID_REQUIRED'
+        }
+      })
     }
 
     const exists = await this.findById(documentEntity.id)
@@ -424,7 +431,14 @@ export class TypeORMRepository<
     })
 
     if (!model) {
-      throw new ApiInternalServerException('entity not found', { context: `${this.context}.softRemove` })
+      throw new ApiInternalServerException({
+        message: 'entity not found',
+        metadata: {
+          context: `${this.context}.softRemove`,
+          code: 'SOFT_REMOVE_ENTITY_NOT_FOUND',
+          filter: entity
+        }
+      })
     }
 
     return this.hydrate(await this.repository.softRemove(model))

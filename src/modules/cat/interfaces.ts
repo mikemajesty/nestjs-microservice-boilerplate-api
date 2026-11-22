@@ -6,15 +6,14 @@ import { CatDeleteInput, CatDeleteOutput } from '@/core/cat/use-cases/cat-delete
 import { CatGetByIdInput, CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
 import { CatListInput, CatListOutput } from '@/core/cat/use-cases/cat-list'
 import { CatUpdateInput, CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
-import { ApiTracingInput } from '@/utils/request'
 import { IUsecase } from '@/utils/usecase'
 
 export abstract class ICatCreate implements IUsecase {
-  abstract execute(input: CatCreateInput, trace: ApiTracingInput): Promise<CatCreateOutput>
+  abstract execute(input: CatCreateInput): Promise<CatCreateOutput>
 }
 
 export abstract class ICatUpdate implements IUsecase {
-  abstract execute(input: CatUpdateInput, trace: ApiTracingInput): Promise<CatUpdateOutput>
+  abstract execute(input: CatUpdateInput): Promise<CatUpdateOutput>
 }
 
 export abstract class ICatGetById implements IUsecase {
@@ -26,5 +25,5 @@ export abstract class ICatList implements IUsecase {
 }
 
 export abstract class ICatDelete implements IUsecase {
-  abstract execute(input: CatDeleteInput, trace: ApiTracingInput): Promise<CatDeleteOutput>
+  abstract execute(input: CatDeleteInput): Promise<CatDeleteOutput>
 }

@@ -7,11 +7,10 @@ import { Test } from '@nestjs/testing'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { UpdatedModel } from '@/infra/repository'
 import { ICatUpdate } from '@/modules/cat/interfaces'
-import { ApiNotFoundException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
-import { CatEntity, CatEntitySchema } from '../../entity/cat'
+import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
 import { CatUpdateInput, CatUpdateUsecase } from '../cat-update'
 
@@ -40,7 +39,7 @@ describe(CatUpdateUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as CatUpdateInput, MockUtils.Tracing()),
+      () => usecase.execute({} as CatUpdateInput),
       (issues: ZodExceptionIssue[]) => {
         expect(issues).toEqual([
           {
@@ -55,7 +54,7 @@ describe(CatUpdateUsecase.name, () => {
   test('when cat not found, should expect an error', async () => {
     repository.findById = TestUtils.mockResolvedValue<CatEntity>(null)
 
-    await expect(usecase.execute({ id: MockUtils.UUID() }, MockUtils.Tracing())).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(CatNotFoundException)
   })
 
   const mock = new ZodMockSchema(CatEntitySchema)
@@ -72,6 +71,6 @@ describe(CatUpdateUsecase.name, () => {
     repository.findById = TestUtils.mockResolvedValueOnce<CatEntity>(input.clone()).mockResolvedValue(input.clone())
     repository.updateOne = TestUtils.mockResolvedValue<UpdatedModel>()
 
-    await expect(usecase.execute({ id: MockUtils.UUID() }, MockUtils.Tracing())).resolves.toEqual(input.toData())
+    await expect(usecase.execute({ id: MockUtils.UUID() })).resolves.toEqual(input.toData())
   })
 })

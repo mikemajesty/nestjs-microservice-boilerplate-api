@@ -3,11 +3,11 @@
  */
 import { ISessionAdapter } from '@/libs/session'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiBadRequestException, ApiNotFoundException } from '@/utils/exception'
+import { ApiBadRequestException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { UserEntitySchema } from '../entity/user'
+import { UserEntitySchema, UserNotFoundException } from '../entity/user'
 import { UserPasswordEntity } from '../entity/user-password'
 import { IUserRepository } from '../repository/user'
 
@@ -32,7 +32,7 @@ export class UserChangePasswordUsecase implements IUsecase {
     const user = await this.repository.findOneWithRelation({ id: input.id }, { password: true })
 
     if (!user) {
-      throw new ApiNotFoundException('userNotFound')
+      throw new UserNotFoundException({ identifier: input.id })
     }
 
     const entityPassword = new UserPasswordEntity(user.password)
@@ -40,7 +40,10 @@ export class UserChangePasswordUsecase implements IUsecase {
     await entityPassword.verifyPassword(input.password)
 
     if (input.newPassword !== input.confirmPassword) {
-      throw new ApiBadRequestException('passwordIsDifferent')
+      throw new ApiBadRequestException({
+        message: 'Passwords do not match',
+        metadata: { code: 'PASSWORDS_DO_NOT_MATCH' }
+      })
     }
 
     await entityPassword.changePassword(input.newPassword)

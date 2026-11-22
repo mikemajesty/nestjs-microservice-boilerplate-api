@@ -3,13 +3,12 @@
  */
 import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiConflictException } from '@/utils/exception'
 import { IDGeneratorUtils } from '@/utils/id-generator'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
 import { IPermissionRepository } from '../repository/permission'
-import { PermissionEntity, PermissionEntitySchema } from './../entity/permission'
+import { PermissionEntity, PermissionEntitySchema, PermissionExistsException } from './../entity/permission'
 
 export const PermissionCreateSchema = PermissionEntitySchema.pick({
   name: true
@@ -26,7 +25,7 @@ export class PermissionCreateUsecase implements IUsecase {
     const permission = await this.permissionRepository.findOne({ name: input.name })
 
     if (permission) {
-      throw new ApiConflictException('permissionExists')
+      throw new PermissionExistsException({ identifier: input.name })
     }
 
     const entity = new PermissionEntity({ id: IDGeneratorUtils.uuid(), ...input })

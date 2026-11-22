@@ -5,13 +5,12 @@ import { PermissionEntity, PermissionEntitySchema } from '@/core/permission/enti
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { IDGeneratorUtils } from '@/utils/id-generator'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { RoleEntitySchema } from '../entity/role'
+import { RoleEntitySchema, RoleNotFoundException } from '../entity/role'
 import { IRoleRepository } from '../repository/role'
 
 export const RoleAddPermissionSchema = RoleEntitySchema.pick({
@@ -30,21 +29,22 @@ export class RoleAddPermissionUsecase implements IUsecase {
     const role = await this.roleRepository.findOne({ id: input.id })
 
     if (!role) {
-      throw new ApiNotFoundException('roleNotFound')
+      throw new RoleNotFoundException({ identifier: input.id })
     }
 
     const permissions = await this.permissionRepository.findIn({ name: input.permissions })
 
     for (const permissionName of input.permissions) {
-      const permission = permissions.find((p) => p.name === permissionName)
+      const existingPermission = permissions.find((p) => p.exists(permissionName))
 
-      role.addPermission(
-        permission ??
-          new PermissionEntity({
-            id: IDGeneratorUtils.uuid(),
-            name: permissionName
-          })
-      )
+      const permission =
+        existingPermission ??
+        new PermissionEntity({
+          id: IDGeneratorUtils.uuid(),
+          name: permissionName
+        })
+
+      role.addPermission(permission)
     }
 
     await this.roleRepository.create(role.toData())

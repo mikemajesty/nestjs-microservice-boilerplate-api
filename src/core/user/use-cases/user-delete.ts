@@ -3,13 +3,12 @@
  */
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import { ApiTracingInput } from '@/utils/request'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { UserEntity, UserEntitySchema } from '../entity/user'
+import { UserEntity, UserEntitySchema, UserNotFoundException } from '../entity/user'
 import { IUserRepository } from '../repository/user'
 
 export const UserDeleteSchema = UserEntitySchema.pick({
@@ -27,7 +26,7 @@ export class UserDeleteUsecase implements IUsecase {
     const user = await this.userRepository.findOneWithRelation({ id }, { password: true })
 
     if (!user) {
-      throw new ApiNotFoundException('userNotFound')
+      throw new UserNotFoundException({ identifier: id })
     }
 
     user.deactivate()

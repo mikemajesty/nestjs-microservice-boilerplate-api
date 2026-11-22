@@ -33,7 +33,10 @@ export const REQUEST_TIMEOUT_METADATA_KEY = 'request-timeout'
  */
 export const RequestTimeout = (milliseconds: number): CustomDecorator<string> => {
   if (!Number.isInteger(milliseconds) || milliseconds <= 0) {
-    throw new ApiUnprocessableEntityException('Request timeout must be a positive integer in milliseconds')
+    throw new ApiUnprocessableEntityException({
+      message: 'Request timeout must be a positive integer in milliseconds',
+      metadata: { code: 'REQUEST_TIMEOUT_INVALID' }
+    })
   }
 
   return SetMetadata(REQUEST_TIMEOUT_METADATA_KEY, milliseconds)

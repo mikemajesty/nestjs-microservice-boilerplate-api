@@ -1,9 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { PermissionEntitySchema } from '@/core/permission/entity/permission'
+import { PermissionEntitySchema, PermissionNotFoundException } from '@/core/permission/entity/permission'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
@@ -22,7 +21,7 @@ export class PermissionGetByIdUsecase implements IUsecase {
     const permission = await this.permissionRepository.findById(id)
 
     if (!permission) {
-      throw new ApiNotFoundException('permissionNotFound')
+      throw new PermissionNotFoundException({ identifier: id })
     }
 
     return permission.toData()

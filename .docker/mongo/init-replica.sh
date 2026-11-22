@@ -1,159 +1,101 @@
 #!/bin/sh
-set -e
+set -eu
 
-echo "⏳ Aguardando MongoDB ficar healthy (30s extra)..."
-sleep 30
+MONGO_HOST="nestjs-microservice-primary:27017"
+ADMIN_USER="admin"
+ADMIN_PASS="${MONGO_ADMIN_PASSWORD:-admin123}"
+MAX_ATTEMPTS=30
 
-echo "🔧 Configurando ReplicaSet..."
-
-for i in 1 2 3 4 5; do
-  echo "Attempt $i/5..."
-  
-  echo "📡 Trying to connect to nestjs-microservice-primary:27017 with authentication..."
-  
-  CONNECTION_OUTPUT=$(mongosh --host nestjs-microservice-primary:27017 \
-    --username admin \
-    --password "${MONGO_ADMIN_PASSWORD:-admin123}" \
-    --authenticationDatabase admin \
-    --eval 'db.adminCommand("ping")' 2>&1)
-  
-  CONNECTION_EXIT_CODE=$?
-  
-  if [ $CONNECTION_EXIT_CODE -eq 0 ]; then
-    echo "✅ Conectado ao MongoDB!"
-    echo "📋 Resposta: $CONNECTION_OUTPUT"
-    
-    echo "⚙️ Configurando ReplicaSet..."
-    
-    REPLICA_OUTPUT=$(mongosh --host nestjs-microservice-primary:27017 \
-      --username admin \
-      --password "${MONGO_ADMIN_PASSWORD:-admin123}" \
-      --authenticationDatabase admin \
-      --eval "
-      try {
-        rs.status();
-        print('✅ ReplicaSet already configured');
-      } catch(e) {
-        print('⚙️ Initializing ReplicaSet...');
-        rs.initiate({
-          _id: 'rs0',
-          members: [
-            {_id: 0, host: 'nestjs-microservice-primary:27017', priority: 3},
-            {_id: 1, host: 'nestjs-microservice-secondary:27017', priority: 2},
-            {_id: 2, host: 'nestjs-microservice-tertiary:27017', priority: 1}
-          ]
-        });
-        
-        print('⏳ Waiting for replica set to stabilize...');
-        sleep(5000);
-        
-        print('📊 ReplicaSet status:');
-        rs.status();
-        print('✅ ReplicaSet configured!');
-      }
-    " 2>&1)
-    
-    REPLICA_EXIT_CODE=$?
-    
-    if [ $REPLICA_EXIT_CODE -eq 0 ]; then
-      echo "✅ Configuration successful!"
-      echo "📋 Output: $REPLICA_OUTPUT"
-      echo "🎉 MongoDB ReplicaSet ready!"
-      exit 0
-    else
-      echo "❌ Error configuring ReplicaSet!"
-      echo "🔍 Details: $REPLICA_OUTPUT"
-    fi
-    
-  else
-    echo "⚠️ Failed with authentication!"
-    echo "🔍 Error: $CONNECTION_OUTPUT"
-    
-    echo "📡 Trying to connect without authentication..."
-    
-    # Try without authentication (in case the user does not exist yet)
-    NO_AUTH_OUTPUT=$(mongosh --host nestjs-microservice-primary:27017 \
-      --eval 'db.adminCommand("ping")' 2>&1)
-    
-    NO_AUTH_EXIT_CODE=$?
-    
-    if [ $NO_AUTH_EXIT_CODE -eq 0 ]; then
-      echo "✅ Connected without authentication!"
-      echo "📋 Response: $NO_AUTH_OUTPUT"
-      
-      echo "⚙️ Configuring ReplicaSet without authentication..."
-      
-      NO_AUTH_REPLICA_OUTPUT=$(mongosh --host nestjs-microservice-primary:27017 \
-        --eval "
-        try {
-          rs.status();
-          print('✅ ReplicaSet already configured');
-        } catch(e) {
-          print('⚙️ Initializing ReplicaSet...');
-          rs.initiate({
-            _id: 'rs0',
-            members: [
-              {_id: 0, host: 'nestjs-microservice-primary:27017', priority: 3},
-              {_id: 1, host: 'nestjs-microservice-secondary:27017', priority: 2},
-              {_id: 2, host: 'nestjs-microservice-tertiary:27017', priority: 1}
-            ]
-          });
-          
-          print('⏳ Waiting for replica set to stabilize...');
-          sleep(5000);
-          
-          print('👤 Creating admin user...');
-          db.getSiblingDB('admin').createUser({
-            user: 'admin',
-            pwd: '${MONGO_ADMIN_PASSWORD:-admin123}',
-            roles: [
-              { role: 'root', db: 'admin' },
-              { role: 'clusterAdmin', db: 'admin' }
-            ]
-          });
-          
-          print('📊 Status of ReplicaSet:');
-          rs.status();
-          print('✅ ReplicaSet configured and user created!');
-        }
-      " 2>&1)
-      
-      NO_AUTH_REPLICA_EXIT_CODE=$?
-      
-      if [ $NO_AUTH_REPLICA_EXIT_CODE -eq 0 ]; then
-        echo "✅ Configuration successful without authentication!"
-        echo "📋 Output: $NO_AUTH_REPLICA_OUTPUT"
-        echo "🎉 MongoDB ReplicaSet ready!"
-      else
-        echo "❌ Error configuring ReplicaSet without authentication!"
-        echo "🔍 Details: $NO_AUTH_REPLICA_OUTPUT"
-      fi
-    else
-      echo "❌ Failed without authentication as well!"
-      echo "🔍 Error: $NO_AUTH_OUTPUT"
-    fi
-    
-    echo "⚠️ Waiting 5s before the next attempt..."
-    sleep 5
+# ---------------------------------------------------------------------------
+# 1) Wait for primary to answer ping (no fixed sleep)
+# ---------------------------------------------------------------------------
+echo "⏳ Waiting for primary to answer ping..."
+attempt=0
+until mongosh --host "$MONGO_HOST" \
+  --username "$ADMIN_USER" --password "$ADMIN_PASS" \
+  --authenticationDatabase admin --quiet \
+  --eval 'db.adminCommand("ping")' >/dev/null 2>&1; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+    echo "❌ Primary did not answer after ${MAX_ATTEMPTS} attempts"
+    exit 1
   fi
+  echo "⏳ attempt ${attempt}/${MAX_ATTEMPTS}..."
+  sleep 2
 done
+echo "✅ Primary answered ping"
 
-echo "❌ Could not configure ReplicaSet after 5 attempts"
-echo "🔧 Diagnosing issues..."
+# ---------------------------------------------------------------------------
+# 2) Initiate the replica set (idempotent: only if not already in rs0)
+# ---------------------------------------------------------------------------
+echo "⚙️ Checking replica set..."
+if mongosh --host "$MONGO_HOST" \
+  --username "$ADMIN_USER" --password "$ADMIN_PASS" \
+  --authenticationDatabase admin --quiet \
+  --eval 'if (db.hello().setName === "rs0") { quit(0) } else { quit(1) }'; then
+  echo "✅ Replica set rs0 already configured"
+else
+  echo "⚙️ Initiating replica set rs0..."
+  mongosh --host "$MONGO_HOST" \
+    --username "$ADMIN_USER" --password "$ADMIN_PASS" \
+    --authenticationDatabase admin --quiet \
+    --eval '
+      rs.initiate({
+        _id: "rs0",
+        members: [
+          { _id: 0, host: "nestjs-microservice-primary:27017",   priority: 3 },
+          { _id: 1, host: "nestjs-microservice-secondary:27017", priority: 2 },
+          { _id: 2, host: "nestjs-microservice-tertiary:27017",  priority: 1 }
+        ]
+      })
+    '
+fi
 
-# Diagnostic attempts
-echo "1. Testing DNS resolution..."
-docker exec mongo-init-replica nslookup nestjs-microservice-primary || echo "❌ nslookup failed"
+# ---------------------------------------------------------------------------
+# 3) Wait for primary election (isWritablePrimary)
+# ---------------------------------------------------------------------------
+echo "⏳ Waiting for primary election..."
+attempt=0
+until mongosh --host "$MONGO_HOST" \
+  --username "$ADMIN_USER" --password "$ADMIN_PASS" \
+  --authenticationDatabase admin --quiet \
+  --eval 'if (db.hello().isWritablePrimary) { quit(0) } else { quit(1) }'; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+    echo "❌ Primary was not elected after ${MAX_ATTEMPTS} attempts"
+    exit 1
+  fi
+  echo "⏳ attempt ${attempt}/${MAX_ATTEMPTS}..."
+  sleep 2
+done
+echo "✅ Primary elected"
 
-echo "2. Testing connectivity..."
-docker exec mongo-init-replica ping -c 2 nestjs-microservice-primary || echo "❌ ping failed"
+# ---------------------------------------------------------------------------
+# 4) Ensure admin user exists (idempotent)
+# ---------------------------------------------------------------------------
+echo "👤 Ensuring admin user exists..."
+mongosh --host "$MONGO_HOST" \
+  --username "$ADMIN_USER" --password "$ADMIN_PASS" \
+  --authenticationDatabase admin --quiet \
+  --eval "
+    try {
+      db.getSiblingDB('admin').createUser({
+        user: 'admin',
+        pwd: '${ADMIN_PASS}',
+        roles: [
+          { role: 'root',         db: 'admin' },
+          { role: 'clusterAdmin', db: 'admin' }
+        ]
+      });
+      print('✅ admin created');
+    } catch (e) {
+      if (e.code === 51003 || /already exists/.test(e.message)) {
+        print('✅ admin already exists');
+      } else {
+        throw e;
+      }
+    }
+  "
 
-echo "3. Checking primary logs..."
-docker logs --tail 5 nestjs-microservice-primary
-
-echo "4. Checking if MongoDB is running..."
-docker exec nestjs-microservice-primary ps aux | grep mongod || echo "❌ MongoDB is not running"
-echo "💡 Possible solutions:"
-echo "   - Check if the containers are on the same network"
-echo "   - Check if the primary is healthy"
-echo "   - Check if the admin user exists and the password is correct"
+echo "🎉 ReplicaSet ready"
+exit 0

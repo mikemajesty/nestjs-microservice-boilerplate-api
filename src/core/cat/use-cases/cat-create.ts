@@ -4,7 +4,6 @@
 import { CreatedModel } from '@/infra/repository'
 import { ValidateSchema } from '@/utils/decorators'
 import { IDGeneratorUtils } from '@/utils/id-generator'
-import { ApiTracingInput } from '@/utils/request'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
@@ -21,12 +20,10 @@ export class CatCreateUsecase implements IUsecase {
   constructor(private readonly catRepository: ICatRepository) {}
 
   @ValidateSchema(CatCreateSchema)
-  async execute(input: CatCreateInput, { tracing, user }: ApiTracingInput): Promise<CatCreateOutput> {
+  async execute(input: CatCreateInput): Promise<CatCreateOutput> {
     const entity = new CatEntity({ id: IDGeneratorUtils.uuid(), ...input })
 
     const created = await this.catRepository.create(entity.toData())
-
-    tracing.logEvent('cat-created', { action: 'created', by: user.id, entity: created.id })
 
     return created
   }

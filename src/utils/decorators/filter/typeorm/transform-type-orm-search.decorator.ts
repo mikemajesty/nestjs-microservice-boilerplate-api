@@ -27,7 +27,10 @@ export function TransformTypeOrmSearch<T>(allowedFilterList: AllowedFilter<T>[] 
       Object.keys(input.search || {}).forEach((key) => {
         const allowed = filterNameList.includes(key)
         if (!allowed)
-          throw new ApiBadRequestException(`filter ${key} not allowed, allowed list: ${filterNameList.join(', ')}`)
+          throw new ApiBadRequestException({
+            message: `filter ${key} not allowed, allowed list: ${filterNameList.join(', ')}`,
+            metadata: { code: 'DATABASE_FILTER_NOT_ALLOWED' }
+          })
       })
 
       const IS_ARRAY_FILTER = 'object'

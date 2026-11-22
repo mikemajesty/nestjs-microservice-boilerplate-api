@@ -4,7 +4,7 @@
 import { Injectable } from '@nestjs/common'
 
 import { ILoggerAdapter } from '@/infra/logger'
-import { ApiInternalServerException } from '@/utils/exception'
+import { ApiException, ApiInternalServerException } from '@/utils/exception'
 import { JitterUtils } from '@/utils/jitter'
 import { SingleFlight } from '@/utils/single-flight'
 import { AnyType } from '@/utils/types'
@@ -154,8 +154,9 @@ export class CacheAsideService implements ICacheAsideAdapter {
       })
     } catch (error) {
       this.logger.error(
-        new ApiInternalServerException(`Error invalidating cache keys`, {
-          metadata: { keys, cause: error }
+        new CacheAsideException({
+          message: `Error invalidating cache keys`,
+          metadata: { keys, cause: error, code: 'CACHE_ASIDE_INVALIDATE_KEYS_FAILED' }
         })
       )
     }
@@ -179,8 +180,9 @@ export class CacheAsideService implements ICacheAsideAdapter {
       })
     } catch (error) {
       this.logger.error(
-        new ApiInternalServerException(`Error invalidating tag "${tag}"`, {
-          metadata: { tag, cause: error }
+        new CacheAsideException({
+          message: `Error invalidating tag "${tag}"`,
+          metadata: { tag, cause: error, code: 'CACHE_ASIDE_INVALIDATE_TAG_FAILED' }
         })
       )
     }
@@ -191,8 +193,9 @@ export class CacheAsideService implements ICacheAsideAdapter {
       return await this.cache.mGet(keys)
     } catch (error) {
       this.logger.error(
-        new ApiInternalServerException(`Error fetching multiple cache keys`, {
-          metadata: { keys, cause: error }
+        new CacheAsideException({
+          message: `Error fetching multiple cache keys`,
+          metadata: { keys, cause: error, code: 'CACHE_ASIDE_MGET_FAILED' }
         })
       )
 
@@ -260,11 +263,15 @@ export class CacheAsideService implements ICacheAsideAdapter {
         options.tags?.map(({ key, ttlSeconds }) => [key, ttlSeconds]) ?? []
       ])
     } catch (error) {
-      throw new ApiInternalServerException('Unable to serialize cache options for single-flight coordination', {
-        context: `${CacheAsideService.name}.getSingleFlightOptionsKey`,
-        details: ['Cache options could not be serialized to coordinate concurrent requests'],
-        metadata,
-        cause: error
+      throw new CacheAsideException({
+        message: 'Unable to serialize cache options for single-flight coordination',
+        metadata: {
+          context: `${CacheAsideService.name}.getSingleFlightOptionsKey`,
+          details: ['Cache options could not be serialized to coordinate concurrent requests'],
+          metadata,
+          cause: error,
+          code: 'CACHE_ASIDE_SINGLE_FLIGHT_OPTIONS_SERIALIZATION_FAILED'
+        }
       })
     }
   }
@@ -339,8 +346,13 @@ export class CacheAsideService implements ICacheAsideAdapter {
       }
     } catch (error) {
       this.logger.error(
-        new ApiInternalServerException(`Error writing cache keys`, {
-          metadata: { keys: operations.map((operation) => operation.key), cause: error }
+        new CacheAsideException({
+          message: `Error writing cache keys`,
+          metadata: {
+            keys: operations.map((operation) => operation.key),
+            cause: error,
+            code: 'CACHE_ASIDE_STORE_FAILED'
+          }
         })
       )
     }
@@ -387,8 +399,9 @@ export class CacheAsideService implements ICacheAsideAdapter {
       return parsed
     } catch (error) {
       this.logger.error(
-        new ApiInternalServerException(`Error reading cache key "${key}"`, {
-          metadata: { key, cause: error }
+        new CacheAsideException({
+          message: `Error reading cache key "${key}"`,
+          metadata: { key, cause: error, code: 'CACHE_ASIDE_GET_FAILED' }
         })
       )
 
@@ -452,5 +465,14 @@ type CacheAsideStoreOperation = {
     key: string
     tags: CacheAsideReadThroughOptionsInput['tags']
     ttlSeconds: number
+  }
+}
+
+class CacheAsideException extends ApiInternalServerException {
+  constructor({ message, metadata }: ApiException) {
+    super({
+      message,
+      metadata
+    })
   }
 }

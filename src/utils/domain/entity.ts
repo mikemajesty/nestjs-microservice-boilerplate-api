@@ -18,7 +18,10 @@ export const BaseEntity = <T>() => {
   abstract class Entity implements IEntity, IDomainEventPublisher {
     protected constructor(readonly _schema: BaseZodType) {
       if (!_schema) {
-        throw new ApiUnprocessableEntityException(`${this.constructor.name} required a schema`)
+        throw new ApiUnprocessableEntityException({
+          message: `${this.constructor.name} required a schema`,
+          metadata: { code: 'ENTITY_SCHEMA_REQUIRED' }
+        })
       }
       this.ensureTimestamps()
       this.clearEvents()

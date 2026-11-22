@@ -9,7 +9,7 @@ import { IUserRepository } from '@/core/user/repository/user'
 import { UserListInput, UserListOutput } from '@/core/user/use-cases/user-list'
 import { UserSchema } from '@/infra/database/postgres/schemas/user'
 import { TypeORMRepository } from '@/infra/repository/postgres/repository'
-import { WithDatabaseErrorContext } from '@/infra/repository/util'
+import { WithDatabaseErrorContext } from '@/infra/repository/utils'
 import { SearchTypeEnum, TransformSort, TransformTypeOrmSearch } from '@/utils/decorators'
 import { ApiUnprocessableEntityException } from '@/utils/exception'
 
@@ -39,7 +39,10 @@ export class UserRepository extends TypeORMRepository<UserModel, UserEntity> imp
   @WithDatabaseErrorContext
   async withDeadline<R>(timeoutMs: number, fn: (repository: UserRepository) => Promise<R>): Promise<R> {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
-      throw new ApiUnprocessableEntityException('User repository deadline must be a positive integer in milliseconds')
+      throw new ApiUnprocessableEntityException({
+        message: 'User repository deadline must be a positive integer in milliseconds',
+        metadata: { code: 'USER_REPOSITORY_DEADLINE_INVALID' }
+      })
     }
 
     const queryRunner = this.repository.manager.dataSource.createQueryRunner()

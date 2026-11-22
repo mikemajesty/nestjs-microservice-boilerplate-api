@@ -18,6 +18,8 @@ export type MakePartial<T> = {
   [P in keyof T as P extends '_schema' ? never : T[P] extends AnyFunction ? never : P]?: T[P]
 }
 
+export type PredicateType<T> = (item: MakePartial<T>) => boolean
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyType = any
 

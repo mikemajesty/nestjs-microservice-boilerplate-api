@@ -1,9 +1,15 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
-import { PermissionEntity, PermissionEntitySchema } from '@/core/permission/entity/permission'
+import {
+  PermissionEntity,
+  PermissionEntitySchema,
+  PermissionHasAssociationException
+} from '@/core/permission/entity/permission'
 import { BaseEntity } from '@/utils/domain'
+import { ApiConflictException, ApiNotFoundException, MetadataDomainException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
+import { PredicateType } from '@/utils/types'
 
 export enum RoleEnum {
   USER = 'USER',
@@ -45,13 +51,50 @@ export class RoleEntity extends BaseEntity<RoleEntity>() {
 
   addPermission(permission: PermissionEntity) {
     if (this.permissions.find((p) => p.name === permission.name)) {
-      return
+      throw new PermissionHasAssociationException({
+        current: this.permissions.map((p) => p.name),
+        new: [permission.name]
+      })
     }
 
     this.permissions.push(permission)
   }
 
-  removePermissionByName(name: string) {
-    this.permissions = this.permissions.filter((p) => p.name !== name)
+  removePermission(predicate: PredicateType<PermissionEntity>): void {
+    this.permissions = this.permissions.filter((p) => !predicate(p))
+  }
+
+  hasAssociation(): void {
+    if (this.permissions.length > 0) {
+      const permissions = this.permissions.map((p) => p.name)
+      throw new RoleHasAssociationException({ permissions })
+    }
+  }
+}
+
+export class RoleNotFoundException extends ApiNotFoundException {
+  static readonly code = 'ROLE_NOT_FOUND' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({ message: `Role not found`, metadata: { ...metadata, code: RoleNotFoundException.code } })
+  }
+}
+
+export class RoleExistsException extends ApiConflictException {
+  static readonly code = 'ROLE_ALREADY_EXISTS' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: `Role already exists`,
+      metadata: { ...metadata, code: RoleExistsException.code }
+    })
+  }
+}
+
+export class RoleHasAssociationException extends ApiConflictException {
+  static readonly code = 'ROLE_HAS_ASSOCIATION' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: `Role has association with permissions.`,
+      metadata: { ...metadata, code: RoleHasAssociationException.code }
+    })
   }
 }

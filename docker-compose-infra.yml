@@ -1,11 +1,4 @@
-# Infra local de referência para a PoC.
-# Mapeamento alvo:
-# - Mongo replica set -> DocumentDB
-# - Redis -> ElastiCache
-# - Postgres -> RDS PostgreSQL
-# O restante é addon de observabilidade/apoio e ferramentas locais de admin.
 services:
-  # Mongo replica set local (equivalente ao DocumentDB da PoC)
   nestjs-microservice-primary:
     container_name: nestjs-microservice-primary
     image: mongo:7.0
@@ -61,9 +54,11 @@ services:
     networks:
       - mongo-network
     depends_on:
-      - nestjs-microservice-primary
+      nestjs-microservice-primary:
+        condition: service_healthy
     ports:
       - '27018:27017'
+
   nestjs-microservice-tertiary:
     container_name: nestjs-microservice-tertiary
     image: mongo:7.0
@@ -98,7 +93,8 @@ services:
     networks:
       - mongo-network
     depends_on:
-      - nestjs-microservice-primary
+      nestjs-microservice-primary:
+        condition: service_healthy
     ports:
       - '27019:27017'
 
@@ -119,7 +115,6 @@ services:
       - .docker/mongo/init-replica.sh:/init-replica.sh
     entrypoint: ['/bin/sh', '/init-replica.sh']
 
-  # RDS PostgreSQL local
   postgres:
     container_name: nestjs-microservice-postgres
     image: postgres:16-alpine
@@ -139,7 +134,6 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # ElastiCache Redis local
   redis:
     container_name: nestjs-microservice-redis
     image: redis:7.2-alpine
@@ -158,7 +152,6 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # Addons de observabilidade / tracing / alertas
   zipkin-all-in-one:
     container_name: nestjs-microservice-zipkin-all-in-one
     image: openzipkin/zipkin:2.24
@@ -217,19 +210,14 @@ services:
       - alertmanager-data:/alertmanager
     restart: unless-stopped
 
-  # UIs locais de administração (não mapear para a infra alvo)
   mongo-express:
     container_name: nestjs-microservice-mongo-express
     image: mongo-express:1.0.0-20-alpine3.18
     depends_on:
-      nestjs-microservice-primary:
-        condition: service_healthy
-      nestjs-microservice-secondary:
-        condition: service_healthy
-      nestjs-microservice-tertiary:
-        condition: service_healthy
+      mongo-init-replica:
+        condition: service_completed_successfully
     environment:
-      - ME_CONFIG_MONGODB_URL=mongodb://admin:admin123@nestjs-microservice-primary:27017,nestjs-microservice-secondary:27017,nestjs-microservice-tertiary:27017/nestjs_microservice?replicaSet=rs0&authSource=admin&readPreference=primaryPreferred&ssl=false
+      - ME_CONFIG_MONGODB_URL=mongodb://${MONGO_ADMIN_USER:-admin}:${MONGO_ADMIN_PASSWORD:-admin123}@nestjs-microservice-primary:27017,nestjs-microservice-secondary:27017,nestjs-microservice-tertiary:27017/nestjs_microservice?replicaSet=rs0&authSource=admin&readPreference=primaryPreferred&ssl=false
       - ME_CONFIG_MONGODB_REPLICA_SET=rs0
       - ME_CONFIG_MONGODB_REPLICA_SET_NAME=rs0
     ports:
@@ -252,7 +240,6 @@ services:
       - postgres-network
     restart: unless-stopped
 
-  # UI e stack de dashboards/logs locais
   grafana:
     container_name: nestjs-microservice-grafana
     image: grafana/grafana:10.4.0

@@ -88,10 +88,15 @@ export class DistributedLockService implements IDistributedLockAdapter {
     if (result === null) return null
 
     if (typeof result !== 'string') {
-      throw new ApiInternalServerException('Redis returned an invalid distributed lock fencing token', {
-        context: `${DistributedLockService.name}.acquire`,
-        details: [`Expected a decimal string, received ${typeof result}`],
-        metadata: { lockKey, fencingCounterKey }
+      throw new ApiInternalServerException({
+        message: 'Redis returned an invalid distributed lock fencing token',
+        metadata: {
+          lockKey,
+          fencingCounterKey,
+          context: `${DistributedLockService.name}.acquire`,
+          details: [`Expected a decimal string, received ${typeof result}`],
+          code: 'INVALID_DISTRIBUTED_LOCK_FENCING_TOKEN'
+        }
       })
     }
 

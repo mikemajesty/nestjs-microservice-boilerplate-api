@@ -1,9 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { RoleEntitySchema } from '@/core/role/entity/role'
+import { RoleEntitySchema, RoleNotFoundException } from '@/core/role/entity/role'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
@@ -22,7 +21,7 @@ export class RoleGetByIdUsecase implements IUsecase {
     const role = await this.roleRepository.findById(id)
 
     if (!role) {
-      throw new ApiNotFoundException('roleNotFound')
+      throw new RoleNotFoundException({ identifier: id })
     }
 
     return role.toData()

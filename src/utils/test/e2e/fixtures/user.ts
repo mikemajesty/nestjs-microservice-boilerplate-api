@@ -6,7 +6,7 @@ import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import { IUserRepository } from '@/core/user/repository/user'
 import { UserSchema } from '@/infra/database/postgres/schemas/user'
 import { IRepository, RunInTransactionType } from '@/infra/repository'
-import { createRelations } from '@/infra/repository/util'
+import { createRelations } from '@/infra/repository/utils'
 import { UserModel } from '@/modules/user/repository'
 import { IDGeneratorUtils } from '@/utils/id-generator'
 

@@ -4,15 +4,15 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
+import { RoleEntity, RoleEntitySchema, RoleNotFoundException } from '@/core/role/entity/role'
 import { ISessionAdapter, SessionRotateInput } from '@/libs/session'
 import { IRefreshToken } from '@/modules/login/interfaces'
-import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
+import { ApiUnauthorizedException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
-import { UserEntity, UserEntitySchema } from '../../entity/user'
+import { UserEntity, UserEntitySchema, UserNotFoundException } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
 import { RefreshTokenInput, RefreshTokenOutput, RefreshTokenUsecase } from '../user-refresh-token'
@@ -66,16 +66,16 @@ describe(RefreshTokenUsecase.name, () => {
   const input: RefreshTokenInput = { refreshToken: '<token>' }
 
   test('when refresh token is invalid, revoked or reused, should expect an error', async () => {
-    session.rotate = TestUtils.mockRejectedValue(new ApiUnauthorizedException('invalidRefreshToken'))
+    session.rotate = TestUtils.mockRejectedValue(new ApiUnauthorizedException())
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
+    await expect(usecase.execute(input)).rejects.toThrow(new ApiUnauthorizedException())
   })
 
   test('when user not found, should expect an error', async () => {
     session.rotate = rotateSuccessfully
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(new ApiNotFoundException('userNotFound'))
+    await expect(usecase.execute(input)).rejects.toThrow(new UserNotFoundException())
   })
 
   const passwordMock = new ZodMockSchema(UserPasswordEntitySchema)
@@ -101,7 +101,7 @@ describe(RefreshTokenUsecase.name, () => {
     session.rotate = rotateSuccessfully
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>({ ...user, roles: [] })
 
-    await expect(usecase.execute(input)).rejects.toThrow(new ApiNotFoundException('roleNotFound'))
+    await expect(usecase.execute(input)).rejects.toThrow(new RoleNotFoundException())
   })
 
   test('when user refresh token successfully, should expect a token', async () => {

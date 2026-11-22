@@ -68,7 +68,10 @@ export class SessionService implements ISessionAdapter {
     const rotated = Number(result) === RotateResult.ROTATED
 
     if (!rotated) {
-      throw new ApiUnauthorizedException('invalidRefreshToken')
+      throw new ApiUnauthorizedException({
+        message: 'invalid refresh token',
+        metadata: { context: SessionService.name, code: 'REFRESH_TOKEN_INVALID' }
+      })
     }
 
     const user = await loadUser(payload.userId)

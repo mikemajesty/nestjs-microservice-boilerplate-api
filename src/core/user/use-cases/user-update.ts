@@ -1,18 +1,16 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { RoleEntity, RoleEnum } from '@/core/role/entity/role'
+import { RoleEntity, RoleEnum, RoleNotFoundException } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
-import { ApiTracingInput } from '@/utils/request'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { UserEntity, UserEntitySchema } from '../entity/user'
+import { UserEntity, UserEntitySchema, UserExistsException, UserNotFoundException } from '../entity/user'
 import { IUserRepository } from '../repository/user'
 
 export const UserUpdateSchema = UserEntitySchema.pick({
@@ -30,11 +28,11 @@ export class UserUpdateUsecase implements IUsecase {
   ) {}
 
   @ValidateSchema(UserUpdateSchema)
-  async execute(input: UserUpdateInput, { tracing, user: userData }: ApiTracingInput): Promise<UserUpdateOutput> {
+  async execute(input: UserUpdateInput): Promise<UserUpdateOutput> {
     const user = await this.userRepository.findOneWithRelation({ id: input.id }, { roles: true })
 
     if (!user) {
-      throw new ApiNotFoundException('userNotFound')
+      throw new UserNotFoundException({ identifier: input.id })
     }
 
     const roles = await this.getRoles(input, user.roles)
@@ -50,8 +48,6 @@ export class UserUpdateUsecase implements IUsecase {
 
     const updated = await this.userRepository.findOne({ id: user.id })
 
-    tracing.logEvent('user-updated', { action: 'updated', by: userData.id, entity: updated!.id })
-
     return updated!.toData()
   }
 
@@ -60,7 +56,7 @@ export class UserUpdateUsecase implements IUsecase {
       const userExists = await this.userRepository.existsOnUpdate({ email: input.email }, user.id)
 
       if (userExists) {
-        throw new ApiConflictException('userExists')
+        throw new UserExistsException({ identifier: input.email })
       }
     }
   }
@@ -70,7 +66,10 @@ export class UserUpdateUsecase implements IUsecase {
       const roles = await this.roleRepository.findIn({ name: input.roles })
 
       if (roles.length < input.roles.length) {
-        throw new ApiNotFoundException('roleNotFound')
+        throw new RoleNotFoundException({
+          input: input.roles,
+          found: roles.map((role) => role.name)
+        })
       }
 
       return roles

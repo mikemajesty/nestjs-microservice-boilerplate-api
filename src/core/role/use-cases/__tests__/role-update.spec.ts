@@ -13,7 +13,7 @@ import { TestUtils } from '@/utils/test/utils'
 
 import { IRoleRepository } from '../../repository/role'
 import { RoleUpdateInput, RoleUpdateSchema, RoleUpdateUsecase } from '../role-update'
-import { RoleEntity, RoleEntitySchema } from './../../entity/role'
+import { RoleEntity, RoleEntitySchema, RoleExistsException } from './../../entity/role'
 
 describe(RoleUpdateUsecase.name, () => {
   let usecase: IRoleUpdate
@@ -71,9 +71,17 @@ describe(RoleUpdateUsecase.name, () => {
     factory: (data) => new RoleEntity(data)
   })
 
+  test('when role already exists, should expect an exception', async () => {
+    repository.findById = TestUtils.mockResolvedValueOnce<RoleEntity>(role.clone()).mockResolvedValue(role.clone())
+    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
+
+    await expect(usecase.execute(input)).rejects.toThrow(RoleExistsException)
+  })
+
   test('when role updated successfully, should expect a role updated', async () => {
     repository.findById = TestUtils.mockResolvedValueOnce<RoleEntity>(role.clone()).mockResolvedValue(role.clone())
     repository.create = TestUtils.mockResolvedValue<CreatedModel>(null)
+    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(null)
 
     await expect(usecase.execute(input)).resolves.toEqual(role.toData())
   })

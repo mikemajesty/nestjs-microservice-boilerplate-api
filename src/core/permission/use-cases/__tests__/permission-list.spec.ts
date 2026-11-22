@@ -10,6 +10,7 @@ import {
   PermissionListUsecase
 } from '@/core/permission/use-cases/permission-list'
 import { IPermissionList } from '@/modules/permission/interfaces'
+import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
@@ -42,7 +43,7 @@ describe(PermissionListUsecase.name, () => {
   const permissionEntityMock = new ZodMockSchema(PermissionEntitySchema)
   const permissions = permissionEntityMock.generateMany(5, {
     overrides: {
-      name: 'name:permission',
+      name: MockUtils.PermissionName(),
       roles: []
     },
     factory: (data) => new PermissionEntity(data)

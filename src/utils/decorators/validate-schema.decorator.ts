@@ -7,7 +7,7 @@ import { BaseZodType, ZodExceptionIssue } from '../schema'
 
 export function ValidateSchema(...schemas: BaseZodType[]) {
   if (schemas?.length === 0 || !schemas) {
-    throw new ApiBadRequestException('At least one schema must be provided')
+    throw new ApiBadRequestException({ message: 'At least one schema must be provided' })
   }
 
   return (target: object, propertyKey: string, descriptor: PropertyDescriptor) => {
@@ -44,9 +44,9 @@ export function ValidateSchema(...schemas: BaseZodType[]) {
           return `${path}: ${issue.message}`
         })
 
-        throw new ApiBadRequestException(messages.join(', '), {
-          context: target.constructor.name,
-          details: errors
+        throw new ApiBadRequestException({
+          message: messages.join(', '),
+          metadata: { context: target.constructor.name, details: errors, code: 'VALIDATE_SCHEMA' }
         })
       }
 

@@ -2,6 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
 import { BaseEntity } from '@/utils/domain'
+import { ApiNotFoundException, MetadataDomainException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
 
 const ID = Schema.uuid()
@@ -35,5 +36,15 @@ export class CatEntity extends BaseEntity<CatEntity>() {
     super(CatEntitySchema)
     this.validate(entity)
     this.ensureID()
+  }
+}
+
+export class CatNotFoundException extends ApiNotFoundException {
+  static readonly code = 'CAT_NOT_FOUND' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: `Cat not found`,
+      metadata: { ...metadata, code: CatNotFoundException.code }
+    })
   }
 }

@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing'
 import { IPermissionGetById } from '@/modules/permission/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
+import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
@@ -61,7 +62,7 @@ describe(PermissionGetByIdUsecase.name, () => {
   const mock = new ZodMockSchema(PermissionEntitySchema)
   const permission = mock.generate({
     overrides: {
-      name: 'name:permission',
+      name: MockUtils.PermissionName(),
       roles: []
     },
     factory: (data) => new PermissionEntity(data)

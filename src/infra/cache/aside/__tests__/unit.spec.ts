@@ -29,7 +29,9 @@ describe(CacheAsideService.name, () => {
   test('when a cache read fails, should load and store the value', async () => {
     const loaded = { id: '1' }
     const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
-    cache.get = TestUtils.mockRejectedValue<string | null>(new ApiServiceUnavailableException('Redis unavailable'))
+    cache.get = TestUtils.mockRejectedValue<string | null>(
+      new ApiServiceUnavailableException({ message: 'Redis unavailable' })
+    )
     cache.multiExec = TestUtils.mockResolvedValue<void>()
 
     await expect(service.readThrough('role:id:1', loader, { ttlSeconds: 60 })).resolves.toEqual(loaded)
@@ -46,13 +48,12 @@ describe(CacheAsideService.name, () => {
       [keys[1], { id: '2' }]
     ])
     const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
-    cache.mGet = TestUtils.mockRejectedValue<(string | null)[]>(new ApiServiceUnavailableException('Redis unavailable'))
+    cache.mGet = TestUtils.mockRejectedValue<(string | null)[]>(
+      new ApiServiceUnavailableException({ message: 'Redis unavailable' })
+    )
     cache.multiExec = TestUtils.mockResolvedValue<void>()
 
-    await expect(service.readThroughMany(keys, loader, { ttlSeconds: 60 })).resolves.toEqual([
-      { id: '1' },
-      { id: '2' }
-    ])
+    await expect(service.readThroughMany(keys, loader, { ttlSeconds: 60 })).resolves.toEqual([{ id: '1' }, { id: '2' }])
 
     expect(loader).toHaveBeenCalledWith(keys)
     expect(cache.multiExec).toHaveBeenCalledTimes(1)
@@ -150,10 +151,7 @@ describe(CacheAsideService.name, () => {
     loadResolvers[0](null)
     loadResolvers[1](null)
 
-    await expect(Promise.all([withoutNullCaching, withNullCaching])).resolves.toEqual([
-      null,
-      null
-    ])
+    await expect(Promise.all([withoutNullCaching, withNullCaching])).resolves.toEqual([null, null])
     expect(cache.multiExec).toHaveBeenCalledTimes(1)
     expect(applyTtl).toHaveBeenCalledWith(10)
   })
@@ -161,7 +159,9 @@ describe(CacheAsideService.name, () => {
   test('when storing a loaded value fails, should still return the value', async () => {
     const loaded = { id: '1' }
     cache.get = TestUtils.mockResolvedValue<string>(null)
-    cache.multiExec = TestUtils.mockRejectedValue<void>(new ApiServiceUnavailableException('Redis unavailable'))
+    cache.multiExec = TestUtils.mockRejectedValue<void>(
+      new ApiServiceUnavailableException({ message: 'Redis unavailable' })
+    )
 
     await expect(service.readThrough('role:id:1', () => loaded, { ttlSeconds: 60 })).resolves.toEqual(loaded)
 
@@ -169,8 +169,10 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when invalidation fails, should tolerate the cache error', async () => {
-    cache.del = TestUtils.mockRejectedValue<void>(new ApiServiceUnavailableException('Redis unavailable'))
-    cache.eval = TestUtils.mockRejectedValue<unknown>(new ApiServiceUnavailableException('Redis unavailable'))
+    cache.del = TestUtils.mockRejectedValue<void>(new ApiServiceUnavailableException({ message: 'Redis unavailable' }))
+    cache.eval = TestUtils.mockRejectedValue<unknown>(
+      new ApiServiceUnavailableException({ message: 'Redis unavailable' })
+    )
 
     await expect(service.invalidate('role:id:1')).resolves.toBeUndefined()
     await expect(service.invalidateByTag('permission:id:1')).resolves.toBeUndefined()
@@ -193,7 +195,9 @@ describe(CacheAsideService.name, () => {
     cache.get = TestUtils.mockResolvedValue<string>(null)
     cache.multiExec = TestUtils.mockResolvedValue<void>()
 
-    await expect(service.readThrough('role:id:1', TestUtils.mockResolvedValue<undefined>(), { ttlSeconds: 60 })).resolves.toBeUndefined()
+    await expect(
+      service.readThrough('role:id:1', TestUtils.mockResolvedValue<undefined>(), { ttlSeconds: 60 })
+    ).resolves.toBeUndefined()
 
     expect(cache.multiExec).not.toHaveBeenCalled()
   })

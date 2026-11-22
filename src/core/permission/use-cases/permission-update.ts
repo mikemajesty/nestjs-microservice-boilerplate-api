@@ -6,12 +6,16 @@ import { RoleEntity } from '@/core/role/entity/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { PermissionEntity, PermissionEntitySchema } from './../entity/permission'
+import {
+  PermissionEntity,
+  PermissionEntitySchema,
+  PermissionExistsException,
+  PermissionNotFoundException
+} from './../entity/permission'
 
 export const PermissionUpdateSchema = PermissionEntitySchema.pick({
   id: true
@@ -29,10 +33,8 @@ export class PermissionUpdateUsecase implements IUsecase {
     const permission = await this.permissionRepository.findOneWithRelation({ id: input.id }, { roles: true })
 
     if (!permission) {
-      throw new ApiNotFoundException('permissionNotFound')
+      throw new PermissionNotFoundException({ identifier: input.id })
     }
-
-    const roleCacheKeys = (permission.roles as RoleEntity[]).map((role) => Namespaces.roleById(role.id))
 
     if (input.name) {
       const permissionExists = await this.permissionRepository.existsOnUpdate(
@@ -43,19 +45,20 @@ export class PermissionUpdateUsecase implements IUsecase {
       )
 
       if (permissionExists) {
-        throw new ApiConflictException('permissionExists')
+        throw new PermissionExistsException({ identifier: input.name })
       }
     }
 
     permission.merge(input)
 
+    if (input.name && permission.roles) {
+      const roleCacheKeys = (permission.roles as RoleEntity[]).map((role) => Namespaces.roleById(role.id))
+      await this.cacheAside.invalidateMany(roleCacheKeys)
+    }
+
     permission.removeAllRoles()
 
     await this.permissionRepository.updateOne({ id: permission.id }, permission.toData())
-
-    if (input.name) {
-      await this.cacheAside.invalidateMany(roleCacheKeys)
-    }
 
     this.loggerService.info({ message: 'permission updated.', metadata: { permission: input } })
 

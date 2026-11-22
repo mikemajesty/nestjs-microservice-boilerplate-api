@@ -1,9 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { CatEntitySchema } from '@/core/cat/entity/cat'
+import { CatEntitySchema, CatNotFoundException } from '@/core/cat/entity/cat'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
@@ -22,7 +21,7 @@ export class CatGetByIdUsecase implements IUsecase {
     const cat = await this.catRepository.findById(id)
 
     if (!cat) {
-      throw new ApiNotFoundException()
+      throw new CatNotFoundException({ identifier: id })
     }
 
     return cat.toData()

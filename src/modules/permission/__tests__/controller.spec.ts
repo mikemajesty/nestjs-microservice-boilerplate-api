@@ -14,13 +14,22 @@ import { PermissionUpdateInput } from '@/core/permission/use-cases/permission-up
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
+import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { UserRequest } from '@/utils/request'
 import { MockUtils, TestUtils } from '@/utils/test'
-import { FixtureUtils, PermissionFixture, RoleFixture, TestEnd2EndUtils, TestPostgresContainer, TestRedisContainer, UserFixture } from '@/utils/test/e2e'
+import {
+  FixtureUtils,
+  PermissionFixture,
+  RoleFixture,
+  TestEnd2EndUtils,
+  TestPostgresContainer,
+  TestRedisContainer,
+  UserFixture
+} from '@/utils/test/e2e'
 
 import { PermissionController } from '../controller'
 import { PermissionModule } from '../module'
@@ -36,6 +45,8 @@ describe(PermissionController.name, () => {
   const sessionAdapter = TestEnd2EndUtils.sessionMock()
   const redisContainer = new TestRedisContainer()
   const postgresContainer = new TestPostgresContainer()
+
+  const logger = MockUtils.Logger({ enableErrorLogger: true })
 
   beforeAll(async () => {
     const { postgresConfig } = await postgresContainer.getPostgres()
@@ -56,6 +67,8 @@ describe(PermissionController.name, () => {
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
       .useValue(await redisContainer.getTestRedis())
+      .overrideProvider(ILoggerAdapter)
+      .useValue(logger)
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)

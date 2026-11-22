@@ -11,7 +11,7 @@ const toFiniteNumber = (value: unknown, property: string): number => {
   const number = Number(value)
 
   if (!Number.isFinite(number)) {
-    throw new ApiInternalServerException(`Property "${property}" must be numeric`)
+    throw new CollectionException({ message: `Property "${property}" must be numeric` })
   }
 
   return number
@@ -22,7 +22,7 @@ const toSortableValue = (value: unknown, property: string): Exclude<SortableValu
     return value
   }
 
-  throw new ApiInternalServerException(`Property "${property}" must be sortable`)
+  throw new CollectionException({ message: `Property "${property}" must be sortable` })
 }
 
 const compareSortableValues = (
@@ -92,7 +92,7 @@ export class CollectionUtil {
   }
 
   static chunk<T>(arr: T[], size: number): T[][] {
-    if (size <= 0) throw new ApiInternalServerException('Size must be > 0')
+    if (size <= 0) throw new CollectionException({ message: 'Size must be > 0' })
 
     return (arr || []).reduce((chunks, _, i) => {
       if (i % size === 0) chunks.push(arr.slice(i, i + size))
@@ -111,15 +111,19 @@ export class CollectionUtil {
       if (av === null) return 1
       if (bv === null) return -1
 
-      const comparison = compareSortableValues(
-        toSortableValue(av, property),
-        toSortableValue(bv, property)
-      )
+      const comparison = compareSortableValues(toSortableValue(av, property), toSortableValue(bv, property))
       return sort === SortEnum.asc ? comparison : comparison * -1
     })
   }
 
   static isEmpty<T>(arr: T[] | null | undefined): boolean {
     return !arr?.length
+  }
+}
+
+class CollectionException extends ApiInternalServerException {
+  static readonly code = 'COLLECTION'
+  constructor({ message }: { message: string }) {
+    super({ message, metadata: { code: CollectionException.code } })
   }
 }

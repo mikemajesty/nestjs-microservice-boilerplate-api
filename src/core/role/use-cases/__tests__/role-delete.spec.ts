@@ -11,6 +11,7 @@ import { CreatedModel } from '@/infra/repository'
 import { IRoleDelete } from '@/modules/role/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
+import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IRoleRepository } from '../../repository/role'
@@ -65,9 +66,16 @@ describe(RoleDeleteUsecase.name, () => {
   })
 
   test('when role has association with permission, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<RoleEntity>({
-      permissions: [{ name: 'create:cat' } as PermissionEntity]
-    })
+    const roleSchema = new ZodMockSchema(RoleEntitySchema)
+
+    repository.findById = TestUtils.mockResolvedValue<RoleEntity>(
+      roleSchema.generate({
+        overrides: {
+          permissions: [new PermissionEntity({ name: MockUtils.PermissionName(), id: MockUtils.UUID() })]
+        },
+        factory: (data) => new RoleEntity(data)
+      })
+    )
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiConflictException)
   })
@@ -82,7 +90,7 @@ describe(RoleDeleteUsecase.name, () => {
   })
 
   test('when role has no permissions property, should delete successfully', async () => {
-    const roleWithoutPermissions = { ...role, permissions: undefined }
+    const roleWithoutPermissions = { ...role, permissions: [] }
     const roleEntityWithoutPermissions = new RoleEntity(roleWithoutPermissions)
     repository.findById = TestUtils.mockResolvedValue<RoleEntity>(roleEntityWithoutPermissions)
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()

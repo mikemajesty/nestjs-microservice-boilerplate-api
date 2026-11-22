@@ -42,9 +42,9 @@ export function WithErrorContext(input?: WithErrorContextInput) {
           throw mappedError
         }
 
-        throw new ApiInternalServerException(getErrorMessage(mappedError), {
-          context: contextToApply,
-          cause: error
+        throw new ApiInternalServerException({
+          message: getErrorMessage(mappedError),
+          metadata: { context: contextToApply, cause: error, code: 'APPLY_ERROR_CONTEXT' }
         })
       }
     }

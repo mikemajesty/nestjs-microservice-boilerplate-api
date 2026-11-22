@@ -14,32 +14,9 @@ import { CacheRedisService } from '@/infra/cache/redis'
 import { MongoConnectionName } from '@/infra/database'
 import { PostgresService } from '@/infra/database/postgres/service'
 import { ILoggerAdapter, LoggerService } from '@/infra/logger'
-import { SnakeNamingStrategy } from '@/infra/repository/util'
+import { SnakeNamingStrategy } from '@/infra/repository/utils'
 
 import { ApiUnprocessableEntityException } from '../../exception'
-
-export class TestMongoContainer {
-  mongoContainer!: StartedMongoDBContainer
-  mongoDatabase = process.env.MONGO_DATABASE
-  getTestMongo = async (): Promise<{ mongoConnection: mongoose.Connection }> => {
-    this.mongoContainer = await new MongoDBContainer('mongo:7.0.2').start()
-
-    if (!this.mongoDatabase) {
-      throw new ApiUnprocessableEntityException('MONGO_DATABASE env var is not set')
-    }
-    const mongo: mongoose.Connection = mongoose
-      .createConnection(this.mongoContainer.getConnectionString(), {
-        directConnection: true,
-        appName: MongoConnectionName.MONGO
-      })
-      .useDb(this.mongoDatabase, { useCache: true })
-    return { mongoConnection: mongo }
-  }
-
-  async close() {
-    await this.mongoContainer.stop()
-  }
-}
 
 export class TestPostgresContainer {
   postgresDatabase = process.env.POSTGRES_DATABASE
@@ -49,7 +26,7 @@ export class TestPostgresContainer {
   private getTestPostgres = async (): Promise<StartedPostgreSqlContainer> => {
     const postgres = new PostgreSqlContainer(this.postgresImage)
     if (!this.postgresDatabase) {
-      throw new ApiUnprocessableEntityException('POSTGRES_DATABASE env var is not set')
+      throw new TestContainerEnvironmentException({ message: 'ENV POSTGRES_DATABASE is not set' })
     }
     postgres.withDatabase(this.postgresDatabase)
 
@@ -61,7 +38,7 @@ export class TestPostgresContainer {
   getPostgres = async (): Promise<{ postgresConfig: DataSourceOptions }> => {
     const database = process.env.POSTGRES_DATABASE
     if (!database) {
-      throw new ApiUnprocessableEntityException('POSTGRES_DATABASE env var is not set')
+      throw new TestContainerEnvironmentException({ message: 'ENV POSTGRES_DATABASE is not set' })
     }
 
     const postgresConection = await this.getTestPostgres()
@@ -102,6 +79,29 @@ export class TestPostgresContainer {
   }
 }
 
+export class TestMongoContainer {
+  mongoContainer!: StartedMongoDBContainer
+  mongoDatabase = process.env.MONGO_DATABASE
+  getTestMongo = async (): Promise<{ mongoConnection: mongoose.Connection }> => {
+    this.mongoContainer = await new MongoDBContainer('mongo:7.0.2').start()
+
+    if (!this.mongoDatabase) {
+      throw new TestContainerEnvironmentException({ message: 'ENV MONGO_DATABASE is not set' })
+    }
+    const mongo: mongoose.Connection = mongoose
+      .createConnection(this.mongoContainer.getConnectionString(), {
+        directConnection: true,
+        appName: MongoConnectionName.MONGO
+      })
+      .useDb(this.mongoDatabase, { useCache: true })
+    return { mongoConnection: mongo }
+  }
+
+  async close() {
+    await this.mongoContainer.stop()
+  }
+}
+
 export class TestRedisContainer {
   redisContainer!: StartedRedisContainer
   client!: Redis
@@ -117,5 +117,12 @@ export class TestRedisContainer {
   async close() {
     this.client?.disconnect()
     await this.redisContainer?.stop()
+  }
+}
+
+export class TestContainerEnvironmentException extends ApiUnprocessableEntityException {
+  static readonly code = 'TEST_CONTAINER_ENVIRONMENT_MISSING'
+  constructor({ message }: { message: string }) {
+    super({ message, metadata: { code: TestContainerEnvironmentException.code } })
   }
 }

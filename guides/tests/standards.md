@@ -60,7 +60,7 @@ expect(errorResponse.body).toHaveProperty(TestUtils.nameOf<BaseException>('messa
 - Keep invalid data intentionally invalid in validation tests; don't use a
   generator configured to produce valid schema values for that purpose.
 
-See [TestUtils](./util.md) and [MockUtils/ZodMockSchema](./mock.md).
+See [TestUtils](./utils.md) and [MockUtils/ZodMockSchema](./mock.md).
 
 ## Core use-case tests
 
@@ -118,7 +118,7 @@ await TestUtils.expectZodError(
 Keep the issue ordering/messages aligned with the actual schema and validator.
 When wording is intentionally not part of the contract, assert messages with
 an appropriate matcher while still checking every relevant path. See
-[TestUtils](./util.md) for the helper's failure behavior.
+[TestUtils](./utils.md) for the helper's failure behavior.
 
 - Generate entity fixtures from entity schemas. Supply `factory` when the
   tested behavior depends on entity methods. Override relationships and
@@ -193,6 +193,6 @@ clients too. Do not rely on `forceExit` to hide open handles or leaked state.
 
 - [Core use-case tests](../core/test.md)
 - [Module controller tests](../modules/test.md)
-- [TestUtils](./util.md)
+- [TestUtils](./utils.md)
 - [MockUtils and ZodMockSchema](./mock.md)
 - [Testcontainers](./containers.md)

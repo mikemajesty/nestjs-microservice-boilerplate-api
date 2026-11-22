@@ -408,7 +408,13 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     let timer: NodeJS.Timeout | undefined
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
-        () => reject(new ApiInternalServerException(`${label} timed out after ${CHECK_TIMEOUT_MS}ms`)),
+        () =>
+          reject(
+            new HealthCheckException({
+              message: `${label} timed out after ${CHECK_TIMEOUT_MS}ms`,
+              context: `${HealthService.name}.${label}`
+            })
+          ),
         CHECK_TIMEOUT_MS
       )
     })
@@ -476,7 +482,8 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
   private logError(error: unknown, context: string): void {
     this.logger.error(
-      new ApiInternalServerException('Health check failed', {
+      new HealthCheckException({
+        message: 'Health check failed',
         context,
         cause: error
       })
@@ -504,4 +511,14 @@ type HealthCachedInput<T> = {
   key: string
   ttlSeconds: number
   operation: () => Promise<T>
+}
+
+class HealthCheckException extends ApiInternalServerException {
+  static readonly code = 'HEALTH_CHECK_FAILED'
+  constructor({ message, context, cause }: { message: string; context: string; cause?: unknown }) {
+    super({
+      message,
+      metadata: { context, code: HealthCheckException.code, cause }
+    })
+  }
 }

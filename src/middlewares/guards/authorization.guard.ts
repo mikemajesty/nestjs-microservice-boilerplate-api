@@ -8,8 +8,7 @@ import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { PERMISSION_GUARD } from '@/utils/decorators'
-import { ApiForbiddenException } from '@/utils/exception'
-import { DefaultErrorMessage } from '@/utils/http-status'
+import { ApiException, ApiForbiddenException } from '@/utils/exception'
 import { Namespaces, NamespacesKeys } from '@/utils/namespaces'
 import { ObjectUtils } from '@/utils/object'
 
@@ -38,15 +37,21 @@ export class AuthorizationGuard implements CanActivate {
     const userId = ObjectUtils.reach(request, (o) => o.user.id)
 
     if (!userId) {
-      finishTracingWithError(request, ApiForbiddenException.STATUS, 'accessRevoked')
-      throw new ApiForbiddenException('accessRevoked')
+      finishTracingWithError(request, ApiForbiddenException.STATUS, 'AUTH_USER_NOT_AUTHENTICATED')
+      throw new AuthorizationException({
+        message: 'user is not authenticated',
+        metadata: { context: AuthorizationGuard.name, code: 'AUTH_USER_NOT_AUTHENTICATED' }
+      })
     }
 
     const permissions = await this.getPermissions(userId)
 
     if (!permissions || permissions.size === 0) {
-      finishTracingWithError(request, ApiForbiddenException.STATUS, 'accessRevoked')
-      throw new ApiForbiddenException('accessRevoked')
+      finishTracingWithError(request, ApiForbiddenException.STATUS, 'AUTH_USER_HAS_NO_ROLES')
+      throw new AuthorizationException({
+        message: 'user has no roles assigned',
+        metadata: { context: AuthorizationGuard.name, code: 'AUTH_USER_HAS_NO_ROLES' }
+      })
     }
 
     const hasPermission = permissions.has(requiredPermission)
@@ -54,10 +59,14 @@ export class AuthorizationGuard implements CanActivate {
     if (!hasPermission) {
       const appContext = `${context.getClass().name}.${context.getHandler().name}`
       const permission = this.reflector.get(PERMISSION_GUARD, context.getHandler())
-      finishTracingWithError(request, ApiForbiddenException.STATUS, ApiForbiddenException.name)
-      throw new ApiForbiddenException(DefaultErrorMessage[ApiForbiddenException.STATUS], {
-        context: appContext,
-        parameters: { permission }
+      finishTracingWithError(request, ApiForbiddenException.STATUS, 'AUTH_PERMISSION_DENIED')
+      throw new AuthorizationException({
+        message: 'user does not have the required permission',
+        metadata: {
+          context: appContext,
+          permission,
+          code: 'AUTH_PERMISSION_DENIED'
+        }
       })
     }
 
@@ -76,7 +85,10 @@ export class AuthorizationGuard implements CanActivate {
     )
 
     if (!user) {
-      throw new ApiForbiddenException('accessRevoked')
+      throw new AuthorizationException({
+        message: 'user not found',
+        metadata: { context: AuthorizationGuard.name, code: 'AUTH_USER_NOT_FOUND' }
+      })
     }
 
     const roleKeys = user.roleIds.map((id) => Namespaces.roleById(id))
@@ -102,5 +114,11 @@ export class AuthorizationGuard implements CanActivate {
       for (const p of role.permissions) mapPermissions.add(p)
     }
     return mapPermissions
+  }
+}
+
+class AuthorizationException extends ApiForbiddenException {
+  constructor({ message, metadata }: ApiException) {
+    super({ message, metadata })
   }
 }

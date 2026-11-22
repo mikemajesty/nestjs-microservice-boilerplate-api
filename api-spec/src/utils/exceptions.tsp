@@ -7,7 +7,10 @@ namespace api.Utils.Exception;
 @doc("default error model")
 model DefaultException<Status, Message> {
   @doc("status code")
-  code: Status;
+  status: Status;
+
+  @doc("error code")
+  code: string;
 
   @doc("request traceid")
   traceid: string;

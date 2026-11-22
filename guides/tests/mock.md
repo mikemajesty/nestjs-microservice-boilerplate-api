@@ -13,19 +13,19 @@ tests. The local barrel is the project's stable import surface.
 
 `MockUtils` provides shared generated values:
 
-| Helper | Use |
-| --- | --- |
-| `UUID()` | UUID strings |
-| `ObjectId()` | 24-character hexadecimal Mongo ObjectId values |
-| `Date()` / `ISODate()` | Faker-generated dates in the past, as `Date` / ISO string |
-| `Text(length?)` | Faker-generated lorem words |
-| `Number(min?, max?)` | Faker-generated integer in the inclusive range (defaults 0–100) |
-| `Boolean()` | Faker-generated boolean |
-| `Array(item, length?)` | Array containing the supplied item (defaults to length 3) |
-| `User()` | Basic request user with generated ID and `test` name/email |
-| `Tracing()` | Tracing input with a generated user |
-| `Logger(input?)` | `ILoggerAdapter` whose methods are Jest mocks by default |
-| `faker` | The shared Faker instance for other generated values |
+| Helper                 | Use                                                             |
+| ---------------------- | --------------------------------------------------------------- |
+| `UUID()`               | UUID strings                                                    |
+| `ObjectId()`           | 24-character hexadecimal Mongo ObjectId values                  |
+| `Date()` / `ISODate()` | Faker-generated dates in the past, as `Date` / ISO string       |
+| `Text(length?)`        | Faker-generated lorem words                                     |
+| `Number(min?, max?)`   | Faker-generated integer in the inclusive range (defaults 0–100) |
+| `Boolean()`            | Faker-generated boolean                                         |
+| `Array(item, length?)` | Array containing the supplied item (defaults to length 3)       |
+| `User()`               | Basic request user with generated ID and `test` name/email      |
+| `Tracing()`            | Tracing input with a generated user                             |
+| `Logger(input?)`       | `ILoggerAdapter` whose methods are Jest mocks by default        |
+| `faker`                | The shared Faker instance for other generated values            |
 
 Generated values are not fixed constants. If the exact value matters to a
 scenario, use a literal or override; if deterministic time is required, use a
@@ -102,5 +102,5 @@ const order = new ZodMockSchema(OrderCreateSchema).generate({
 Do not assert arbitrary Faker values. Assert the contract, or capture and
 assert against the generated value used as input.
 
-See [TestUtils](./util.md) for typed dependency mocks and validation
+See [TestUtils](./utils.md) for typed dependency mocks and validation
 assertions, and [Test Standards](./standards.md) for layer-specific guidance.

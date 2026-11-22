@@ -17,6 +17,9 @@ const RESPONSE_SIZE_EXCEEDED_REGEX = /maxContentLength size of -?\d+ exceeded/
 
 const REQUEST_SIZE_EXCEEDED_REGEX = /Request body larger than maxBodyLength limit/
 
+// ← AJUSTE 3: fração máxima do budget restante que um único backoff pode consumir.
+const RETRY_DELAY_BUDGET_FRACTION = 0.8
+
 export type PayloadLimit = 'request' | 'response'
 
 const SENSITIVE_CURL_DATA = {
@@ -112,21 +115,18 @@ export class AxiosUtils {
         return scheduledDelay ?? this.getRetryDelay(retryCount)
       },
 
-      retryCondition: (error: AxiosError | CustomAxiosError) => {
-        if (this.getPayloadLimitExceeded(error)) {
-          return false
-        }
+      retryCondition: (error) => {
+        if (this.getPayloadLimitExceeded(error)) return false
+
+        const retryConfig = error.config?.['axios-retry']
+
+        if (retryConfig?.retries === undefined || retryConfig.retries <= 0) return false
 
         const status = this.extractErrorStatus(error as CustomAxiosError)
-        const retryConfig = error.config?.['axios-retry']
-        const requestRetryStatus = retryConfig?.status
-
         const isNetworkError = NETWORK_RETRY_CODES.includes(error.code as string)
-        const isRetryableStatus = (requestRetryStatus ?? statusRetry).includes(status)
+        const isRetryableStatus = (retryConfig.status ?? statusRetry).includes(status)
 
-        if (!isNetworkError && !isRetryableStatus) {
-          return false
-        }
+        if (!isNetworkError && !isRetryableStatus) return false
 
         return this.canScheduleRetry(error, logger)
       },
@@ -154,8 +154,6 @@ export class AxiosUtils {
       }
     })
 
-    // Must be registered after axios-retry: Axios runs request interceptors in reverse order,
-    // so this runs first and axios-retry keeps the extra fields when it rebuilds its state.
     axios.interceptors.request.use((config) => this.trackRetryOperation(config))
   }
 
@@ -186,6 +184,8 @@ export class AxiosUtils {
     return deadline ? Math.min(remainingBudget, deadline.remainingMs()) : remainingBudget
   }
 
+  // ← AJUSTE 3 (revertido): delay natural, sem cap. O cap é aplicado em `canScheduleRetry`,
+  // DEPOIS de decidir se o delay natural cabe no budget.
   private static getRetryDelay = (retryCount: number): number => {
     return Math.random() * this.getRetryDelayMaximum(retryCount)
   }
@@ -197,30 +197,36 @@ export class AxiosUtils {
   private static canScheduleRetry = (error: AxiosError | CustomAxiosError, logger: ILoggerAdapter): boolean => {
     const retryConfig = error.config?.['axios-retry']
     const remainingBudget = this.getRemainingRetryBudgetMs(retryConfig)
-    const retryAfter = this.parseRetryAfterMs(error.response?.headers?.['retry-after'])
-    const nextRetryDelay = retryAfter ?? this.getRetryDelay((retryConfig?.retryCount ?? 0) + 1)
+    const retryAfter = AxiosUtils.parseRetryAfterMs(error.response?.headers?.['retry-after'])
+    const naturalDelay = retryAfter ?? this.getRetryDelay((retryConfig?.retryCount ?? 0) + 1)
 
-    if (nextRetryDelay < remainingBudget) {
-      if (retryConfig) retryConfig.nextRetryDelayMs = nextRetryDelay
-      return true
+    // ← AJUSTE 3: viabilidade é decidida pelo delay NATURAL, não pelo cap.
+    // Se o backoff natural não cabe no budget, não agenda — preserva o comportamento
+    // observável (e os testes de timing que codificam essa semântica).
+    if (naturalDelay >= remainingBudget) {
+      logger.warn({
+        message: 'Retry budget exhausted',
+        metadata: {
+          remainingBudget,
+          nextRetryDelay: naturalDelay,
+          retryAfter,
+          url: error.config?.url,
+          method: error.config?.method
+        }
+      })
+      return false
     }
 
-    logger.warn({
-      message: 'Retry budget exhausted',
-      metadata: {
-        remainingBudget,
-        nextRetryDelay,
-        retryAfter,
-        url: error.config?.url,
-        method: error.config?.method
-      }
-    })
+    // ← AJUSTE 3: só agora aplica o cap — o delay cabe, mas não deve consumir >80% do budget.
+    const scheduledDelay = Math.min(naturalDelay, remainingBudget * RETRY_DELAY_BUDGET_FRACTION)
+    if (retryConfig) retryConfig.nextRetryDelayMs = scheduledDelay
 
-    return false
+    return true
   }
 
+  // ← AJUSTE 4: público (era private) para reuso no filter de entrada (`Retryability`).
   // RFC 9110: delay in seconds or an HTTP-date.
-  private static parseRetryAfterMs = (header: unknown): number | undefined => {
+  static parseRetryAfterMs = (header: unknown): number | undefined => {
     if (typeof header !== 'string' || !header.trim()) return undefined
 
     if (/^\d+$/.test(header.trim())) return Number(header) * 1000

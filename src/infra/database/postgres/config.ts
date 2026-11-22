@@ -7,7 +7,7 @@ import path from 'path'
 import { DataSource, DataSourceOptions } from 'typeorm'
 
 import { name } from '../../../../package.json'
-import { SnakeNamingStrategy } from '../../repository/util'
+import { SnakeNamingStrategy } from '../../repository/utils'
 import { SecretsService } from '../../secrets/service'
 import { POSTGRES_POOL_OPTIONS } from './pool-options'
 

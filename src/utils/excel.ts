@@ -5,18 +5,6 @@ import writeXlsxFile, { Cell, Row } from 'write-excel-file/node'
 
 import { ApiBadRequestException } from './exception'
 
-type GenerateExcelV2ConfigInput = {
-  property: string
-  header: string
-  type: StringConstructor | DateConstructor | NumberConstructor | BooleanConstructor
-  config?: Cell
-}
-
-type GenerateExcelV2DataInput = {
-  data: { [key: string]: string | number | Date | boolean }[]
-  sheetName?: string
-}
-
 export class ExcelUtils {
   private static readonly MAX_SYNC_LIMIT = 10000
 
@@ -25,7 +13,10 @@ export class ExcelUtils {
     configList: GenerateExcelV2ConfigInput[]
   ): Promise<Buffer> => {
     if (data.length > this.MAX_SYNC_LIMIT) {
-      throw new ApiBadRequestException(`limit: ${this.MAX_SYNC_LIMIT} was reached`)
+      throw new ApiBadRequestException({
+        message: `limit: ${this.MAX_SYNC_LIMIT} was reached`,
+        metadata: { code: 'EXCEL_GENERATION_LIMIT_REACHED' }
+      })
     }
 
     const HEADER_ROW: Row = configList.map((l) => ({ value: l.header }))
@@ -54,4 +45,16 @@ export class ExcelUtils {
 
     return buffer.toBuffer()
   }
+}
+
+type GenerateExcelV2ConfigInput = {
+  property: string
+  header: string
+  type: StringConstructor | DateConstructor | NumberConstructor | BooleanConstructor
+  config?: Cell
+}
+
+type GenerateExcelV2DataInput = {
+  data: { [key: string]: string | number | Date | boolean }[]
+  sheetName?: string
 }

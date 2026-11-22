@@ -19,9 +19,10 @@ export const validateFindByCommandsFilter = <T>(filterList: DatabaseOperationCom
     const NOT_ALLOWED_COMBINATION = 2
 
     if (isLikeAndNotAllowedOperation.length === NOT_ALLOWED_COMBINATION) {
-      throw new ApiBadRequestException(
-        `it is not possible to filter: '${key}' with the commands '${commands.join(', ')}'`
-      )
+      throw new ApiBadRequestException({
+        message: `it is not possible to filter: '${key}' with the commands '${commands.join(', ')}'`,
+        metadata: { code: 'DATABASE_FILTER_NOT_ALLOWED' }
+      })
     }
 
     const isEqualNotAllowedOperation = commands.filter(
@@ -29,9 +30,10 @@ export const validateFindByCommandsFilter = <T>(filterList: DatabaseOperationCom
     )
 
     if (isEqualNotAllowedOperation.length === NOT_ALLOWED_COMBINATION) {
-      throw new ApiBadRequestException(
-        `it is not possible to filter: '${key}' with the commands '${commands.join(', ')}'`
-      )
+      throw new ApiBadRequestException({
+        message: `it is not possible to filter: '${key}' with the commands '${commands.join(', ')}'`,
+        metadata: { code: 'DATABASE_FILTER_NOT_ALLOWED' }
+      })
     }
   }
 }
@@ -60,7 +62,7 @@ export const WithDatabaseErrorContext = WithErrorContext({
     if (error instanceof BaseException) return error
 
     const cause = toError(error)
-    return new ApiDatabaseException(cause.message, { cause })
+    return new ApiDatabaseException(cause.message, { cause, code: null })
   }
 })
 

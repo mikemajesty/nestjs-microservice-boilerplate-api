@@ -31,8 +31,8 @@ export class LoginController {
 
   @Post('login')
   @Version('1')
-  async login(@Req() { body, user, tracing }: ApiRequest): Promise<LoginOutput> {
-    return this.loginUsecase.execute(body as LoginInput, { user, tracing })
+  async login(@Req() { body }: ApiRequest): Promise<LoginOutput> {
+    return this.loginUsecase.execute(body as LoginInput)
   }
 
   @Post('refresh')

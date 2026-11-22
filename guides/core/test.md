@@ -89,7 +89,7 @@ use a message matcher but still assert the expected field paths.
 
 `expectZodError` fails if the callback completes without throwing and
 rethrows errors that are not Zod errors. It reports the first segment of each
-issue path; see [TestUtils](../tests/util.md).
+issue path; see [TestUtils](../tests/utils.md).
 
 ## Valid inputs and entity fixtures
 
@@ -132,5 +132,5 @@ business edge cases for each use case. The coverage configuration targets
 100% for `src/core`; use coverage reports to find missing branches rather than
 adding assertions that do not verify behavior.
 
-See [Test Standards](../tests/standards.md), [TestUtils](../tests/util.md),
+See [Test Standards](../tests/standards.md), [TestUtils](../tests/utils.md),
 and [MockUtils/ZodMockSchema](../tests/mock.md).

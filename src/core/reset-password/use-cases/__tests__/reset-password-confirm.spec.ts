@@ -142,7 +142,7 @@ describe(ResetPasswordConfirmUsecase.name, () => {
       sid: MockUtils.UUID()
     }) as ITokenAdapter['verify']
 
-    await expect(usecase.execute(input)).rejects.toThrow(new ApiUnauthorizedException('invalidToken'))
+    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
   })
 
   test('when token is not the one pending for the user, should expect an error', async () => {
@@ -151,7 +151,7 @@ describe(ResetPasswordConfirmUsecase.name, () => {
       new ResetPasswordEntity({ id: MockUtils.UUID(), token: 'a-newer-token', user })
     )
 
-    await expect(usecase.execute(input)).rejects.toThrow(new ApiUnauthorizedException('token was expired'))
+    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
   })
   test('when confirm successfully, should expect a void', async () => {
     userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())

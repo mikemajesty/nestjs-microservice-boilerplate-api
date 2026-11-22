@@ -58,8 +58,12 @@ const updateSpanName = (span: Span, request: IncomingMessage | ClientRequest): s
     const urlPath = request.url?.split('?')[0] || '/'
     return generalizePath(urlPath) || '/'
   }
-  throw new ApiInternalServerException('Unsupported request type for span name update', {
-    context: 'tracing.updateSpanName'
+  throw new ApiInternalServerException({
+    message: 'Unsupported request type for span name update',
+    metadata: {
+      context: 'tracing.updateSpanName',
+      code: null
+    }
   })
 }
 
@@ -184,7 +188,12 @@ const start = (): void => {
     isInitialized = true
     logger.log('✅ Tracing started successfully (exporter: otlp-grpc)')
   } catch (error) {
-    logger.error(new ApiBadRequestException('Tracing start error', { cause: error }))
+    logger.error(
+      new ApiBadRequestException({
+        message: 'Tracing start error',
+        metadata: { cause: error, code: 'TRACING_START_ERROR' }
+      })
+    )
   }
 }
 
@@ -199,7 +208,9 @@ const shutdown = async (): Promise<void> => {
     isInitialized = false
     logger.log('✅ Tracing terminated gracefully')
   } catch (error) {
-    logger.error(new ApiBadRequestException('Tracing shutdown error', { cause: error }))
+    logger.error(
+      new ApiBadRequestException({ message: 'Tracing shutdown error', metadata: { cause: error, code: null } })
+    )
     throw error
   }
 }

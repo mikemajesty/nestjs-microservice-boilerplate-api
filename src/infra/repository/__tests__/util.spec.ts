@@ -6,7 +6,7 @@
 import { ApiBadRequestException } from '@/utils/exception'
 import { TestUtils } from '@/utils/test'
 
-import { ApiDatabaseException, WithDatabaseErrorContext } from '../util'
+import { ApiDatabaseException, WithDatabaseErrorContext } from '../utils'
 
 describe(WithDatabaseErrorContext.name, () => {
   it('should map unknown errors to database exceptions with method context and original cause', async () => {
@@ -28,7 +28,7 @@ describe(WithDatabaseErrorContext.name, () => {
   })
 
   it('should preserve application exceptions and add method context', async () => {
-    const exception = new ApiBadRequestException('invalid query')
+    const exception = new ApiBadRequestException({ message: 'invalid query' })
 
     class TestRepository {
       @WithDatabaseErrorContext

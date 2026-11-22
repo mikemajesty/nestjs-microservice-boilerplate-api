@@ -306,7 +306,8 @@ All exceptions follow a consistent API response format:
 ```typescript
 export type ApiErrorType = {
   error: {
-    code: string | number // Error identifier
+    code: string // human code
+    status: string | number // status
     traceid: string // Correlation ID for tracing
     context: string // Where the error occurred
     message: string[] // User-friendly message(s)

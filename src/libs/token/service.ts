@@ -47,7 +47,13 @@ export class TokenService implements ITokenAdapter {
         input.secret ?? this.secret.JWT_SECRET_KEY,
         { algorithms: [TOKEN_ALGORITHM] },
         (error, decoded) => {
-          if (error) return rej(new ApiUnauthorizedException(error.message))
+          if (error)
+            return rej(
+              new ApiUnauthorizedException({
+                message: error.message,
+                metadata: { context: TokenService.name, code: 'AUTH_TOKEN_INVALID' }
+              })
+            )
 
           res(decoded as T)
         }

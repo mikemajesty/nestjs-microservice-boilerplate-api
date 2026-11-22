@@ -10,7 +10,10 @@ export const Permission = (permission: string) => {
   const permissionSanitize = permission.toLowerCase()
 
   if (!permissionSanitize.includes(':')) {
-    throw new ApiInternalServerException(`permission: ${permission} must contain ":", example: user:create`)
+    throw new ApiInternalServerException({
+      message: `permission: ${permission} must contain ":", example: user:create`,
+      metadata: { code: 'PERMISSION_FORMAT' }
+    })
   }
 
   return SetMetadata(PERMISSION_GUARD, permissionSanitize)

@@ -28,10 +28,7 @@ describe(TypeORMRepository.name, () => {
     container.postgresDatabase = process.env.POSTGRES_DATABASE
     const { postgresConfig } = await container.getPostgres()
     dataSource = await container.getDataSource(postgresConfig)
-    repository = new TypeORMRepository(
-      dataSource.getRepository(UserSchema) as Repository<UserModel>,
-      UserEntity
-    )
+    repository = new TypeORMRepository(dataSource.getRepository(UserSchema) as Repository<UserModel>, UserEntity)
   })
 
   afterEach(async () => {
@@ -204,7 +201,7 @@ describe(TypeORMRepository.name, () => {
           name: 'Rolled back',
           email: `${rolledBackId}@example.com`
         })
-        throw new ApiInternalServerException('force rollback')
+        throw new ApiInternalServerException({ message: 'force rollback' })
       })
     ).rejects.toThrow('force rollback')
     await expect(repository.findById(rolledBackId)).resolves.toBeNull()

@@ -49,7 +49,7 @@ describe(SingleFlight.name, () => {
 
   test('when the operation fails, should reject every waiter with the same error and allow a retry', async () => {
     const { operation, calls } = controllable<string>()
-    const failure = new ApiServiceUnavailableException('database unavailable')
+    const failure = new ApiServiceUnavailableException({ message: 'database unavailable' })
 
     const first = singleFlight.run({ key: 'user:1', operation })
     const second = singleFlight.run({ key: 'user:1', operation })
@@ -75,7 +75,7 @@ describe(SingleFlight.name, () => {
   })
 
   test('when the operation throws synchronously, should reject and release the key', async () => {
-    const failure = new ApiInternalServerException('sync failure')
+    const failure = new ApiInternalServerException({ message: 'sync failure' })
     const throwing = () => {
       throw failure
     }

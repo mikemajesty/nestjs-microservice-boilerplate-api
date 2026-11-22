@@ -3,6 +3,7 @@
  */
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { BaseEntity } from '@/utils/domain'
+import { ApiConflictException, ApiNotFoundException, MetadataDomainException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
 
 import { UserPasswordEntity, UserPasswordEntitySchema } from './user-password'
@@ -41,5 +42,19 @@ export class UserEntity extends BaseEntity<UserEntity>() {
     super(UserEntitySchema)
     this.validate(entity)
     this.ensureID()
+  }
+}
+
+export class UserNotFoundException extends ApiNotFoundException {
+  static readonly code = 'USER_NOT_FOUND' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({ message: `User not found`, metadata: { ...metadata, code: UserNotFoundException.code } })
+  }
+}
+
+export class UserExistsException extends ApiConflictException {
+  static readonly code = 'USER_EXISTS' as const
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({ message: `User already exists`, metadata: { ...metadata, code: UserExistsException.code } })
   }
 }

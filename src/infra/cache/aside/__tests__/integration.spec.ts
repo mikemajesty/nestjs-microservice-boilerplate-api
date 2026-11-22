@@ -193,7 +193,7 @@ describe(CacheAsideService.name, () => {
     const loader = async () => {
       loaderCalls++
       if (loaderCalls === 1) {
-        throw new ApiServiceUnavailableException('database unavailable')
+        throw new ApiServiceUnavailableException({ message: 'database unavailable' })
       }
       return loaded
     }
@@ -225,7 +225,7 @@ describe(CacheAsideService.name, () => {
     const second = service.readThroughSingleFlight(key, loader, { ttlSeconds: 60 })
 
     await loaderStarted
-    rejectLoader(new ApiServiceUnavailableException('database unavailable'))
+    rejectLoader(new ApiServiceUnavailableException({ message: 'database unavailable' }))
     const [firstResult, secondResult] = await Promise.allSettled([first, second])
 
     expect(loaderCalls).toBe(1)
@@ -254,7 +254,10 @@ describe(CacheAsideService.name, () => {
       })
     // Fails fast instead of hanging until the Jest timeout if the keys end up sharing one loader.
     const sharedLoaderDetected = new Promise<never>((_resolve, reject) => {
-      setTimeout(() => reject(TestUtils.assertionError('second loader never started: different keys shared one execution')), 1_000)
+      setTimeout(
+        () => reject(TestUtils.assertionError('second loader never started: different keys shared one execution')),
+        1_000
+      )
     })
 
     const first = service.readThroughSingleFlight('role:id:1', loaderFor('1'), { ttlSeconds: 60 })

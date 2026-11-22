@@ -4,7 +4,7 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
+import { RoleEntity, RoleEntitySchema, RoleEnum, RoleNotFoundException } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { CreatedModel } from '@/infra/repository'
@@ -114,6 +114,18 @@ describe(UserCreateUsecase.name, () => {
     factory: (data) => new UserEntity(data)
   })
 
+  test('when user role is greater than database role, should expect an error', async () => {
+    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([roles.at(1)])
+
+    const input: UserCreateInput = {
+      email: MockUtils.faker.internet.email(),
+      name: MockUtils.faker.internet.displayName(),
+      password: MockUtils.faker.internet.password(),
+      roles: Object.values(RoleEnum)
+    }
+    await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(RoleNotFoundException)
+  })
+
   test('when user already exists, should expect an error', async () => {
     roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
     repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
@@ -127,7 +139,7 @@ describe(UserCreateUsecase.name, () => {
 
     await expect(
       usecase.execute({ ...input, password: PasswordFixture.MASKED.hash }, MockUtils.Tracing())
-    ).rejects.toThrow(new ApiConflictException('Password is already hashed'))
+    ).rejects.toThrow(ApiConflictException)
   })
 
   test('when user created successfully, should expect a user', async () => {

@@ -8,10 +8,10 @@ import { Observable } from 'rxjs'
 import { catchError } from 'rxjs/operators'
 
 import {
-    ApiBadRequestException,
-    ApiExternalRequestException,
-    ApiInternalServerException,
-    ApiTimeoutException
+  ApiBadRequestException,
+  ApiExternalRequestException,
+  ApiInternalServerException,
+  ApiTimeoutException
 } from '@/utils/exception'
 import { NETWORK_RETRY_CODES } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
@@ -19,6 +19,9 @@ import { AppFastifyRequest, TRACEID_HEADER } from '@/utils/request'
 import { ZodException } from '@/utils/schema'
 import { AnyType } from '@/utils/types'
 
+/**
+ * @deprecated This method is redundant and will be removed in a future version.
+ */
 @Injectable()
 export class ExceptionHandlerInterceptor implements NestInterceptor {
   intercept(executionContext: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -68,7 +71,10 @@ export class ExceptionHandlerInterceptor implements NestInterceptor {
 
     const message = ObjectUtils.firstDefined(nested.message, data.message, error.message) as string
 
-    const exception = new ApiExternalRequestException(status, message, nested ?? data, { cause: error })
+    const exception = new ApiExternalRequestException(status, message, nested ?? data, {
+      cause: error,
+      code: error.code || 'EXTERNAL_REQUEST'
+    })
     return exception
   }
 

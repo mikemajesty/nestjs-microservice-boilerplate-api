@@ -2,11 +2,10 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiNotFoundException } from '@/utils/exception'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { UserEntity, UserEntitySchema } from '../entity/user'
+import { UserEntity, UserEntitySchema, UserNotFoundException } from '../entity/user'
 import { IUserRepository } from '../repository/user'
 
 export const UserGetByIdSchema = UserEntitySchema.pick({
@@ -21,7 +20,7 @@ export class UserGetByIdUsecase implements IUsecase {
     const user = await this.userRepository.findOne({ id })
 
     if (!user) {
-      throw new ApiNotFoundException('userNotFound')
+      throw new UserNotFoundException({ identifier: id })
     }
 
     return user.toData()

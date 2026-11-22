@@ -4,8 +4,8 @@
 import { ISessionAdapter } from '@/libs/session'
 import { ValidateSchema } from '@/utils/decorators'
 import { ApiUnauthorizedException } from '@/utils/exception'
+import { ObjectUtils } from '@/utils/object'
 import { PasswordUtils } from '@/utils/password'
-import { ApiTracingInput } from '@/utils/request'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
@@ -24,7 +24,7 @@ export class LoginUsecase implements IUsecase {
   ) {}
 
   @ValidateSchema(LoginSchema)
-  async execute(input: LoginInput, { tracing }: ApiTracingInput): Promise<LoginOutput> {
+  async execute(input: LoginInput): Promise<LoginOutput> {
     const user = await this.userRepository.findOneWithRelation(
       {
         email: input.email
@@ -32,13 +32,12 @@ export class LoginUsecase implements IUsecase {
       { password: true }
     )
 
-    const passwordMatches = await PasswordUtils.compare(input.password, user?.password.password)
+    const password = ObjectUtils.reach(user, (u) => u.password.password)
+    const passwordMatches = await PasswordUtils.compare(input.password, password)
 
     if (!user || !passwordMatches) {
-      throw new ApiUnauthorizedException('invalidCredentials')
+      throw new ApiUnauthorizedException({ message: 'Invalid credentials', metadata: { code: 'INVALID_CREDENTIALS' } })
     }
-
-    tracing.logEvent('user-login', { action: 'login', by: user.id, entity: user.id })
 
     return this.session.start(user)
   }

@@ -4,13 +4,11 @@
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
-import { ObjectUtils } from '@/utils/object'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { RoleEntity, RoleEntitySchema } from '../entity/role'
+import { RoleEntity, RoleEntitySchema, RoleNotFoundException } from '../entity/role'
 
 export const RoleDeleteSchema = RoleEntitySchema.pick({
   id: true
@@ -27,12 +25,10 @@ export class RoleDeleteUsecase implements IUsecase {
     const role = await this.roleRepository.findById(id)
 
     if (!role) {
-      throw new ApiNotFoundException('roleNotFound')
+      throw new RoleNotFoundException({ identifier: id })
     }
 
-    if (ObjectUtils.reach(role, (r) => r.permissions.length)) {
-      throw new ApiConflictException(`roleHasAssociationWithPermission: ${role.permissions.map((p) => p.name)}`)
-    }
+    role.hasAssociation()
 
     role.deactivate()
 

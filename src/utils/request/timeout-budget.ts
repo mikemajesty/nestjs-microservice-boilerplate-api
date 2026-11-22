@@ -39,10 +39,11 @@ export class TimeoutBudget {
       const dependencyTimeoutName = ObjectUtils.nameOf<typeof TimeoutBudget>('DEPENDENCY_TIMEOUT_MS')
       const requestTimeoutName = ObjectUtils.nameOf<typeof TimeoutBudget>('HTTP_REQUEST_TIMEOUT_MS')
 
-      throw new ApiInternalServerException(
-        `timeout-budget: ${dependencyTimeoutName} (${dependencyTimeoutMs}) must be lower than ${requestTimeoutName} (${TimeoutBudget[requestTimeoutName]}). ` +
+      throw new TimeoutBudgetException({
+        message:
+          `timeout-budget: ${dependencyTimeoutName} (${dependencyTimeoutMs}) must be lower than ${requestTimeoutName} (${TimeoutBudget[requestTimeoutName]}). ` +
           `adjust ${requestTimeoutName} or the dependency safety margin.`
-      )
+      })
     }
 
     return dependencyTimeoutMs
@@ -59,5 +60,12 @@ export class TimeoutBudget {
     if (!deadline) return TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
     return deadline.getTimeoutMs(TimeoutBudget.DEPENDENCY_TIMEOUT_MS)
+  }
+}
+
+export class TimeoutBudgetException extends ApiInternalServerException {
+  static readonly code = 'TIMEOUT_BUDGET'
+  constructor({ message }: { message: string }) {
+    super({ message, metadata: { code: TimeoutBudgetException.code } })
   }
 }

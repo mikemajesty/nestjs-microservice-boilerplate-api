@@ -17,7 +17,7 @@ export class LogoutController {
   @HttpCode(204)
   @Version('1')
   @Permission('user:logout')
-  async logout(@Req() { user, tracing }: ApiRequest): Promise<LogoutOutput> {
-    return this.logoutUsecase.execute({ user, tracing })
+  async logout(@Req() { user }: ApiRequest): Promise<LogoutOutput> {
+    return this.logoutUsecase.execute({ user })
   }
 }

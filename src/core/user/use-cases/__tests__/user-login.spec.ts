@@ -6,7 +6,7 @@ import { ISessionAdapter } from '@/libs/session'
 import { ILogin } from '@/modules/login/interfaces'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils, TestUtils } from '@/utils/test'
+import { TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
@@ -42,7 +42,7 @@ describe(LoginUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as LoginInput, MockUtils.Tracing()),
+      () => usecase.execute({} as LoginInput),
       (issues: ZodExceptionIssue[]) => {
         expect(issues).toEqual([
           {
@@ -69,9 +69,7 @@ describe(LoginUsecase.name, () => {
   test('when user not found, should expect the same error as a wrong password', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(
-      new ApiUnauthorizedException('invalidCredentials')
-    )
+    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
     expect(session.start).not.toHaveBeenCalled()
   })
 
@@ -103,9 +101,7 @@ describe(LoginUsecase.name, () => {
   test('when password is incorrect, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(
-      new ApiUnauthorizedException('invalidCredentials')
-    )
+    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
     expect(session.start).not.toHaveBeenCalled()
   })
 
@@ -113,7 +109,7 @@ describe(LoginUsecase.name, () => {
     user.password.password = PasswordFixture.MASKED.hash
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).resolves.toEqual(tokens)
+    await expect(usecase.execute(input)).resolves.toEqual(tokens)
     expect(session.start).toHaveBeenCalledWith(expect.objectContaining({ id: user.id }))
   })
 })

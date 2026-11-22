@@ -4,7 +4,7 @@ import path from 'path'
 import { DataSource, DataSourceOptions } from 'typeorm'
 
 import { LoggerService } from '@/infra/logger'
-import { SnakeNamingStrategy } from '@/infra/repository/util'
+import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import { ISecretsAdapter, SecretsModule } from '@/infra/secrets'
 
 import { name } from '../../../../package.json'

@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { RoleEnum } from '@/core/role/entity/role'
+import { RoleEnum, RoleNotFoundException } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { SendEmailInput } from '@/infra/email'
 import { ILoggerAdapter } from '@/infra/logger'
@@ -9,13 +9,12 @@ import { CreatedModel } from '@/infra/repository'
 import { IEventAdapter } from '@/libs/event'
 import { EventNameEnum } from '@/libs/event/types'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { IDGeneratorUtils } from '@/utils/id-generator'
 import { ApiTracingInput } from '@/utils/request'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { UserEntity, UserEntitySchema } from '../entity/user'
+import { UserEntity, UserEntitySchema, UserExistsException } from '../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../entity/user-password'
 import { IUserRepository } from '../repository/user'
 
@@ -39,7 +38,7 @@ export class UserCreateUsecase implements IUsecase {
     const roles = await this.roleRepository.findIn({ name: input.roles })
 
     if (roles.length < input.roles.length) {
-      throw new ApiNotFoundException('roleNotFound')
+      throw new RoleNotFoundException({ input: input.roles, found: roles.map((role) => role.name) })
     }
 
     const entity = new UserEntity({ id: IDGeneratorUtils.uuid(), name: input.name, email: input.email, roles })
@@ -55,12 +54,12 @@ export class UserCreateUsecase implements IUsecase {
     })
 
     if (userExists) {
-      throw new ApiConflictException('userExists')
+      throw new UserExistsException({ identifier: entity.email })
     }
 
     const user = await this.userRepository.create(entity.toData())
 
-    this.loggerService.info({ message: 'user created successfully', metadata: { user } })
+    this.loggerService.info({ message: 'user created successfully', metadata: { user, createdBy: userData.id } })
 
     this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
       email: input.email,

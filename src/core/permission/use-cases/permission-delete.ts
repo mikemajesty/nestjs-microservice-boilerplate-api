@@ -2,13 +2,11 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { IPermissionRepository } from '@/core/permission/repository/permission'
-import { RoleEntity } from '@/core/role/entity/role'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
-import { PermissionEntity, PermissionEntitySchema } from '../entity/permission'
+import { PermissionEntity, PermissionEntitySchema, PermissionNotFoundException } from '../entity/permission'
 
 export const PermissionDeleteSchema = PermissionEntitySchema.pick({
   id: true
@@ -22,14 +20,10 @@ export class PermissionDeleteUsecase implements IUsecase {
     const permission = await this.permissionRepository.findOneWithRelation({ id }, { roles: true })
 
     if (!permission) {
-      throw new ApiNotFoundException('permissionNotFound')
+      throw new PermissionNotFoundException({ identifier: id })
     }
 
-    if (permission.roles?.length) {
-      throw new ApiConflictException(
-        `permissionHasAssociationWithRole: ${(permission.roles as RoleEntity[]).map((r) => r.name).join(', ')}`
-      )
-    }
+    permission.hasAssociation()
 
     permission.deactivate()
 

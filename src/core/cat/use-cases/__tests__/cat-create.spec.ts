@@ -8,7 +8,6 @@ import { CreatedModel } from '@/infra/repository'
 import { ICatCreate } from '@/modules/cat/interfaces'
 import { ApiInternalServerException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { CatEntity, CatEntitySchema } from '../../entity/cat'
@@ -40,7 +39,7 @@ describe(CatCreateUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as CatCreateInput, MockUtils.Tracing()),
+      () => usecase.execute({} as CatCreateInput),
       (issues: ZodExceptionIssue[]) => {
         expect(issues).toEqual([
           {
@@ -66,12 +65,12 @@ describe(CatCreateUsecase.name, () => {
   test('when cat created successfully, should expect a cat created', async () => {
     repository.create = TestUtils.mockResolvedValue<CreatedModel>(input)
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).resolves.toEqual(input)
+    await expect(usecase.execute(input)).resolves.toEqual(input)
   })
 
   test('when transaction throw an error, should expect an error', async () => {
     repository.create = TestUtils.mockRejectedValue(new ApiInternalServerException())
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiInternalServerException)
+    await expect(usecase.execute(input)).rejects.toThrow(ApiInternalServerException)
   })
 })

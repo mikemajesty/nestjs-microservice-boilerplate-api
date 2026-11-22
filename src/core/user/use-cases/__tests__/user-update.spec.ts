@@ -4,7 +4,7 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import { RoleEntity, RoleEntitySchema, RoleEnum } from '@/core/role/entity/role'
+import { RoleEntity, RoleEntitySchema, RoleEnum, RoleNotFoundException } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
@@ -13,7 +13,7 @@ import { IUserUpdate } from '@/modules/user/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { IDGeneratorUtils } from '@/utils/id-generator'
 import { ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils, TestUtils } from '@/utils/test'
+import { TestUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
@@ -55,7 +55,7 @@ describe(UserUpdateUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as UserUpdateInput, MockUtils.Tracing()),
+      () => usecase.execute({} as UserUpdateInput),
       (issues: ZodExceptionIssue[]) => {
         expect(issues).toEqual([
           {
@@ -91,24 +91,32 @@ describe(UserUpdateUsecase.name, () => {
   test('when user not found, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
   const role = new RoleEntity({ id: IDGeneratorUtils.uuid(), name: RoleEnum.USER })
+
+  test('when database role is less than input role, should expect an error', async () => {
+    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
+    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([role])
+
+    await expect(usecase.execute({ ...input, roles: Object.values(RoleEnum) })).rejects.toThrow(RoleNotFoundException)
+  })
 
   test('when user already exists, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
     repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
     roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([role])
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiConflictException)
+    await expect(usecase.execute(input)).rejects.toThrow(ApiConflictException)
   })
 
   test('when role not found, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
     roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([])
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
   test('when user updated successfully, should expect a user updated', async () => {
@@ -118,7 +126,7 @@ describe(UserUpdateUsecase.name, () => {
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
     repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-    await expect(usecase.execute(input, MockUtils.Tracing())).resolves.toEqual(user.toData())
+    await expect(usecase.execute(input)).resolves.toEqual(user.toData())
   })
 
   test('when user role not provided, should use user role, then should expect a user updated', async () => {
@@ -128,6 +136,6 @@ describe(UserUpdateUsecase.name, () => {
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
     repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-    await expect(usecase.execute({ id: user.id }, MockUtils.Tracing())).resolves.toEqual(user.toData())
+    await expect(usecase.execute({ id: user.id })).resolves.toEqual(user.toData())
   })
 })

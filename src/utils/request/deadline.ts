@@ -17,13 +17,13 @@ export class Deadline implements RequestDeadline {
     if (value === undefined) return undefined
 
     if (typeof value !== 'string' || !/^\d+$/.test(value)) {
-      throw new ApiBadRequestException(`Invalid ${REQUEST_DEADLINE_HEADER} header`)
+      throw new RequestDeadlineException({ message: `Invalid ${REQUEST_DEADLINE_HEADER} header` })
     }
 
     const expiresAt = Number(value)
 
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= 0) {
-      throw new ApiBadRequestException(`Invalid ${REQUEST_DEADLINE_HEADER} header`)
+      throw new RequestDeadlineException({ message: `Invalid ${REQUEST_DEADLINE_HEADER} header` })
     }
 
     return new Deadline(expiresAt)
@@ -57,4 +57,11 @@ export type RequestDeadline = {
   remainingMs(): number
   hasExpired(): boolean
   getTimeoutMs(maximumMs: number): number
+}
+
+export class RequestDeadlineException extends ApiBadRequestException {
+  static readonly code = 'REQUEST_DEADLINE'
+  constructor({ message }: { message: string }) {
+    super({ message, metadata: { code: RequestDeadlineException.code } })
+  }
 }

@@ -12,12 +12,16 @@ export const convertFilterValue = (input: Pick<AllowedFilter<unknown>, 'format'>
 
   if (input.format === 'Date' || input.format === 'DateIso') {
     if (!(input.value instanceof Date) && (typeof input.value !== 'string' || !input.value.trim())) {
-      throw new ApiBadRequestException('invalid date filter')
+      throw new DatabaseConvertFilterException({
+        message: 'invalid date filter'
+      })
     }
 
     const date = new Date(input.value instanceof Date ? input.value.getTime() : input.value)
     if (!Number.isFinite(date.getTime())) {
-      throw new ApiBadRequestException('invalid date filter')
+      throw new DatabaseConvertFilterException({
+        message: 'invalid date filter'
+      })
     }
 
     return input.format === 'DateIso' ? date.toISOString() : date
@@ -31,7 +35,9 @@ export const convertFilterValue = (input: Pick<AllowedFilter<unknown>, 'format'>
     if (input.value === 'false') {
       return false
     }
-    throw new ApiBadRequestException('invalid boolean filter')
+    throw new DatabaseConvertFilterException({
+      message: 'invalid boolean filter'
+    })
   }
 
   if (input.format === 'Number') {
@@ -39,12 +45,16 @@ export const convertFilterValue = (input: Pick<AllowedFilter<unknown>, 'format'>
       (typeof input.value !== 'number' && typeof input.value !== 'string') ||
       (typeof input.value === 'string' && !input.value.trim())
     ) {
-      throw new ApiBadRequestException('invalid number filter')
+      throw new DatabaseConvertFilterException({
+        message: 'invalid number filter'
+      })
     }
 
     const number = Number(input.value)
     if (!Number.isFinite(number)) {
-      throw new ApiBadRequestException('invalid number filter')
+      throw new DatabaseConvertFilterException({
+        message: 'invalid number filter'
+      })
     }
     return number
   }
@@ -53,10 +63,19 @@ export const convertFilterValue = (input: Pick<AllowedFilter<unknown>, 'format'>
     const isObjectId = MongoUtils.isObjectId(`${input.value}`)
 
     if (!isObjectId) {
-      throw new ApiBadRequestException('invalid objectId filter')
+      throw new DatabaseConvertFilterException({
+        message: 'invalid objectId filter'
+      })
     }
     return new Types.ObjectId(`${input.value}`)
   }
 
   return input.value
+}
+
+export class DatabaseConvertFilterException extends ApiBadRequestException {
+  static code = 'DATABASE_CONVERT_FILTER'
+  constructor({ message }: { message: string }) {
+    super({ message, metadata: { code: DatabaseConvertFilterException.code } })
+  }
 }

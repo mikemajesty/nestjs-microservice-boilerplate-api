@@ -3,12 +3,12 @@ import { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios'
 
 import { AxiosUtils } from '@/utils/axios'
 import {
-    ApiBadGatewayException,
-    ApiInternalServerException,
-    ApiServiceUnavailableException,
-    ApiTimeoutException,
-    BaseException,
-    exceptionFromStatus
+  ApiBadGatewayException,
+  ApiInternalServerException,
+  ApiServiceUnavailableException,
+  ApiTimeoutException,
+  BaseException,
+  exceptionFromStatus
 } from '@/utils/exception'
 import { CLIENT_TIMEOUT_CODES, CONNECTION_REFUSED_CODE } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
@@ -141,7 +141,8 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
   retry({ retries, retryStatusCodes, retryBudgetMs }: HttpRetryInput): this {
     const retryConfig = {
       ...this.requestConfig.axiosConfig['axios-retry'],
-      retries
+      retries,
+      optedIn: true
     }
 
     if (retryStatusCodes) retryConfig.status = retryStatusCodes
@@ -184,11 +185,15 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
     }
 
     if (deadline?.hasExpired()) {
-      throw new ApiTimeoutException('Request deadline exceeded before calling the dependency', {
-        context: this.constructor.name,
-        duration: Date.now() - startTime,
-        url: this.requestConfig.url,
-        method: this.requestConfig.method
+      throw new ApiTimeoutException({
+        message: 'Request deadline exceeded before calling the dependency',
+        metadata: {
+          context: this.constructor.name,
+          duration: Date.now() - startTime,
+          url: this.requestConfig.url,
+          method: this.requestConfig.method,
+          code: `REQUEST_DEADLINE_EXPIRED`
+        }
       })
     }
 
@@ -208,12 +213,9 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
       throw this.convertToApiException(error as CustomAxiosError, duration)
     }
 
-    // Outside the axios call so a contract mismatch is never retried.
     return this.parseResponse(response.data, response.status, startTime)
   }
 
-  // Not a raw ZodError: the exception filter would turn it into a 400 and return the issues
-  // to the client. `upstreamIssues` is logged but, unlike `details`, never sent back.
   private async parseResponse(data: unknown, status: number, startTime: number): Promise<Response> {
     const { responseSchema } = this.requestConfig
 
@@ -223,13 +225,17 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
 
     if (result.success) return result.data as Response
 
-    throw new ApiBadGatewayException('Dependency response does not match the expected schema', {
-      context: this.constructor.name,
-      duration: Date.now() - startTime,
-      url: this.requestConfig.url,
-      method: this.requestConfig.method,
-      status,
-      upstreamIssues: result.error.issues
+    throw new ApiBadGatewayException({
+      message: 'Dependency response does not match the expected schema',
+      metadata: {
+        context: this.constructor.name,
+        duration: Date.now() - startTime,
+        url: this.requestConfig.url,
+        method: this.requestConfig.method,
+        status,
+        upstreamIssues: result.error.issues,
+        code: 'RESPONSE_SCHEMA_VALIDATOR_NOT_MATCH'
+      }
     })
   }
 
@@ -284,7 +290,8 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
         url: this.requestConfig.url,
         method: this.requestConfig.method,
         upstreamStatus,
-        cause: error
+        cause: error,
+        code: null
       }
     })
   }
@@ -296,14 +303,13 @@ const UPSTREAM_STATUS_TRANSLATION: Record<number, number> = {
   [HttpStatus.TOO_MANY_REQUESTS]: ApiServiceUnavailableException.STATUS
 }
 
-// Axios represents "no limit" as -1.
 const toAxiosSizeLimit = (bytes: number, method: string): number => {
   if (bytes === Infinity || bytes === -1) return -1
 
   if (!Number.isSafeInteger(bytes) || bytes <= 0) {
-    throw new ApiInternalServerException(
-      `${method}: expected a positive integer number of bytes, Infinity or -1, received ${bytes}`
-    )
+    throw new ApiInternalServerException({
+      message: `${method}: expected a positive integer number of bytes, Infinity or -1, received ${bytes}`
+    })
   }
 
   return bytes

@@ -23,9 +23,13 @@ import { MongoService } from './service'
           retryDelay: 0,
           connectionErrorFactory: (error) => {
             logger.error(
-              new ApiInternalServerException(error?.message ?? 'MongoDB connection failed', {
-                context: 'MongoConnection',
-                cause: error?.cause
+              new ApiInternalServerException({
+                message: error?.message ?? 'MongoDB connection failed',
+                metadata: {
+                  context: 'MongoConnection',
+                  cause: error?.cause,
+                  code: 'MONGO_CONNECTION_FAILED'
+                }
               })
             )
             return error
@@ -45,13 +49,29 @@ import { MongoService } from './service'
               logger.log('🎯 mongo connected successfully!')
             }
             connection.on('disconnected', () => {
-              logger.error(new ApiInternalServerException('mongo disconnected!'))
+              logger.error(
+                new ApiInternalServerException({
+                  message: 'mongo disconnected!',
+                  metadata: {
+                    context: 'MongoConnection',
+                    code: 'MONGO_DISCONNECTED'
+                  }
+                })
+              )
             })
             connection.on('reconnected', () => {
               logger.log(yellow('mongo reconnected!\n'))
             })
             connection.on('error', (error) => {
-              logger.fatal(new ApiInternalServerException(error.message || error, { context: 'MongoConnection' }))
+              logger.fatal(
+                new ApiInternalServerException({
+                  message: error.message || error,
+                  metadata: {
+                    context: 'MongoConnection',
+                    code: 'MONGO_CONNECTION_FAILED'
+                  }
+                })
+              )
             })
 
             return connection

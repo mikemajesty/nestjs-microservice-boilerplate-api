@@ -1,6 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/mock.md
  */
+import { PermissionEntitySchema } from '@/core/permission/entity/permission'
 import { ILoggerAdapter } from '@/infra/logger'
 import { faker } from '@faker-js/faker'
 import { MockOptions, ZodMockSchema } from '@mikemajesty/zod-mock-schema'
@@ -50,6 +51,10 @@ export class MockUtils {
     }
   }
 
+  static PermissionName(): string {
+    return PermissionEntitySchema.pick({ name: true }).parse({ name: 'name:permission' }).name
+  }
+
   static User = (): UserRequest => {
     const user: UserRequest = { email: 'test', name: 'test', id: this.UUID(), sid: this.UUID() }
     return user
@@ -57,17 +62,18 @@ export class MockUtils {
 
   static Logger = (input?: MockUtilsLoggerInput): ILoggerAdapter => {
     return {
-      log: input?.enableLogger ? console.log : jest.fn(),
-      error: input?.enableLogger ? console.error : jest.fn(),
-      warn: input?.enableLogger ? console.warn : jest.fn(),
-      debug: input?.enableLogger ? console.debug : jest.fn(),
-      info: input?.enableLogger ? console.info : jest.fn(),
-      fatal: input?.enableLogger ? console.error : jest.fn(),
+      log: input?.enableAllLogger ? console.log : jest.fn(),
+      error: [input?.enableAllLogger, input?.enableErrorLogger].some(Boolean) ? console.error : jest.fn(),
+      warn: input?.enableAllLogger ? console.warn : jest.fn(),
+      debug: input?.enableAllLogger ? console.debug : jest.fn(),
+      info: input?.enableAllLogger ? console.info : jest.fn(),
+      fatal: input?.enableAllLogger ? console.error : jest.fn(),
       connect: jest.fn()
     } as Partial<ILoggerAdapter> as ILoggerAdapter
   }
 }
 
 export type MockUtilsLoggerInput = {
-  enableLogger?: boolean
+  enableAllLogger?: boolean
+  enableErrorLogger?: boolean
 }

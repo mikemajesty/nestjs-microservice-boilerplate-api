@@ -12,6 +12,7 @@ import { IPermissionUpdate } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { IDGeneratorUtils } from '@/utils/id-generator'
 import { ZodExceptionIssue } from '@/utils/schema'
+import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
@@ -67,7 +68,7 @@ describe(PermissionUpdateUsecase.name, () => {
   const permissionUpdateSchemaMock = new ZodMockSchema(PermissionUpdateSchema)
   const input: PermissionUpdateInput = permissionUpdateSchemaMock.generate({
     overrides: {
-      name: 'permission:create'
+      name: MockUtils.PermissionName()
     }
   })
 
@@ -80,7 +81,7 @@ describe(PermissionUpdateUsecase.name, () => {
   const mock = new ZodMockSchema(PermissionEntitySchema)
   const permission = mock.generate({
     overrides: {
-      name: 'name:permission',
+      name: MockUtils.PermissionName(),
       roles: [new RoleEntity({ id: IDGeneratorUtils.generate(), name: 'role:name' })]
     },
     factory: (data) => new PermissionEntity(data)
