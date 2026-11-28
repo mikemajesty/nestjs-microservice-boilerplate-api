@@ -3,7 +3,7 @@
 # =============================================================================
 # STAGE 1: Build (using full Node image to compile the app)
 # =============================================================================
-ARG NODE_VERSION=24.21.0
+ARG NODE_VERSION=26.13.1
 
 FROM node:${NODE_VERSION} AS build
 
