@@ -1,42 +1,54 @@
 # TestUtils
 
-`TestUtils` is the project's shared Jest helper. Import it from `@/utils/test`;
-the barrel exports both `TestUtils` and `MockUtils`.
+`TestUtils` (`src/utils/test/utils.ts`) is the project's shared Jest helper.
+Every mock in a test is created through it; using `jest.*` directly to create
+mocks is not allowed (see [Test Standards](./standards.md#mocks)). Import it
+from `@/utils/test`, which also exports `MockUtils`, `MockInfraUtils` and
+`ZodMockSchema`.
 
 ## Typed mocks
 
-Use the helper that matches the dependency method's contract:
+Always pass the generic type: it is the contract the mocked value is checked
+against.
 
 ```typescript
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { TestUtils } from '@/utils/test'
 
-const find = TestUtils.mockResolvedValue<UserEntity | null>(null)
-const create = TestUtils.mockResolvedValue<CreatedModel>({
-  created: true,
-  id: 'user-id'
-})
-const verify = TestUtils.mockRejectedValue<UserRequest>(new ApiUnauthorizedException('invalidToken'))
+const find = TestUtils.mockResolvedValue<UserEntity>(null)
+const create = TestUtils.mockResolvedValue<CreatedModel>({ created: true, id: MockUtils.UUID() })
+const verify = TestUtils.mockRejectedValue<UserRequest>(new ApiUnauthorizedException({ message: 'invalidToken' }))
 const emit = TestUtils.mockReturnValue<EmitEventOutput>()
 ```
 
-- `mock<T>()` creates a Jest mock function.
-- `mockResolvedValue<T>()` and `mockResolvedValueOnce<T>()` create promise
-  mocks. Use `T` for the method's resolved value.
-- `mockRejectedValue<T>()` and `mockRejectedValueOnce<T>()` create rejected
-  promise mocks.
-- `mockReturnValue<T>()` creates a synchronous return-value mock.
-- `mockImplementation<T>()` installs a scenario-specific implementation.
-  Prefer the simpler value helpers when they express the test.
-- `mockProvider(Token, methods?)` creates a Nest provider using a partial,
-  typed mock object. Use it in `Test.createTestingModule`; configure only the
-  dependency methods needed by the scenario.
-- `spyOn(object, method)` creates a Jest spy for an existing method.
-- `clearMocks()` clears Jest mock usage data (calls, results, instances) but
-  keeps implementations and return values; `restoreMocks()` restores spies.
-  Use `afterEach` when a suite mutates shared mocks or global methods.
+| Helper                                                            | Creates                                                         |
+| ----------------------------------------------------------------- | --------------------------------------------------------------- |
+| `mockResolvedValue<T>(value?)`                                    | async mock that always resolves `value`                         |
+| `mockResolvedValueOnce<T>(value?)`                                | async mock that resolves `value` on the next call only          |
+| `mockRejectedValue<T>(error)` / `mockRejectedValueOnce<T>(error)` | async mock that rejects with an `Error` or `BaseException`      |
+| `mockReturnValue<T>(value?)`                                      | sync mock that returns `value`                                  |
+| `mockImplementation<T>(fn?)`                                      | mock running a scenario-specific implementation                 |
+| `mock<T>()`                                                       | bare mock function, for a callback whose result does not matter |
+| `spyOn(object, method)`                                           | spy on an existing method (`jest.SpyInstance`)                  |
 
-Example Nest provider setup:
+- The value helpers accept a partial value, so only the fields the scenario
+  reads need to be set.
+- Chain the `Once` variants for a sequence of results:
+
+  ```typescript
+  const loader = TestUtils.mockRejectedValueOnce<CachedRole>(databaseError).mockResolvedValueOnce(loaded)
+  ```
+
+- Prefer the value helpers; use `mockImplementation` only when the result
+  depends on the arguments or on timing.
+- Spies keep the original method until configured:
+  `TestUtils.spyOn(Date, 'now').mockReturnValue(now)`.
+
+## Nest providers
+
+`mockProvider(Token, methods?)` creates a Nest provider whose value is a typed
+partial mock of the port. Use it in `Test.createTestingModule`, retrieve the
+mocks from the compiled module, and configure them in each test:
 
 ```typescript
 providers: [
@@ -47,51 +59,71 @@ providers: [
 ]
 ```
 
-In `core` use-case tests, prefer `TestUtils.mockProvider` for dependency ports,
-retrieve the mocked providers from the compiled testing module, and configure
-the behavior in each test.
+Pass `methods` only for defaults every test needs.
 
-## Assertions and schema validation
+## Resetting mocks
 
-`nameOf<T>()` returns a top-level property key with TypeScript checking. Use it
-for DTO/entity property assertions and Zod issue paths:
+- `restoreMocks()` restores every spy to its original method. Call it in
+  `afterEach` whenever the suite uses `spyOn`.
+- `clearMocks()` clears recorded calls but keeps implementations. It is only
+  needed when mocks are shared across tests; prefer recreating mocks in
+  `beforeEach`, which makes it unnecessary.
+
+## Errors
+
+| Helper                     | Use                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `thirdPartyError(message)` | a plain `Error`, like one thrown by a driver or library, for code that maps foreign errors |
+| `assertionError(message)`  | an `AssertionError`, for failures raised by the test itself (e.g. a fail-fast timer)       |
+| `fail(message)`            | throws an `AssertionError`; for code paths a test must never reach                         |
 
 ```typescript
-expect(response.body).toHaveProperty(TestUtils.nameOf<UserOutput>('email'))
+const cause = TestUtils.thirdPartyError('connection failed')
+setTimeout(() => reject(TestUtils.assertionError('Redis PING was not observed')), 1_000)
 ```
 
-`expectZodError(callback, assertion)` awaits the callback, requires it to throw
-a Zod error, maps each issue to `{ message, path }` using the first path
-segment, and passes those mapped issues to the assertion callback. A successful
-callback fails the test; a non-Zod error is rethrown rather than treated as
-validation success.
+## Property names
+
+`nameOf<T>(name)` returns a property key checked against `keyof T`. Use it
+wherever a test refers to a property by name, so renaming the field breaks the
+test at compile time:
+
+```typescript
+expect(response.body).toHaveProperty(TestUtils.nameOf<UserCreateOutput>('id'))
+```
+
+## Schema validation
+
+`expectZodError(callback, assertion)` awaits the callback and requires it to
+throw a validation error: either a `ZodException` or the
+`ApiBadRequestException` raised by `@ValidateSchema`, whose
+`parameters.details` carries the Zod issues. It maps each issue to
+`{ message, path }`, using the first path segment, and passes them to the
+assertion:
 
 ```typescript
 await TestUtils.expectZodError(
   () => usecase.execute({} as UserCreateInput, MockUtils.Tracing()),
-  (issues) => {
-    expect(issues).toEqual(
-      expect.arrayContaining([
-        {
-          message: expect.any(String),
-          path: TestUtils.nameOf<UserCreateInput>('email')
-        }
-      ])
-    )
+  (issues: ZodExceptionIssue[]) => {
+    expect(issues).toEqual([
+      {
+        message: 'Invalid input: expected string, received undefined',
+        path: TestUtils.nameOf<UserCreateInput>('email')
+      }
+    ])
   }
 )
 ```
 
-For payloads or fixtures based on Zod schemas, use `ZodMockSchema` from
-`@/utils/test`; see [MockUtils and ZodMockSchema](./mock.md). Keep invalid
-validation input intentionally invalid instead of generating it from a schema
-that produces valid values.
+- A callback that does not throw fails the test.
+- Any other error is rethrown, never treated as a validation success.
 
-## Scope of common helpers
+For payloads based on Zod schemas, use `ZodMockSchema`; see
+[MockUtils, MockInfraUtils and ZodMockSchema](./mock.md).
 
-Use `TestUtils` for reusable mocking and assertion mechanics, not for
-domain-specific fixture objects. Use `MockUtils` for shared values such as
-UUIDs, tracing context and Faker access. Keep one-off scenario data in the
-test, and keep reusable database fixture setup in the relevant fixture class.
+## Scope
 
-See [Test Standards](./standards.md) for layer-specific setup and naming.
+`TestUtils` holds reusable mocking and assertion mechanics, not domain data.
+Shared values (UUIDs, tracing, Faker) live in `MockUtils`, infrastructure
+doubles in `MockInfraUtils`, persisted e2e data in
+[fixtures](./fixtures.md), and one-off scenario data in the test itself.

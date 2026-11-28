@@ -11,10 +11,11 @@ Collection of utility functions and helpers that enhance development experience 
 - [**Text**](./text.md) | [📄 Code](../../src/utils/text.ts) - String processing and text transformation helpers
 - [**Sort**](./sort.md) | [📄 Code](../../src/utils/sort.ts) - Sorting algorithms and standardized list operations
 - [**Search**](./search.md) | [📄 Code](../../src/utils/search.ts) - Search and filtering functionality across data sources
+- [**Locale**](./locale.md) | [📄 Code](../../src/utils/locale.ts) - Request-scoped locale used for translated validation messages
 - [**Request**](./request.md) | [📄 Code](../../src/utils/request/) - HTTP request/response types and request lifecycle utilities
 - [**Pagination**](./pagination.md) | [📄 Code](../../src/utils/pagination.ts) - Pagination logic and response formatting
 - [**Mongoose**](./mongoose.md) | [📄 Code](../../src/utils/mongoose.ts) - MongoDB text search utilities with diacritic handling
-- [**ID Generator**](./id-generator.md) | [📄 Code](../../src/utils/id-generator.ts) - Centralized ID generation with multiple algorithm support
+- [**UUID**](./uuid.md) | [📄 Code](../../src/utils/uuid.ts) - UUID generation (v4, v7 and deterministic v5)
 - [**Jitter**](./jitter.md) | [📄 Code](../../src/utils/jitter.ts) - Controlled random variation for TTLs, retries, and scheduled work
 - [**Single Flight**](./single-flight.md) | [📄 Code](../../src/utils/single-flight.ts) - Deduplicates concurrent calls by key, like Go's singleflight
 - [**Http Status**](./http-status.md) | [📄 Code](../../src/utils/http-status.ts) - HTTP status codes and user-friendly error messages

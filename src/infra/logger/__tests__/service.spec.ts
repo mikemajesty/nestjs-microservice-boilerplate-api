@@ -3,21 +3,21 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
 
-import { runWithTraceId } from '@/utils/request/context'
+import { RequestContextStore } from '@/utils/request/context'
 import { TestUtils } from '@/utils/test/utils'
 
 import { LoggerService } from '../service'
 import { AppHttpLogger } from '../types'
 
 describe(LoggerService.name, () => {
-  it('should keep traceids isolated between concurrent request logs', async () => {
+  test('when requests log concurrently, should keep each traceid isolated', async () => {
     const info = TestUtils.mock()
     const logger = new LoggerService()
     logger.logger = { logger: { info } } as unknown as AppHttpLogger
 
     await Promise.all(
       ['trace-a', 'trace-b'].map((traceid) =>
-        runWithTraceId(traceid, async () => {
+        RequestContextStore.runWithTraceId(traceid, async () => {
           await new Promise((resolve) => setTimeout(resolve, traceid === 'trace-a' ? 10 : 0))
           logger.info({ message: traceid })
         })

@@ -7,9 +7,9 @@ import { UserEntity } from '@/core/user/entity/user'
 import { ICacheAdapter } from '@/infra/cache'
 import { ITokenAdapter } from '@/libs/token'
 import { ApiUnauthorizedException } from '@/utils/exception'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { Namespaces } from '@/utils/namespaces'
 import { UserRequest } from '@/utils/request'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { ISessionAdapter } from './adapter'
 
@@ -45,8 +45,8 @@ export class SessionService implements ISessionAdapter {
   ) {}
 
   async start(user: SessionUser): Promise<SessionStartOutput> {
-    const sessionId = IDGeneratorUtils.uuid()
-    const tokenId = IDGeneratorUtils.uuid()
+    const sessionId = UUIDUtils.v4()
+    const tokenId = UUIDUtils.v4()
 
     await this.cache.set(Namespaces.session(user.id, sessionId), tokenId, {
       EX: this.token.refreshExpiration
@@ -57,7 +57,7 @@ export class SessionService implements ISessionAdapter {
 
   async rotate({ refreshToken, loadUser }: SessionRotateInput): Promise<SessionRotateOutput> {
     const payload = await this.verifyRefreshToken(refreshToken)
-    const nextTokenId = IDGeneratorUtils.uuid()
+    const nextTokenId = UUIDUtils.v4()
 
     const result = await this.cache.eval({
       script: ROTATE_SCRIPT,

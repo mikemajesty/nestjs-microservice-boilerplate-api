@@ -4,7 +4,7 @@
 import { Injectable } from '@nestjs/common'
 
 import { ILoggerAdapter } from '@/infra/logger'
-import { ApiException, ApiInternalServerException } from '@/utils/exception'
+import { ApiExceptionOptions, ApiInternalServerException } from '@/utils/exception'
 import { JitterUtils } from '@/utils/jitter'
 import { SingleFlight } from '@/utils/single-flight'
 import { AnyType } from '@/utils/types'
@@ -12,9 +12,9 @@ import { AnyType } from '@/utils/types'
 import { ICacheAdapter } from '../adapter'
 import { ICacheAsideAdapter } from './adapter'
 
-const TAG_PREFIX = 'cache-aside:tag:'
-const DEFAULT_NULL_TTL_SECONDS = 60
-const NULL_SENTINEL = '__cache-aside:null__'
+export const TAG_PREFIX = 'cache-aside:tag:'
+export const DEFAULT_NULL_TTL_SECONDS = 60
+export const NULL_SENTINEL = '__cache-aside:null__'
 
 /**
  * Deletes all keys registered under a tag.
@@ -468,8 +468,8 @@ type CacheAsideStoreOperation = {
   }
 }
 
-class CacheAsideException extends ApiInternalServerException {
-  constructor({ message, metadata }: ApiException) {
+export class CacheAsideException extends ApiInternalServerException {
+  constructor({ message, metadata }: ApiExceptionOptions) {
     super({
       message,
       metadata

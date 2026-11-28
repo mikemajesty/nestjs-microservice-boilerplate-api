@@ -236,9 +236,9 @@ This means you can search for a single traceid in Grafana Loki and see **ALL log
 For background jobs, establish a traceId context around the job instead of setting a global logger binding:
 
 ```typescript
-import { runWithTraceId } from '@/utils/request/context'
+import { RequestContextStore } from '@/utils/request/context'
 
-await runWithTraceId(job.id, async () => {
+await RequestContextStore.runWithTraceId(job.id, async () => {
   this.logger.info({ message: 'Processing job' })
   await this.processJob(job)
 })

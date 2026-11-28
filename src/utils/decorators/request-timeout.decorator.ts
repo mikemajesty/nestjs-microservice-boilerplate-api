@@ -35,7 +35,7 @@ export const RequestTimeout = (milliseconds: number): CustomDecorator<string> =>
   if (!Number.isInteger(milliseconds) || milliseconds <= 0) {
     throw new ApiUnprocessableEntityException({
       message: 'Request timeout must be a positive integer in milliseconds',
-      metadata: { code: 'REQUEST_TIMEOUT_INVALID' }
+      metadata: { code: 'REQUEST_TIMEOUT_INVALID', milliseconds }
     })
   }
 

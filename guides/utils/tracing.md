@@ -77,7 +77,7 @@ Here's how the system is currently used in your use cases:
 // Cat operations
 export class CatCreateUsecase implements IUsecase {
   async execute(input: CatCreateInput, { tracing, user }: ApiTrancingInput): Promise<CatCreateOutput> {
-    const entity = new CatEntity({ id: IDGeneratorUtils.uuid(), ...input })
+    const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
     const created = await this.catRepository.create(entity.toData())
 
     // Log business event with context

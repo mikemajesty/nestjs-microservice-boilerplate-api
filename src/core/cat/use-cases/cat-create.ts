@@ -3,9 +3,9 @@
  */
 import { CreatedModel } from '@/infra/repository'
 import { ValidateSchema } from '@/utils/decorators'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { CatEntity, CatEntitySchema } from '../entity/cat'
 import { ICatRepository } from '../repository/cat'
@@ -21,7 +21,7 @@ export class CatCreateUsecase implements IUsecase {
 
   @ValidateSchema(CatCreateSchema)
   async execute(input: CatCreateInput): Promise<CatCreateOutput> {
-    const entity = new CatEntity({ id: IDGeneratorUtils.uuid(), ...input })
+    const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
 
     const created = await this.catRepository.create(entity.toData())
 

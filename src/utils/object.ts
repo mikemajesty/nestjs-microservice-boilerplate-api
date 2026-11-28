@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/object.md
  */
-import { AnyFunction, AnyType } from './types'
+import { AnyFunction, AnyType, DeepNullable } from './types'
 
 export class ObjectUtils {
   /**
@@ -36,7 +36,7 @@ export class ObjectUtils {
     obj: T | null | undefined,
     selector: (obj: DeepRequired<T>) => NotFunction<R>,
     defaultValue: NotFunction<Partial<R>> | NotFunction<R>
-  ): NotFunction<R>
+  ): NotFunction<DeepNullable<R>>
   static reach<T extends object, R>(
     obj: T | null | undefined,
     selector: (obj: DeepRequired<T>) => NotFunction<R>
@@ -103,6 +103,14 @@ export class ObjectUtils {
 
 type NotFunction<R> = R extends AnyFunction ? never : R
 
-type DeepRequired<T> = {
-  [K in keyof T]-?: NonNullable<T[K]> extends object ? DeepRequired<NonNullable<T[K]>> : NonNullable<T[K]>
-}
+type DeepRequired<T> = T extends AnyFunction
+  ? T
+  : T extends Date | RegExp | Map<unknown, unknown> | Set<unknown> | Promise<unknown> | Array<unknown>
+    ? T
+    : T extends object
+      ? {
+          [K in keyof T as K extends '_schema' ? never : T[K] extends AnyFunction ? never : K]-?: DeepRequired<
+            NonNullable<T[K]>
+          >
+        }
+      : NonNullable<T>

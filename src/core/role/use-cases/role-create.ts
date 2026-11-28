@@ -4,9 +4,9 @@
 import { ILoggerAdapter } from '@/infra/logger'
 import { CreatedModel } from '@/infra/repository'
 import { ValidateSchema } from '@/utils/decorators'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { IRoleRepository } from '../repository/role'
 import { RoleEntity, RoleEntitySchema, RoleExistsException } from './../entity/role'
@@ -23,7 +23,7 @@ export class RoleCreateUsecase implements IUsecase {
 
   @ValidateSchema(RoleCreateSchema)
   async execute(input: RoleCreateInput): Promise<RoleCreateOutput> {
-    const entity = new RoleEntity({ id: IDGeneratorUtils.uuid(), ...input })
+    const entity = new RoleEntity({ id: UUIDUtils.v4(), ...input })
 
     const roleExists = await this.roleRepository.findOne({ name: entity.name })
 

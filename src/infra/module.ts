@@ -8,6 +8,7 @@ import { PostgresDatabaseModule } from './database/postgres/module'
 import { DistributedLockModule } from './distributed-lock'
 import { EmailModule } from './email'
 import { HttpModule } from './http'
+import { IdempotencyPostgresModule } from './idempotency/postgress/module'
 import { LoggerModule } from './logger'
 import { SecretsModule } from './secrets'
 
@@ -22,7 +23,8 @@ import { SecretsModule } from './secrets'
     CacheMemoryModule,
     EmailModule,
     DistributedLockModule,
-    CacheAsideModule
+    CacheAsideModule,
+    IdempotencyPostgresModule
   ],
   exports: [
     SecretsModule,
@@ -34,7 +36,8 @@ import { SecretsModule } from './secrets'
     CacheMemoryModule,
     EmailModule,
     CacheAsideModule,
-    DistributedLockModule
+    DistributedLockModule,
+    IdempotencyPostgresModule
   ]
 })
 export class InfraModule {}

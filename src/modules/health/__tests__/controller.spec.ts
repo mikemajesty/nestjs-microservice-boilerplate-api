@@ -12,10 +12,11 @@ import { ICacheAdapter } from '@/infra/cache'
 import { CacheMemoryService } from '@/infra/cache/memory'
 import { MongoConnectionName } from '@/infra/database'
 import { MongoDatabaseModule } from '@/infra/database/mongo'
+import { ILoggerAdapter } from '@/infra/logger'
 import { ISecretsAdapter } from '@/infra/secrets'
 import { EnvEnum } from '@/infra/secrets/types'
 import { GuardsModule } from '@/middlewares/guards/module'
-import { TestUtils } from '@/utils/test'
+import { MockInfraUtils, TestUtils } from '@/utils/test'
 import { TestEnd2EndUtils, TestMongoContainer, TestPostgresContainer, TestRedisContainer } from '@/utils/test/e2e'
 
 import { HealthController } from '../controller'
@@ -35,9 +36,11 @@ describe(HealthController.name, () => {
   const redisContainer = new TestRedisContainer()
 
   beforeAll(async () => {
-    const { mongoConnection } = await mongoContainer.getTestMongo()
-    await postgresContainer.getPostgres()
-    redisService = await redisContainer.getTestRedis()
+    await mongoContainer.start()
+    const mongoConnection = mongoContainer.getConnection()
+    await redisContainer.start()
+    redisService = redisContainer.getCache()
+    await postgresContainer.start()
 
     const moduleRef = await Test.createTestingModule({
       imports: [HealthModule, MongoDatabaseModule, GuardsModule]
@@ -52,10 +55,12 @@ describe(HealthController.name, () => {
         IS_DOCUMENTDB: false,
         IS_LOCAL: false,
         IS_PRODUCTION: false,
-        MONGO: { MONGO_URL: mongoContainer.mongoContainer.getConnectionString() },
-        POSTGRES: { POSTGRES_URL: postgresContainer.postgresContainer.getConnectionUri() },
-        REDIS_URL: redisContainer.redisContainer.getConnectionUrl()
+        MONGO: { MONGO_URL: mongoContainer.getContainer().getConnectionString() },
+        POSTGRES: { POSTGRES_URL: postgresContainer.getContainer().getConnectionUri() },
+        REDIS_URL: redisContainer.getContainer().getConnectionUrl()
       })
+      .overrideProvider(ILoggerAdapter)
+      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)

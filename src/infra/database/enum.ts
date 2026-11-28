@@ -1,10 +1,10 @@
-import { IDGeneratorUtils } from '@/utils/id-generator'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { EnvEnum } from '../secrets/types'
 
 const createConnectionName = (name: string) => {
   if (process.env.NODE_ENV === EnvEnum.TEST) {
-    return `${name}_${IDGeneratorUtils.generate()}`
+    return `${name}_${UUIDUtils.v4()}`
   }
   return name
 }

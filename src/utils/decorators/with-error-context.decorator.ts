@@ -17,13 +17,19 @@ import { ApiInternalServerException, BaseException } from '../exception'
  * The context will automatically be 'className.methodName'
  */
 export function WithErrorContext(input?: WithErrorContextInput) {
-  return function (target: object, propertyKey: string, descriptor: PropertyDescriptor) {
-    const originalMethod = descriptor.value
+  // Restricted to methods that return a Promise: the wrapper is async, so applying it to a
+  // sync method would silently change its return type.
+  return function <T extends AsyncMethod>(
+    target: object,
+    propertyKey: string | symbol,
+    descriptor: TypedPropertyDescriptor<T>
+  ) {
+    const originalMethod = descriptor.value as T
     const className = target.constructor.name
     const methodName = String(propertyKey)
     const context = `${className}.${methodName}`
 
-    descriptor.value = async function (...args: unknown[]) {
+    descriptor.value = async function (this: unknown, ...args: Parameters<T>) {
       try {
         return await originalMethod.apply(this, args)
       } catch (error) {
@@ -47,24 +53,25 @@ export function WithErrorContext(input?: WithErrorContextInput) {
           metadata: { context: contextToApply, cause: error, code: 'APPLY_ERROR_CONTEXT' }
         })
       }
-    }
+    } as T
 
     return descriptor
   }
 }
 
-function getErrorContext(error: unknown): string | undefined {
-  if (((typeof error === 'object' && error !== null) || typeof error === 'function') && 'context' in error) {
-    return typeof error.context === 'string' ? error.context : undefined
-  }
+/** Anything that can carry properties: `throw` accepts any value, including functions. */
+function isObjectLike(value: unknown): value is object {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+}
 
-  return undefined
+function getErrorContext(error: unknown): string | undefined {
+  if (!isObjectLike(error) || !('context' in error)) return undefined
+
+  return typeof error.context === 'string' ? error.context : undefined
 }
 
 function addErrorContext(error: unknown, context: string): boolean {
-  if ((typeof error !== 'object' || error === null) && typeof error !== 'function') {
-    return false
-  }
+  if (!isObjectLike(error)) return false
 
   const descriptor = Object.getOwnPropertyDescriptor(error, 'context')
   const added = Reflect.defineProperty(
@@ -79,17 +86,11 @@ function addErrorContext(error: unknown, context: string): boolean {
 }
 
 function getErrorMessage(error: unknown): string {
-  if (
-    error !== null &&
-    (typeof error === 'object' || typeof error === 'function') &&
-    'message' in error &&
-    typeof error.message === 'string'
-  ) {
-    return error.message
-  }
-
-  return String(error)
+  return isObjectLike(error) && 'message' in error && typeof error.message === 'string' ? error.message : String(error)
 }
+
+// `never[]` accepts methods with any parameter list (parameters are contravariant).
+type AsyncMethod = (...args: never[]) => Promise<unknown>
 
 export type WithErrorContextInput = {
   map: (error: unknown) => unknown

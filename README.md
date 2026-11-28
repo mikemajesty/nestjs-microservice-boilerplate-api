@@ -3,12 +3,12 @@
   <p><strong>Enterprise-grade, production-ready NestJS boilerplate with modern architecture patterns</strong></p>
 
 [![Node.js Version][node-image]][node-url]
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-blue.svg?style=flat-square)](https://www.typescriptlang.org/)
-[![NestJS](https://img.shields.io/badge/NestJS-11.x-E0234E.svg?style=flat-square&logo=nestjs)](https://nestjs.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0.3-blue.svg?style=flat-square)](https://www.typescriptlang.org/)
+[![NestJS](https://img.shields.io/badge/NestJS-12.x-E0234E.svg?style=flat-square&logo=nestjs)](https://nestjs.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
 
-[node-image]: https://img.shields.io/badge/node.js-%3E=_22.0.0-green.svg?style=flat-square
-[node-url]: http://nodejs.org/download/
+[node-image]: https://img.shields.io/badge/node.js-%3E=_24.0.0-green.svg?style=flat-square
+[node-url]: https://nodejs.org/en/download
 
   <h3>Code Coverage</h3>
 
@@ -483,7 +483,7 @@ export class CatCreateUsecase implements IUsecase {
 
   async execute(input: CatCreateInput): Promise<CatCreateOutput> {
     const validated = CatCreateSchema.parse(input) // ← mechanical noise
-    const entity = new CatEntity({ id: IDGeneratorUtils.uuid(), ...validated })
+    const entity = new CatEntity({ id: UUIDUtils.v4(), ...validated })
     return await this.catRepository.create(entity.toData())
   }
 }
@@ -500,7 +500,7 @@ export class CatCreateUsecase implements IUsecase {
 
   @ValidateSchema(CatCreateSchema)
   async execute(input: CatCreateInput, { tracing, user }: ApiTracingInput): Promise<CatCreateOutput> {
-    const entity = new CatEntity({ id: IDGeneratorUtils.uuid(), ...input })
+    const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
 
     const created = await this.catRepository.create(entity.toData())
 

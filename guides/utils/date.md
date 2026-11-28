@@ -117,12 +117,12 @@ DateUtils.now<string>({ type: 'iso', timezone: 'America/Sao_Paulo' })
 // → '2026-09-17T09:00:00.000-03:00'
 ```
 
-### `DateUtils.asLuxonDate(date?, timezone?): DateTime`
+### `DateUtils.asCustomDate(date?, timezone?): DateTime`
 
 Returns a Luxon `DateTime` converted to the given timezone (UTC by default). Useful when you need Luxon's full API (`diff`, `toFormat`, `plus`, etc).
 
 ```typescript
-const dt = DateUtils.asLuxonDate(new Date(), 'America/Sao_Paulo')
+const dt = DateUtils.asCustomDate(new Date(), 'America/Sao_Paulo')
 dt.toFormat('dd/MM/yyyy HH:mm')
 ```
 
@@ -304,7 +304,7 @@ export class UserRegistrationService {
     const birth = DateUtils.build<Date>({ date: birthDate, type: 'js' })
     const now = DateUtils.now<Date>({ type: 'js' })
 
-    const age = DateUtils.asLuxonDate(now).diff(DateUtils.asLuxonDate(birth), 'years').years
+    const age = DateUtils.asCustomDate(now).diff(DateUtils.asCustomDate(birth), 'years').years
 
     if (age < 18) {
       throw new ApiBadRequestException('userTooYoung', {
@@ -343,7 +343,7 @@ export class GlobalEventService {
       })
     }
 
-    const eventDate = DateUtils.asLuxonDate(input.eventDateTime, organizerTimezone).toUTC().toJSDate()
+    const eventDate = DateUtils.asCustomDate(input.eventDateTime, organizerTimezone).toUTC().toJSDate()
 
     const event = new EventEntity({
       title: input.title,
@@ -473,7 +473,7 @@ If you're coming from the previous version of `DateUtils`:
 | -------------------------- | ------------------------------------------------ |
 | `build<T>`                 | Parse + format a date (ISO string or `Date`)     |
 | `now<T>`                   | Current date in UTC (or given timezone)          |
-| `asLuxonDate`              | Get a Luxon `DateTime` for advanced manipulation |
+| `asCustomDate`             | Get a Luxon `DateTime` for advanced manipulation |
 | `isAfter` / `isBefore`     | Compare two dates                                |
 | `addDays` / `subtractDays` | Date arithmetic                                  |
 | `isValidTimezone`          | Validate IANA timezone strings                   |

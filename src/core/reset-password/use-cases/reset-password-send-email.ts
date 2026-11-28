@@ -9,9 +9,9 @@ import { IEventAdapter } from '@/libs/event'
 import { EventNameEnum } from '@/libs/event/types'
 import { ITokenAdapter } from '@/libs/token'
 import { ValidateSchema } from '@/utils/decorators'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { ResetPasswordEntity } from '../entity/reset-password'
 import { IResetPasswordRepository } from '../repository/reset-password'
@@ -48,7 +48,7 @@ export class ResetPasswordSendEmailUsecase implements IUsecase {
     }
 
     const hash = this.token.sign({ body: { id: user.id, purpose: RESET_PASSWORD_TOKEN_PURPOSE } })
-    const entity = new ResetPasswordEntity({ id: IDGeneratorUtils.uuid(), token: hash.token, user })
+    const entity = new ResetPasswordEntity({ id: UUIDUtils.v4(), token: hash.token, user })
 
     await this.resetPasswordRepository.create(entity.toData())
     this.sendEmail(user, hash.token)

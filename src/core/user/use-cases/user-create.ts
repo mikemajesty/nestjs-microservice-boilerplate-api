@@ -9,10 +9,10 @@ import { CreatedModel } from '@/infra/repository'
 import { IEventAdapter } from '@/libs/event'
 import { EventNameEnum } from '@/libs/event/types'
 import { ValidateSchema } from '@/utils/decorators'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { ApiTracingInput } from '@/utils/request'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { UserEntity, UserEntitySchema, UserExistsException } from '../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../entity/user-password'
@@ -41,13 +41,13 @@ export class UserCreateUsecase implements IUsecase {
       throw new RoleNotFoundException({ input: input.roles, found: roles.map((role) => role.name) })
     }
 
-    const entity = new UserEntity({ id: IDGeneratorUtils.uuid(), name: input.name, email: input.email, roles })
+    const entity = new UserEntity({ id: UUIDUtils.v4(), name: input.name, email: input.email, roles })
 
-    const passwordEntity = new UserPasswordEntity({ id: IDGeneratorUtils.uuid(), password: input.password })
+    const password = new UserPasswordEntity({ id: UUIDUtils.v4(), password: input.password })
 
-    await passwordEntity.createPassword()
+    await password.createPassword()
 
-    entity.password = passwordEntity
+    entity.set(`password`, password)
 
     const userExists = await this.userRepository.findOne({
       email: entity.email

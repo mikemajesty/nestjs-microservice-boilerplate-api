@@ -1,9 +1,11 @@
-# MockUtils and ZodMockSchema
+# MockUtils, MockInfraUtils and ZodMockSchema
 
-Import test helpers through the project's barrel:
+`src/utils/test/mock.ts` provides generated values (`MockUtils`),
+infrastructure test doubles (`MockInfraUtils`) and schema-based data
+(`ZodMockSchema`). Import them through the project's barrel:
 
 ```typescript
-import { MockUtils, MockOptions, ZodMockSchema } from '@/utils/test'
+import { MockInfraOutput, MockInfraUtils, MockOptions, MockUtils, ZodMockSchema } from '@/utils/test'
 ```
 
 Do not import `ZodMockSchema` directly from `@mikemajesty/zod-mock-schema` in
@@ -13,82 +15,119 @@ tests. The local barrel is the project's stable import surface.
 
 `MockUtils` provides shared generated values:
 
-| Helper                 | Use                                                             |
-| ---------------------- | --------------------------------------------------------------- |
-| `UUID()`               | UUID strings                                                    |
-| `ObjectId()`           | 24-character hexadecimal Mongo ObjectId values                  |
-| `Date()` / `ISODate()` | Faker-generated dates in the past, as `Date` / ISO string       |
-| `Text(length?)`        | Faker-generated lorem words                                     |
-| `Number(min?, max?)`   | Faker-generated integer in the inclusive range (defaults 0–100) |
-| `Boolean()`            | Faker-generated boolean                                         |
-| `Array(item, length?)` | Array containing the supplied item (defaults to length 3)       |
-| `User()`               | Basic request user with generated ID and `test` name/email      |
-| `Tracing()`            | Tracing input with a generated user                             |
-| `Logger(input?)`       | `ILoggerAdapter` whose methods are Jest mocks by default        |
-| `faker`                | The shared Faker instance for other generated values            |
-
-Generated values are not fixed constants. If the exact value matters to a
-scenario, use a literal or override; if deterministic time is required, use a
-fixed date or control `Date.now()` with `TestUtils.spyOn`.
-
-`Array(item)` repeats the same item reference; it does not create independent
-copies of object values. Use `.map` or generate/clone separate entities when
-each element must be independent.
+| Helper                 | Returns                                                                |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `UUID()`               | UUID string                                                            |
+| `ObjectId()`           | 24-character lowercase hexadecimal Mongo ObjectId                      |
+| `Date()` / `ISODate()` | Faker date in the past, as `Date` / ISO string                         |
+| `Text(length?)`        | Faker lorem words (default 10)                                         |
+| `Number(min?, max?)`   | Faker integer in the inclusive range (default 0–100)                   |
+| `Boolean()`            | Faker boolean                                                          |
+| `Array(item, length?)` | Array repeating the given item (default length 3)                      |
+| `User()`               | `UserRequest` with generated `id` and `sid`, and `test` name/email     |
+| `Tracing()`            | `ApiTracingInput` with a no-op tracing object and a generated `User()` |
+| `PermissionName()`     | A permission name already normalized by the permission entity schema   |
+| `faker`                | The shared Faker instance, for values not covered above                |
 
 ```typescript
 const id = MockUtils.UUID()
 const email = MockUtils.faker.internet.email()
-const user = MockUtils.User()
 const tracing = MockUtils.Tracing()
 ```
 
-`MockUtils.Logger()` silences logger output and exposes Jest mocks for
-assertions. Enable real console logging only while debugging:
+- Generated values are not fixed constants. If the exact value matters to a
+  scenario, use a literal or an override; for deterministic time, use a fixed
+  date or freeze `Date.now()` with `TestUtils.spyOn`.
+- `Array(item)` repeats the **same reference**; it does not copy objects. Use
+  `.map` or generate/clone separate entities when elements must be
+  independent.
+
+## MockInfraUtils
+
+`MockInfraUtils` builds test doubles for infrastructure ports. Use them
+instead of building and casting partial adapters by hand.
+
+Every helper accepts an optional partial input, `MockInfraInput<Port>`, whose
+properties override the defaults, and returns `MockInfraOutput<Port>`
+(`jest.Mocked<Port>`), so the test can read `.mock.calls` without casts.
+
+| Helper                    | Port                                                        | Defaults                                                |
+| ------------------------- | ----------------------------------------------------------- | ------------------------------------------------------- |
+| `Logger(input?)`          | `ILoggerAdapter`                                            | every method silenced, `logger` mocked from `pino-http` |
+| `Cache(input?)`           | `ICacheAdapter`                                             | `connect` and `client`                                  |
+| `Email(input?)`           | `IEmailAdapter`                                             | `send` resolves                                         |
+| `Database(input?)`        | `IDataBaseAdapter`                                          | `getConnection` and `getDatabase`                       |
+| `Secret(input?)`          | `ISecretsAdapter`                                           | `ENV` is always `EnvEnum.TEST`                          |
+| `Http(input?)`            | `IHttpAdapter`                                              | `request()` returns the input as the `IHttpBuilder`     |
+| `Repository<R>(input?)`   | the given repository                                        | none                                                    |
+| `Idempotency<I>(input?)`  | `IIdempotencyAdapter` or `IIdempotencyTransactionalAdapter` | none                                                    |
+| `DistributedLock(input?)` | `IDistributedLockAdapter`                                   | none                                                    |
+| `CacheAside(input?)`      | `ICacheAsideAdapter`                                        | none                                                    |
 
 ```typescript
-const logger = MockUtils.Logger({ enableLogger: true })
+let logger: MockInfraOutput<ILoggerAdapter>
+let cache: MockInfraOutput<ICacheAdapter>
+
+beforeEach(() => {
+  logger = MockInfraUtils.Logger()
+  cache = MockInfraUtils.Cache({ client: { eval: TestUtils.mockResolvedValue<unknown>() } })
+})
+
+test('...', async () => {
+  cache.get = TestUtils.mockResolvedValue<string | null>(null)
+  // ...
+  expect(logger.error).toHaveBeenCalledTimes(1)
+})
 ```
+
+- Helpers without defaults only contain the methods passed in the input.
+  Calling a method that was not mocked fails with `... is not a function`;
+  configure every method the scenario reaches, in the input or in the test.
+- Generic helpers take the port as type argument:
+  `MockInfraUtils.Repository<IUserRepository>()`,
+  `MockInfraUtils.Idempotency<IIdempotencyAdapter>({ acquire: ... })`.
+- Values passed in the input are created with `TestUtils`, like any other
+  mock.
 
 ## ZodMockSchema
 
-Use `ZodMockSchema` in tests in **any folder** when a Zod schema describes the
-input or fixture. It is especially valuable for large objects: generated
-fields stay tied to the schema instead of requiring a manually maintained
-object literal. This is the standard for valid `core` use-case input that is
-validated by `@ValidateSchema`.
+Any type inferred from a Zod schema is generated with `ZodMockSchema`, in
+tests of **any folder**. Generated fields stay tied to the schema instead of
+requiring a manually maintained object literal. This is the standard for valid
+input of use cases validated by `@ValidateSchema`.
 
 ```typescript
 const input = new ZodMockSchema(UserCreateSchema).generate()
 ```
 
 Use `overrides` for values relevant to the scenario, and `factory` when the
-test needs an actual class instance with entity behavior:
+test needs a real class instance with entity behavior:
 
 ```typescript
-const user = new ZodMockSchema(UserEntitySchema).generate({
+const roles = new ZodMockSchema(RoleEntitySchema).generateMany(2, {
   overrides: {
-    email: 'user@example.com',
-    roles: [role]
+    permissions: []
   },
-  factory: (data) => new UserEntity(data)
+  factory: (data) => new RoleEntity(data)
 })
 ```
 
-Use `generateMany(count, options)` for collections. Use `.clone()` when a test
-needs an independent copy of a generated entity. For a test of validation
-failure, create an intentionally invalid value explicitly; do not expect a
-schema-based generator to produce invalid data.
-
-Generated values are data, not a guarantee that every business rule or
-cross-field invariant is satisfied. Override the fields that drive the
-scenario, and validate generated data through the relevant schema when that
-is part of the test's purpose.
+- `generate(options?)` builds one value and `generateMany(count, options?)` a
+  list; `options` is `MockOptions` (`overrides`, `factory`).
+- **Always override relations** (`permissions: []`, `roles: []`). Relations
+  between schemas are generated randomly; leaving them to the generator makes
+  the test pass or fail by chance.
+- Use `.clone()` when a test needs an independent copy of a generated entity.
+- For a validation-failure test, write the invalid value explicitly; a schema
+  generator only produces valid data.
+- Generated values do not guarantee every business rule or cross-field
+  invariant. Override the fields that drive the scenario.
 
 ## Schema evolution and test clarity
 
-Prefer generated values for fields irrelevant to the behavior under test.
-Keep significant fields explicit through `overrides`, so the test communicates
-why that value matters:
+Prefer generated values for fields irrelevant to the behavior under test, and
+keep significant fields explicit through `overrides`, so the test shows why
+that value matters:
 
 ```typescript
 const order = new ZodMockSchema(OrderCreateSchema).generate({
@@ -99,8 +138,8 @@ const order = new ZodMockSchema(OrderCreateSchema).generate({
 })
 ```
 
-Do not assert arbitrary Faker values. Assert the contract, or capture and
-assert against the generated value used as input.
+Do not assert arbitrary Faker values. Assert the contract, or capture the
+generated value used as input and assert against it.
 
-See [TestUtils](./utils.md) for typed dependency mocks and validation
-assertions, and [Test Standards](./standards.md) for layer-specific guidance.
+See [TestUtils](./utils.md) for typed mocks and validation assertions, and
+[Test Standards](./standards.md) for the rules of each test type.

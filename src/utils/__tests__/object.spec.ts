@@ -8,11 +8,11 @@ import { ISecretsAdapter } from '@/infra/secrets/adapter'
 import { ObjectUtils } from '../object'
 
 describe(ObjectUtils.name, () => {
-  it('should return an instance property name from an abstract class token', () => {
+  test('when the type is an abstract class, should return the instance property name', () => {
     expect(ObjectUtils.nameOf<ISecretsAdapter>('HTTP_REQUEST_TIMEOUT_MS')).toBe('HTTP_REQUEST_TIMEOUT_MS')
   })
 
-  it('should return a static property name from a class token', () => {
+  test('when the type is a class constructor, should return the static property name', () => {
     class Example {
       static readonly PROPERTY = 'value'
     }

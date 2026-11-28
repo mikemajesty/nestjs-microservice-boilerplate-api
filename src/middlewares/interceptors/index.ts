@@ -1,4 +1,3 @@
-export * from './exception-handler.interceptor'
 export * from './http-logger.interceptor'
 export * from './module'
 export * from './request-timeout.interceptor'

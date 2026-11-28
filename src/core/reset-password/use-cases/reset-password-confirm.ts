@@ -45,10 +45,11 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
 
     const user = await this.findUserByResetToken(input.token)
 
-    const passwordEntity = new UserPasswordEntity(user.password)
+    const password = new UserPasswordEntity(user.password)
 
-    await passwordEntity.changePassword(input.password)
-    user.password = passwordEntity
+    await password.changePassword(input.password)
+
+    user.set(`password`, password)
 
     await this.userRepository.create(user.toData())
 

@@ -11,12 +11,20 @@ import request from 'supertest'
 import { IResetPasswordRepository } from '@/core/reset-password/repository/reset-password'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
+import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { TokenSignOutput } from '@/libs/token'
 import { ITokenAdapter } from '@/libs/token/adapter'
-import { ApiBadRequestException, ApiNotFoundException,ApiUnauthorizedException } from '@/utils/exception'
+import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { UserRequest } from '@/utils/request'
-import { ResetPasswordFixture, TestEnd2EndUtils, TestPostgresContainer, TestRedisContainer, UserFixture } from '@/utils/test/e2e'
+import { MockInfraUtils } from '@/utils/test'
+import {
+  ResetPasswordFixture,
+  TestEnd2EndUtils,
+  TestPostgresContainer,
+  TestRedisContainer,
+  UserFixture
+} from '@/utils/test/e2e'
 import { TestUtils } from '@/utils/test/utils'
 
 import { ResetPasswordController } from '../controller'
@@ -34,7 +42,10 @@ describe(ResetPasswordController.name, () => {
   const postgresContainer = new TestPostgresContainer()
 
   beforeAll(async () => {
-    const { postgresConfig } = await postgresContainer.getPostgres()
+    await postgresContainer.start()
+    const postgresConfig = postgresContainer.getConfiguration()
+
+    await redisContainer.start()
 
     const moduleRef = await Test.createTestingModule({
       imports: [ResetPasswordModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
@@ -54,7 +65,9 @@ describe(ResetPasswordController.name, () => {
       .overrideProvider(ISessionAdapter)
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
-      .useValue(await redisContainer.getTestRedis())
+      .useValue(redisContainer.getCache())
+      .overrideProvider(ILoggerAdapter)
+      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)

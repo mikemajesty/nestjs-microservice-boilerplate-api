@@ -30,13 +30,13 @@ export const UserEntitySchema = Schema.object({
 type User = InferSchema<typeof UserEntitySchema>
 
 export class UserEntity extends BaseEntity<UserEntity>() {
-  name!: User['name']
+  readonly name!: User['name']
 
-  email!: User['email']
+  readonly email!: User['email']
 
-  roles!: RoleEntity[]
+  readonly roles!: RoleEntity[]
 
-  password!: UserPasswordEntity
+  readonly password!: UserPasswordEntity
 
   constructor(entity: User) {
     super(UserEntitySchema)

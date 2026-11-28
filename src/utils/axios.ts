@@ -10,7 +10,7 @@ import { ILoggerAdapter } from '@/infra/logger'
 import { ApiInternalServerException } from './exception'
 import { DEFAULT_RETRY_STATUS, DefaultErrorMessage, NETWORK_RETRY_CODES } from './http-status'
 import { ObjectUtils } from './object'
-import { getCurrentDeadline } from './request/deadline'
+import { Deadline } from './request/deadline'
 import { TimeoutBudget } from './request/timeout-budget'
 
 const RESPONSE_SIZE_EXCEEDED_REGEX = /maxContentLength size of -?\d+ exceeded/
@@ -179,7 +179,7 @@ export class AxiosUtils {
     )
     const elapsed = now - (retryConfig?.operationStartedAt ?? now)
     const remainingBudget = configuredBudget - elapsed
-    const deadline = getCurrentDeadline()
+    const deadline = Deadline.getCurrent()
 
     return deadline ? Math.min(remainingBudget, deadline.remainingMs()) : remainingBudget
   }

@@ -24,7 +24,7 @@ export class UserUpdateUsecase implements IUsecase {
     private readonly userRepository: IUserRepository,
     private readonly loggerService: ILoggerAdapter,
     private readonly roleRepository: IRoleRepository,
-    private readonly cacheAside: ICacheAsideAdapter
+    private readonly cacheAsideService: ICacheAsideAdapter
   ) {}
 
   @ValidateSchema(UserUpdateSchema)
@@ -42,7 +42,7 @@ export class UserUpdateUsecase implements IUsecase {
     user.merge({ ...input, roles })
 
     await this.userRepository.create(user.toData())
-    await this.cacheAside.invalidate(Namespaces.userById(user.id))
+    await this.cacheAsideService.invalidate(Namespaces.userById(user.id))
 
     this.loggerService.info({ message: 'user updated.', metadata: { user: input } })
 

@@ -100,23 +100,6 @@ const UserSchema = Schema.object({
 - **Enhanced functionality**: Additional validators beyond standard Zod
 - **Type safety**: Full TypeScript support with proper inference
 
-## Brazilian Document Validation
-
-For Brazilian market applications, the system includes specialized validators:
-
-```typescript
-// Brazilian-specific validations
-const BrazilianUserSchema = Schema.object({
-  cpf: Schema.cpf(), // Brazilian individual tax ID
-  cnpj: Schema.cnpj(), // Brazilian company tax ID
-  rg: Schema.rg(), // Brazilian identity document
-  cep: Schema.cep(), // Brazilian postal code
-  phone: Schema.phoneBR() // Brazilian phone format
-})
-```
-
-These validators automatically format and validate Brazilian documents, handling common input variations (with/without masks) and providing localized error messages.
-
 ## Integration with @ValidateSchema
 
 The validator works seamlessly with the `@ValidateSchema` decorator used throughout the application's use cases, automatically applying internationalization to all validation errors without additional configuration.

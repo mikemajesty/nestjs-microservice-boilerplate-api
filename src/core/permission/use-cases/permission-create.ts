@@ -3,9 +3,9 @@
  */
 import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema } from '@/utils/decorators'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { IPermissionRepository } from '../repository/permission'
 import { PermissionEntity, PermissionEntitySchema, PermissionExistsException } from './../entity/permission'
@@ -28,7 +28,7 @@ export class PermissionCreateUsecase implements IUsecase {
       throw new PermissionExistsException({ identifier: input.name })
     }
 
-    const entity = new PermissionEntity({ id: IDGeneratorUtils.uuid(), ...input })
+    const entity = new PermissionEntity({ id: UUIDUtils.v4(), ...input })
 
     await this.permissionRepository.create(entity.toData())
 

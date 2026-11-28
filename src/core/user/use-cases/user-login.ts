@@ -3,14 +3,13 @@
  */
 import { ISessionAdapter } from '@/libs/session'
 import { ValidateSchema } from '@/utils/decorators'
-import { ApiUnauthorizedException } from '@/utils/exception'
+import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
-import { PasswordUtils } from '@/utils/password'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 
 import { UserEntitySchema } from '../entity/user'
-import { UserPasswordEntitySchema } from '../entity/user-password'
+import { UserPasswordEntity, UserPasswordEntitySchema } from '../entity/user-password'
 import { IUserRepository } from '../repository/user'
 
 export const LoginSchema = UserEntitySchema.pick({
@@ -20,26 +19,40 @@ export const LoginSchema = UserEntitySchema.pick({
 export class LoginUsecase implements IUsecase {
   constructor(
     private readonly userRepository: IUserRepository,
-    private readonly session: ISessionAdapter
+    private readonly sessionService: ISessionAdapter
   ) {}
 
   @ValidateSchema(LoginSchema)
   async execute(input: LoginInput): Promise<LoginOutput> {
-    const user = await this.userRepository.findOneWithRelation(
-      {
-        email: input.email
-      },
-      { password: true }
-    )
+    const user = await this.userRepository.findOneWithRelation({ email: input.email }, { password: true })
 
-    const password = ObjectUtils.reach(user, (u) => u.password.password)
-    const passwordMatches = await PasswordUtils.compare(input.password, password)
-
-    if (!user || !passwordMatches) {
-      throw new ApiUnauthorizedException({ message: 'Invalid credentials', metadata: { code: 'INVALID_CREDENTIALS' } })
+    if (!user) {
+      throw new ApiUnauthorizedException({
+        message: 'Invalid credentials',
+        metadata: { code: 'INVALID_CREDENTIALS' }
+      })
     }
 
-    return this.session.start(user)
+    const password = ObjectUtils.reach(user, (u) => u.password)
+
+    if (!password) {
+      throw new ApiNotFoundException({
+        message: 'Password not available',
+        metadata: { code: 'PASSWORD_NOT_AVAILABLE' }
+      })
+    }
+
+    const passwordEntity = new UserPasswordEntity(password)
+    const matches = await passwordEntity.matchesPassword(input.password)
+
+    if (!matches) {
+      throw new ApiUnauthorizedException({
+        message: 'Invalid credentials',
+        metadata: { code: 'INVALID_CREDENTIALS' }
+      })
+    }
+
+    return this.sessionService.start(user)
   }
 }
 

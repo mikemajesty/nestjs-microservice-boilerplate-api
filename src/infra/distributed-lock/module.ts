@@ -2,18 +2,19 @@ import { Module } from '@nestjs/common'
 
 import { ICacheAdapter } from '../cache'
 import { CacheRedisModule } from '../cache/redis'
+import { ILoggerAdapter, LoggerModule } from '../logger'
 import { IDistributedLockAdapter } from './adapter'
 import { DistributedLockService } from './service'
 
 @Module({
-  imports: [CacheRedisModule],
+  imports: [CacheRedisModule, LoggerModule],
   providers: [
     {
       provide: IDistributedLockAdapter,
-      useFactory: (cache: ICacheAdapter) => {
-        return new DistributedLockService(cache)
+      useFactory: (cache: ICacheAdapter, logger: ILoggerAdapter) => {
+        return new DistributedLockService(cache, logger)
       },
-      inject: [ICacheAdapter]
+      inject: [ICacheAdapter, ILoggerAdapter]
     }
   ],
   exports: [IDistributedLockAdapter]

@@ -22,26 +22,14 @@ import { ISecretsAdapter } from '@/infra/secrets'
 import { ExceptionHandlerFilter } from '@/middlewares/filters'
 import { ByteSize } from '@/utils/byte-size'
 import { AppFastifyRequest, ensureTraceId, TRACEID_HEADER } from '@/utils/request'
-import { runWithRequestContext } from '@/utils/request/context'
+import { RequestContextStore } from '@/utils/request/context'
 
 import { name, version } from '../package.json'
 import { AppModule } from './app.module'
 import { ErrorType } from './infra/logger'
 import { EnvEnum } from './infra/secrets/types'
-import { initI18n, normalizeLocale, runWithRequestLocale } from './utils/schema'
-
-type LanguageQuery = {
-  lang?: string
-}
-
-const getPreferredLocale = (request: FastifyRequest<{ Querystring: LanguageQuery }>) => {
-  const languageQuery = request.query?.lang
-  const acceptLanguage = request.headers['accept-language']
-  const firstAcceptLanguage = Array.isArray(acceptLanguage) ? acceptLanguage[0] : acceptLanguage
-  const acceptLanguageLocale = firstAcceptLanguage?.split(',')[0].split(';')[0]
-
-  return normalizeLocale([languageQuery, acceptLanguageLocale, 'en-US'].find(Boolean) as string)
-}
+import { Locale } from './utils/locale'
+import { initI18n } from './utils/schema'
 
 async function bootstrap() {
   const app = await NestFactory.create(
@@ -94,10 +82,11 @@ async function bootstrap() {
 
   const requestStartTimes = new WeakMap<object, bigint>()
 
+  const debugRoute = () => {
+    return `/.well-known/appspecific/com.chrome.devtools.json`
+  }
   const isSkippedRoute = (url: string | undefined): boolean => {
-    const isSkipped = ['/api-docs', '/health', `/.well-known/appspecific/com.chrome.devtools.json`].some((route) =>
-      url?.startsWith(route)
-    )
+    const isSkipped = ['/api-docs', '/health', debugRoute()].some((route) => url?.startsWith(route))
     if (isSkipped) {
       return true
     }
@@ -106,9 +95,7 @@ async function bootstrap() {
   }
 
   const isNoContentRoute = (url: string | undefined): boolean => {
-    const isNoContent = ['/favicon.ico', `/.well-known/appspecific/com.chrome.devtools.json`].some((route) =>
-      url?.startsWith(route)
-    )
+    const isNoContent = ['/favicon.ico', debugRoute()].some((route) => url?.startsWith(route))
     return isNoContent
   }
 
@@ -129,7 +116,7 @@ async function bootstrap() {
 
       reply.header('X-Trace-Id', traceId)
 
-      runWithRequestLocale(getPreferredLocale(request), () => runWithRequestContext(requestContext, done))
+      Locale.runRequest(request, () => RequestContextStore.run(requestContext, done))
     }
   )
 
@@ -279,3 +266,7 @@ async function bootstrap() {
 }
 
 bootstrap()
+
+type LanguageQuery = {
+  lang?: string
+}

@@ -2,7 +2,7 @@ import { PermissionEntity } from '@/core/permission/entity/permission'
 import { RoleEntity, RoleEnum } from '@/core/role/entity/role'
 import { RoleSchema } from '@/infra/database/postgres/schemas/role'
 import { IRepository } from '@/infra/repository'
-import { IDGeneratorUtils } from '@/utils/id-generator'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { ITestFixture } from './adpater'
 import { DatabaseFixture } from './database-fixture'
@@ -13,7 +13,7 @@ export class RoleFixture extends DatabaseFixture<RoleSchema> implements Omit<ITe
   constructor() {
     super(RoleSchema)
     for (const role of Object.values(RoleEnum)) {
-      this.entity.push(new RoleEntity({ id: IDGeneratorUtils.uuid(), name: role }))
+      this.entity.push(new RoleEntity({ id: UUIDUtils.v4(), name: role }))
     }
   }
 

@@ -165,10 +165,13 @@ describe(ResetPasswordConfirmUsecase.name, () => {
 
   test('when confirm successfully, should save the new password hashed', async () => {
     const storedUser = user.clone()
-    storedUser.password = new UserPasswordEntity({
-      id: MockUtils.UUID(),
-      password: PasswordFixture.MASKED.hash
-    })
+    storedUser.set(
+      `password`,
+      new UserPasswordEntity({
+        id: MockUtils.UUID(),
+        password: PasswordFixture.MASKED.hash
+      })
+    )
     userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(storedUser)
     userRepository.create = TestUtils.mockResolvedValue<CreatedModel>()
     repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())

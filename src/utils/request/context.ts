@@ -8,23 +8,25 @@ export type RequestContext = Readonly<TraceIdField> & {
   readonly authorization?: string
 }
 
-const requestContext = new AsyncContext<RequestContext>()
+export class RequestContextStore {
+  private static readonly storage = new AsyncContext<RequestContext>()
 
-export const runWithRequestContext = <T>(context: RequestContext, callback: () => T): T => {
-  return requestContext.run(context, callback)
-}
+  private constructor() {}
 
-/**
- * Runs a background task (for example, a NestJS cron handler) with its own traceId.
- * AsyncLocalStorage keeps concurrent task executions isolated. This does not acquire a
- * distributed lock or prevent duplicate executions; use a lock separately when needed.
- */
-export const runWithTraceId = <T>(traceId: string, callback: () => T): T => {
-  const context = getCurrentRequestContext()
+  static run<T>(context: RequestContext, callback: () => T): T {
+    return RequestContextStore.storage.run(context, callback)
+  }
 
-  return runWithRequestContext({ ...context, traceid: traceId }, callback)
-}
+  /**
+   * Runs a background task (for example, a NestJS cron handler) with its own traceId.
+   * AsyncLocalStorage keeps concurrent task executions isolated. This does not acquire a
+   * distributed lock or prevent duplicate executions; use a lock separately when needed.
+   */
+  static runWithTraceId<T>(traceId: string, callback: () => T): T {
+    return RequestContextStore.run({ ...RequestContextStore.getCurrent(), traceid: traceId }, callback)
+  }
 
-export const getCurrentRequestContext = (): RequestContext | undefined => {
-  return requestContext.getCurrent()
+  static getCurrent(): RequestContext | undefined {
+    return RequestContextStore.storage.getCurrent()
+  }
 }

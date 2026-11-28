@@ -10,7 +10,6 @@ import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { CreatedModel } from '@/infra/repository'
 import { IRoleDeletePermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
@@ -94,7 +93,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
     factory: (data) => new PermissionEntity(data)
   })
 
-  const role = new RoleEntity({ id: IDGeneratorUtils.uuid(), name: RoleEnum.USER, permissions })
+  const role = new RoleEntity({ id: MockUtils.UUID(), name: RoleEnum.USER, permissions })
 
   test('when some permission does not exist, should expect an error', async () => {
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role.clone())

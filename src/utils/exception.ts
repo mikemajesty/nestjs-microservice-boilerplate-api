@@ -8,6 +8,36 @@ import { TRACEID_HEADER, TraceIdField } from './request'
 import { ZodExceptionIssue } from './schema'
 import { AnyType } from './types'
 
+export function normalizeErrorCause(error: unknown): object {
+  if (error instanceof Error) return error
+
+  if (typeof error === 'object' && error !== null && ('message' in error || 'stack' in error)) {
+    return error
+  }
+
+  if (typeof error === 'string') {
+    return new Error(error)
+  }
+
+  if (
+    typeof error === 'number' ||
+    typeof error === 'boolean' ||
+    typeof error === 'bigint' ||
+    typeof error === 'symbol'
+  ) {
+    return new Error(String(error))
+  }
+
+  if (error === null || error === undefined) {
+    return new Error(`Thrown ${String(error)}`)
+  }
+
+  try {
+    return new Error(JSON.stringify(error) ?? String(error))
+  } catch {
+    return new Error(Object.prototype.toString.call(error))
+  }
+}
 export class BaseException extends HttpException {
   [TRACEID_HEADER]!: string
   context!: string
@@ -34,12 +64,13 @@ export class BaseException extends HttpException {
     }
 
     if (metadata && 'cause' in metadata) {
-      if (metadata.cause) {
-        const originalStack = metadata.cause instanceof Error ? metadata.cause.stack : String(metadata.cause)
+      const cause = normalizeErrorCause(metadata.cause)
 
-        this.stack = originalStack ?? this.stack
+      if ('stack' in cause && typeof cause.stack === 'string') {
+        this.stack ??= cause.stack
       }
-      this.cause = metadata.cause
+
+      this.cause = cause
     }
 
     Object.setPrototypeOf(this, actualProto)
@@ -53,28 +84,28 @@ export class BaseException extends HttpException {
 
 export class ApiInternalServerException extends BaseException {
   static STATUS = HttpStatus.INTERNAL_SERVER_ERROR
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiInternalServerException.name, ApiInternalServerException.STATUS, error?.metadata)
   }
 }
 
 export class ApiNotFoundException extends BaseException {
   static STATUS = HttpStatus.NOT_FOUND
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiNotFoundException.name, ApiNotFoundException.STATUS, error?.metadata)
   }
 }
 
 export class ApiConflictException extends BaseException {
   static STATUS = HttpStatus.CONFLICT
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiConflictException.name, ApiConflictException.STATUS, error?.metadata)
   }
 }
 
 export class ApiUnprocessableEntityException extends BaseException {
   static STATUS = HttpStatus.UNPROCESSABLE_ENTITY
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(
       error?.message ?? ApiUnprocessableEntityException.name,
       ApiUnprocessableEntityException.STATUS,
@@ -85,42 +116,42 @@ export class ApiUnprocessableEntityException extends BaseException {
 
 export class ApiUnauthorizedException extends BaseException {
   static STATUS = HttpStatus.UNAUTHORIZED
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiUnauthorizedException.name, ApiUnauthorizedException.STATUS, error?.metadata)
   }
 }
 
 export class ApiBadRequestException extends BaseException {
   static STATUS = HttpStatus.BAD_REQUEST
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiBadRequestException.name, ApiBadRequestException.STATUS, error?.metadata)
   }
 }
 
 export class ApiForbiddenException extends BaseException {
   static STATUS = HttpStatus.FORBIDDEN
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiForbiddenException.name, ApiForbiddenException.STATUS, error?.metadata)
   }
 }
 
 export class ApiTimeoutException extends BaseException {
   static STATUS = HttpStatus.REQUEST_TIMEOUT
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiTimeoutException.name, ApiTimeoutException.STATUS, error?.metadata)
   }
 }
 
 export class ApiServiceUnavailableException extends BaseException {
   static STATUS = HttpStatus.SERVICE_UNAVAILABLE
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiServiceUnavailableException.name, ApiServiceUnavailableException.STATUS, error?.metadata)
   }
 }
 
 export class ApiBadGatewayException extends BaseException {
   static STATUS = HttpStatus.BAD_GATEWAY
-  constructor(error?: ApiException) {
+  constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiBadGatewayException.name, ApiBadGatewayException.STATUS, error?.metadata)
   }
 }
@@ -163,7 +194,7 @@ export type ParametersType = {
 export type ApiErrorType = {
   error: {
     status: string | number
-    context: string
+    context: ParametersType[`context`]
     message: string[]
     details?: ParametersType[`details`]
     name: string
@@ -182,7 +213,7 @@ export type MessageType = string
  */
 export const toError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)))
 
-export const exceptionFromStatus = (input: HttpStatusExceptionInput): BaseException => {
+export const exceptionFromStatus = (input: ApiExceptionOptions & { status: number }): BaseException => {
   const ExceptionClass = HTTP_STATUS_MAP[input.status] ?? ApiInternalServerException
 
   const exception = new ExceptionClass({ message: input.message, metadata: input.metadata })
@@ -190,24 +221,13 @@ export const exceptionFromStatus = (input: HttpStatusExceptionInput): BaseExcept
   const cause = ObjectUtils.reach(input, (i) => i.metadata.cause)
 
   if (cause) {
-    exception.cause = cause
-    if (cause instanceof Error) {
-      exception.stack = cause.stack
-    } else {
-      exception.stack = String(cause) || exception.stack
-    }
+    exception.cause = normalizeErrorCause(cause)
   }
 
   return exception
 }
 
-export type HttpStatusExceptionInput = {
-  status: number
-  message: MessageType
-  metadata?: ParametersType
-}
-
-const HTTP_STATUS_MAP: Record<number, new ({ message, metadata }: ApiException) => BaseException> = {
+const HTTP_STATUS_MAP: Record<number, new ({ message, metadata }: ApiExceptionOptions) => BaseException> = {
   [ApiBadRequestException.STATUS]: ApiBadRequestException,
   [ApiUnauthorizedException.STATUS]: ApiUnauthorizedException,
   [ApiForbiddenException.STATUS]: ApiForbiddenException,
@@ -220,7 +240,7 @@ const HTTP_STATUS_MAP: Record<number, new ({ message, metadata }: ApiException) 
   [ApiInternalServerException.STATUS]: ApiInternalServerException
 }
 
-export type ApiException = {
+export type ApiExceptionOptions = {
   message?: MessageType
   metadata?: ParametersType
 }

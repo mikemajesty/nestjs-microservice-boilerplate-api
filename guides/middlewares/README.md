@@ -28,13 +28,12 @@ Request → Guards → Interceptors (before) → Handler → Interceptors (after
 | [HTTP Logger Interceptor](./http-logger.interceptor.md) | [http-logger.interceptor.ts](../../src/middlewares/interceptors/http-logger.interceptor.ts) | TraceId generation and context assignment for logs |
 | [HTTP Metrics](./metrics.interceptor.md) | [main.ts](../../src/main.ts) | Global HTTP metrics collection for Prometheus/Grafana |
 | [Request Timeout Interceptor](./request-timeout.interceptor.md) | [request-timeout.interceptor.ts](../../src/middlewares/interceptors/request-timeout.interceptor.ts) | Per-route timeout control |
-| [Exception Handler Interceptor](./exception-handler.interceptor.md) | [exception-handler.interceptor.ts](../../src/middlewares/interceptors/exception-handler.interceptor.ts) | Error catching and tracing finalization |
 
 ## Filters
 
 | Guide | Implementation | Description |
 |-------|----------------|-------------|
-| [Exception Handler Filter](./exception-handler.filter.md) | [exception-handler.filter.ts](../../src/middlewares/filters/exception-handler.filter.ts) | Standardizes and sanitizes all API error responses |
+| [Exception Handler Filter](./exception-handler.filter.md) | [exception-handler.filter.ts](../../src/middlewares/filters/exception-handler.filter.ts) | Standardizes and sanitizes all API error responses, and ends the request span on errors |
 
 ## Middlewares (NestJS)
 

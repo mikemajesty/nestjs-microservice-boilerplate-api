@@ -9,7 +9,7 @@ import { catchError, timeout } from 'rxjs/operators'
 import { REQUEST_TIMEOUT_METADATA_KEY } from '@/utils/decorators'
 import { ApiTimeoutException } from '@/utils/exception'
 import { AppFastifyRequest } from '@/utils/request'
-import { Deadline, REQUEST_DEADLINE_HEADER, runWithDeadline } from '@/utils/request/deadline'
+import { Deadline, REQUEST_DEADLINE_HEADER } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 
 @Injectable()
@@ -40,7 +40,7 @@ export class RequestTimeoutInterceptor implements NestInterceptor {
     }
 
     return new Observable((subscriber) =>
-      runWithDeadline(deadline, () =>
+      deadline.run(() =>
         next
           .handle()
           .pipe(

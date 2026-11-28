@@ -4,7 +4,7 @@
 
 import { ApiInternalServerException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
-import { RequestDeadline } from '@/utils/request/deadline'
+import { Deadline } from '@/utils/request/deadline'
 
 import { SecretsSchema } from '../../infra/secrets/schema'
 
@@ -50,13 +50,15 @@ export class TimeoutBudget {
   }
 
   /**
-   * Resolves the effective timeout for an outbound dependency (HTTP retry/timeout, etc).
-   * When a `RequestDeadline` is provided (there is an inbound HTTP request in progress),
-   * returns the lower value between its remaining time and `DEPENDENCY_TIMEOUT_MS` — a
-   * dependency can only ever get less time than the ceiling, never more. Falls back to
-   * `DEPENDENCY_TIMEOUT_MS` when there's no deadline in context (e.g. jobs/cron/scripts).
+   * Timeout for an outbound dependency call made right now. Inside an inbound HTTP request,
+   * returns the lower value between the current deadline's remaining time and
+   * `DEPENDENCY_TIMEOUT_MS`, so a dependency never gets more time than the request has left.
+   * Outside a request (jobs, cron, scripts), returns `DEPENDENCY_TIMEOUT_MS`.
+   * Read it right before the call: the value shrinks as the request runs.
    */
-  static getDependencyTimeoutMs(deadline?: RequestDeadline): number {
+  static getDependencyTimeoutMs(): number {
+    const deadline = Deadline.getCurrent()
+
     if (!deadline) return TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
     return deadline.getTimeoutMs(TimeoutBudget.DEPENDENCY_TIMEOUT_MS)

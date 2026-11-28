@@ -1,66 +1,127 @@
 /**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/distributed-lock.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
-
 import { ICacheAdapter } from '@/infra/cache'
-import { TestUtils } from '@/utils/test'
+import { ILoggerAdapter } from '@/infra/logger'
+import { ApiInternalServerException } from '@/utils/exception'
+import { ZodExceptionIssue } from '@/utils/schema'
+import { MockInfraOutput, MockInfraUtils, TestUtils } from '@/utils/test'
 
-import { DistributedLockService } from '../service'
+import { DistributedLockService, DistributedLockTryAcquireLockInput } from '../service'
 
 describe(DistributedLockService.name, () => {
+  const input: DistributedLockTryAcquireLockInput = { key: 'job:1', ttlSeconds: 30 }
+
+  let logger: MockInfraOutput<ILoggerAdapter>
+  let cache: MockInfraOutput<ICacheAdapter>
   let service: DistributedLockService
-  let evalScript: jest.Mock<Promise<unknown>>
+
+  // Redis EVAL arguments: [script, numberOfKeys, ...keys, ...args].
+  const getAcquireCall = () => cache.client.eval.mock.calls[0] as unknown[]
 
   beforeEach(() => {
-    evalScript = TestUtils.mockResolvedValue<unknown>('1')
-    const cache = { client: { eval: evalScript } } as Partial<ICacheAdapter> as ICacheAdapter
-    service = new DistributedLockService(cache)
+    logger = MockInfraUtils.Logger()
+    cache = MockInfraUtils.Cache({ client: { eval: TestUtils.mockResolvedValue<unknown>() } })
+    service = new DistributedLockService(cache, logger)
   })
 
-  afterEach(() => {
-    TestUtils.restoreMocks()
-    TestUtils.clearMocks()
-  })
-
-  test('when a lock is available, should acquire it and return its fencing token and release function', async () => {
-    const acquired = await service.tryAcquireLock({ key: 'job:1', ttlSeconds: 30 })
-
-    expect(acquired).toEqual({ fencingToken: '1', release: expect.any(Function) })
-    expect(evalScript).toHaveBeenCalledWith(
-      expect.any(String),
-      2,
-      'distributed-lock:{am9iOjE}:lock',
-      'distributed-lock:{am9iOjE}:fence',
-      expect.any(String),
-      30
+  test('when no input is specified, should expect an error', async () => {
+    await TestUtils.expectZodError(
+      () => service.tryAcquireLock({} as DistributedLockTryAcquireLockInput),
+      (issues: ZodExceptionIssue[]) => {
+        expect(issues).toEqual([
+          {
+            message: 'Invalid input: expected string, received undefined',
+            path: TestUtils.nameOf<DistributedLockTryAcquireLockInput>('key')
+          },
+          {
+            message: 'Invalid input: expected number, received undefined',
+            path: TestUtils.nameOf<DistributedLockTryAcquireLockInput>('ttlSeconds')
+          }
+        ])
+      }
     )
   })
 
-  test('when the lock is already held, should return null', async () => {
-    evalScript.mockResolvedValue(null)
+  test('when a lock is available, should acquire it and return its fencing token and release function', async () => {
+    cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1')
 
-    await expect(service.tryAcquireLock({ key: 'job:1', ttlSeconds: 30 })).resolves.toBeNull()
-    expect(evalScript).toHaveBeenCalledTimes(1)
+    await expect(service.tryAcquireLock(input)).resolves.toEqual({
+      fencingToken: '1',
+      release: expect.any(Function)
+    })
+
+    expect(cache.client.eval).toHaveBeenCalledTimes(1)
+    expect(cache.client.eval).toHaveBeenCalledWith(
+      expect.stringContaining('redis.call("incr", KEYS[2])'),
+      2,
+      expect.stringMatching(/^distributed-lock:\{[a-f0-9]{64}\}:lock$/),
+      expect.stringMatching(/^distributed-lock:\{[a-f0-9]{64}\}:fence$/),
+      expect.any(String),
+      input.ttlSeconds
+    )
+  })
+
+  test('when a lock is already acquired, should return null', async () => {
+    cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>(null)
+
+    await expect(service.tryAcquireLock(input)).resolves.toBeNull()
+
+    expect(cache.client.eval).toHaveBeenCalledTimes(1)
   })
 
   test('when releasing an acquired lock, should use its owner token', async () => {
-    const acquired = await service.tryAcquireLock({ key: 'job:1', ttlSeconds: 30 })
-    expect(acquired).not.toBeNull()
+    cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(1)
+    const acquired = await service.tryAcquireLock(input)
+    const [, , lockKey, , ownerToken] = getAcquireCall()
 
-    await acquired!.release()
+    await expect(acquired!.release()).resolves.toBeUndefined()
 
-    const [, , , , ownerToken] = evalScript.mock.calls[0]
-    expect(evalScript).toHaveBeenNthCalledWith(2, expect.any(String), 1, 'distributed-lock:{am9iOjE}:lock', ownerToken)
+    expect(cache.client.eval).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('redis.call("del", KEYS[1])'),
+      1,
+      lockKey,
+      ownerToken
+    )
   })
 
-  test('when lock parameters are invalid, should throw without evaluating the script', async () => {
-    expect(() => service.tryAcquireLock({ key: 'job:1', ttlSeconds: 0 })).toThrow()
-    expect(evalScript).not.toHaveBeenCalled()
+  test('when Redis returns a non-string fencing token, should expect an error', async () => {
+    cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>(1)
+
+    await expect(service.tryAcquireLock(input)).rejects.toThrow(ApiInternalServerException)
   })
 
-  test.each(['', '   '])('when the lock key is empty after trimming "%s", should reject it', (key) => {
-    expect(() => service.tryAcquireLock({ key, ttlSeconds: 30 })).toThrow()
-    expect(evalScript).not.toHaveBeenCalled()
+  test('when Redis returns a non-decimal fencing token, should expect an error', async () => {
+    cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('invalid-token')
+
+    await expect(service.tryAcquireLock(input)).rejects.toThrow(ApiInternalServerException)
+  })
+
+  test('when the lock is no longer owned, should warn without throwing during release', async () => {
+    cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(0)
+    const acquired = await service.tryAcquireLock(input)
+
+    await expect(acquired!.release()).resolves.toBeUndefined()
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ code: 'DISTRIBUTED_LOCK_OWNERSHIP_LOST' })
+      })
+    )
+  })
+
+  test('when release fails, should log the error without throwing', async () => {
+    cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockRejectedValueOnce(
+      TestUtils.thirdPartyError('Redis connection failed')
+    )
+    const acquired = await service.tryAcquireLock(input)
+
+    await expect(acquired!.release()).resolves.toBeUndefined()
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('Failed to release distributed lock') })
+    )
   })
 })

@@ -89,6 +89,9 @@ export class TestEnd2EndUtils {
 
     await app.init()
     await app.getHttpAdapter().getInstance().ready()
+    // Listen once on a random port so supertest reuses it. Without this, supertest starts a
+    // temporary server per request, and concurrent requests trigger MaxListenersExceededWarning.
+    await app.listen(0, '127.0.0.1')
 
     return app
   }
@@ -108,8 +111,8 @@ export class TestEnd2EndUtils {
       useFactory: async () => {
         return postgresConfig
       },
-      async dataSourceFactory(options) {
-        return await postgresContainer.getDataSource(options)
+      async dataSourceFactory() {
+        return postgresContainer.getDataSource()
       }
     })
   }

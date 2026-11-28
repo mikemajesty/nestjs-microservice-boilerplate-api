@@ -4,6 +4,7 @@
  */
 
 import { ICacheAdapter } from '@/infra/cache'
+import { MockInfraUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
 import { DistributedLockService } from '../service'
@@ -14,12 +15,13 @@ describe(DistributedLockService.name, () => {
   let service: DistributedLockService
 
   beforeAll(async () => {
-    cache = await redisContainer.getTestRedis()
-    service = new DistributedLockService(cache)
+    await redisContainer.start()
+    cache = redisContainer.getCache()
+    service = new DistributedLockService(cache, MockInfraUtils.Logger())
   })
 
   afterEach(async () => {
-    await redisContainer.client.flushdb()
+    await redisContainer.getClient().flushdb()
   })
 
   afterAll(async () => {
@@ -48,14 +50,14 @@ describe(DistributedLockService.name, () => {
   })
 
   test('when another owner replaces the lock token, should not release that lock', async () => {
-    const key = 'distributed-lock:{am9iOm93bmVyc2hpcA}:lock'
     const acquired = await service.tryAcquireLock({ key: 'job:ownership', ttlSeconds: 30 })
-    expect(acquired).not.toBeNull()
+    // The lock key is derived from a hash of the input key, so it is read back from Redis.
+    const [lockKey] = await redisContainer.getClient().keys('distributed-lock:*:lock')
+    await redisContainer.getClient().set(lockKey, 'another-owner', 'EX', 30)
 
-    await redisContainer.client.set(key, 'another-owner', 'EX', 30)
     await acquired!.release()
 
-    await expect(redisContainer.client.get(key)).resolves.toBe('another-owner')
+    await expect(redisContainer.getClient().get(lockKey)).resolves.toBe('another-owner')
   })
 
   test('when callers acquire the same lock concurrently, should allow only one to acquire it', async () => {

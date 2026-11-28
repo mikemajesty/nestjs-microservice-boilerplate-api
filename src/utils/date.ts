@@ -27,7 +27,7 @@ export class DateUtils {
     return dateTime.toJSDate() as T
   }
 
-  static asLuxonDate(date?: Date | string, timezone?: string): DateTime {
+  static asCustomDate(date?: Date | string, timezone?: string): DateTime {
     const zone = timezone ?? this.UTC
 
     if (!this.isValidTimezone(zone)) {

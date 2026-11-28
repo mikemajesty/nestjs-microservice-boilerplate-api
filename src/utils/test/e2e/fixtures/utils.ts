@@ -10,8 +10,6 @@ export class FixtureUtils {
       roleFixture.addPermissions(role, permissions)
     }
 
-    const roles = roleFixture.entity
-
-    userFixture.entity.roles = roles
+    userFixture.entity.set(`roles`, roleFixture.entity)
   }
 }

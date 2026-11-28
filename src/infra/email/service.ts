@@ -24,7 +24,6 @@ export class EmailService implements IEmailAdapter {
   ) {}
 
   async send(input: SendEmailInput): Promise<SendEmailOutput> {
-     
     const source = fs.readFileSync(path.join(__dirname, `/templates/${input.template}.handlebars`), 'utf8')
     const compiledTemplate = handlebars.compile(source)
     const options = () => {

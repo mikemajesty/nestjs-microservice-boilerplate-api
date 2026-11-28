@@ -2,6 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/middlewares/exception-handler.filter.md
  */
 import { ArgumentsHost, Catch, ExceptionFilter as AppExceptionFilter, HttpException } from '@nestjs/common'
+import { SpanStatusCode } from '@opentelemetry/api'
 import { AxiosError } from 'axios'
 import { FastifyReply } from 'fastify'
 
@@ -49,6 +50,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
     }
 
     this.logError(exception)
+    this.finishTracing(request, exception, status)
     const message = this.getErrorMessage(exception, status)
 
     const errorResponse: ApiErrorType = {
@@ -70,6 +72,20 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
 
   private logError(exception: BaseException): void {
     this.loggerService.error(exception)
+  }
+
+  /**
+   * Ends the request span with the error status. The filter receives every error, including
+   * the timeout raised by `RequestTimeoutInterceptor` after it cancels the handler, so spans
+   * are finished on every error path, not only on errors thrown by the handler.
+   */
+  private finishTracing(request: AppFastifyRequest, exception: BaseException, status: number): void {
+    if (!request.tracing) return
+
+    request.tracing.addAttribute('http.status_code', status)
+    request.tracing.addAttribute('error.message', exception?.message)
+    request.tracing.setStatus({ code: SpanStatusCode.ERROR, message: exception?.message })
+    request.tracing.finish()
   }
 
   private getErrorMessage(exception: BaseException, status: number): string[] {

@@ -6,10 +6,10 @@ import { UserRequest } from '@/utils/request'
 import { IUsecase } from '@/utils/usecase'
 
 export class LogoutUsecase implements IUsecase {
-  constructor(private readonly session: ISessionAdapter) {}
+  constructor(private readonly sessionService: ISessionAdapter) {}
 
   async execute({ user }: LogoutInput): LogoutOutput {
-    await this.session.revoke({ userId: user.id, sessionId: user.sid })
+    await this.sessionService.revoke({ userId: user.id, sessionId: user.sid })
   }
 }
 

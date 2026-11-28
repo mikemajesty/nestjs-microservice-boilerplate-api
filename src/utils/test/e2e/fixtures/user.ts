@@ -8,7 +8,7 @@ import { UserSchema } from '@/infra/database/postgres/schemas/user'
 import { IRepository, RunInTransactionType } from '@/infra/repository'
 import { createRelations } from '@/infra/repository/utils'
 import { UserModel } from '@/modules/user/repository'
-import { IDGeneratorUtils } from '@/utils/id-generator'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { MockUtils } from '../../mock'
 import { ITestFixture } from './adpater'
@@ -17,12 +17,12 @@ import { PasswordFixture } from './password'
 
 export class UserFixture extends DatabaseFixture<UserSchema> implements ITestFixture<UserEntity> {
   private password = new UserPasswordEntity({
-    id: IDGeneratorUtils.uuid(),
+    id: UUIDUtils.v4(),
     password: PasswordFixture.ADMIN.hash
   })
 
   public entity = new UserEntity({
-    id: IDGeneratorUtils.uuid(),
+    id: UUIDUtils.v4(),
     email: MockUtils.faker.internet.email(),
     name: MockUtils.faker.person.fullName(),
     password: this.password,

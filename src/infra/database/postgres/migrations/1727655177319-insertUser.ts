@@ -1,7 +1,7 @@
 import { RoleEntity, RoleEnum } from '@/core/role/entity/role'
 import { UserEntity } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
-import { IDGeneratorUtils } from '@/utils/id-generator'
+import { UUIDUtils } from '@/utils/uuid'
 import { ObjectUtils } from '@/utils/object'
 import { MigrationInterface, QueryDeepPartialEntity, QueryRunner } from 'typeorm'
 import { PermissionSchema } from '../schemas/permission'
@@ -16,7 +16,7 @@ const ADMIN_PASSWORD_HASH = '$2b$12$qubqo1HK6pMFU5B.7kEJUOtdr/85Mw5q0LuU/on6nydg
 export class insertUser1727655177319 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     const password = new UserPasswordEntity({
-      id: IDGeneratorUtils.uuid(),
+      id: UUIDUtils.v4(),
       password: ADMIN_PASSWORD_HASH
     })
     await queryRunner.manager.insert(UserPasswordSchema, password as QueryDeepPartialEntity<UserPasswordSchema>)
@@ -24,12 +24,12 @@ export class insertUser1727655177319 implements MigrationInterface {
     const roles = await queryRunner.manager.find<RoleEntity>(RoleSchema)
 
     const entity = new UserEntity({
-      id: IDGeneratorUtils.uuid(),
+      id: UUIDUtils.v4(),
       email: 'admin@admin.com',
       name: 'Admin',
       roles: roles.map((r) => new RoleEntity(r))
     })
-    entity.password = password
+    entity.set(`password`, password)
     await queryRunner.manager.insert(UserSchema, entity as QueryDeepPartialEntity<UserSchema>)
 
     for (const role of roles) {

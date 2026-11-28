@@ -5,37 +5,39 @@
 import { Redis } from 'ioredis'
 
 import { ICacheAdapter } from '@/infra/cache'
-import { ISecretsAdapter } from '@/infra/secrets'
 import { TokenService } from '@/libs/token'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
-import { MockUtils } from '@/utils/test'
+import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
 import { SessionService, SessionUser } from '../service'
 
 describe(SessionService.name, () => {
   const redisContainer = new TestRedisContainer()
-  const token = new TokenService({
-    JWT_SECRET_KEY: 'access-secret',
-    JWT_REFRESH_SECRET_KEY: 'refresh-secret',
-    TOKEN_EXPIRATION: 300,
-    REFRESH_TOKEN_EXPIRATION: 600
-  } as ISecretsAdapter)
+  const token = new TokenService(
+    MockInfraUtils.Secret({
+      JWT_SECRET_KEY: 'access-secret',
+      JWT_REFRESH_SECRET_KEY: 'refresh-secret',
+      TOKEN_EXPIRATION: 300,
+      REFRESH_TOKEN_EXPIRATION: 600
+    })
+  )
   let cache: ICacheAdapter<Redis>
   let service: SessionService
 
-  const user: SessionUser = { id: MockUtils.UUID(), email: 'user@test.com', name: 'User' }
-  const loadUser = async () => user
+  const user: SessionUser = MockUtils.User()
+  const loadUser = TestUtils.mockResolvedValue<SessionUser>(user)
   const sidOf = (accessToken: string) => token.decode<{ sid: string }>({ token: accessToken }).sid
 
   beforeAll(async () => {
-    cache = (await redisContainer.getTestRedis()) as ICacheAdapter<Redis>
+    await redisContainer.start()
+    cache = redisContainer.getCache()
     service = new SessionService(token, cache)
   })
 
   afterEach(async () => {
-    await redisContainer.client.flushdb()
+    await redisContainer.getClient().flushdb()
   })
 
   afterAll(async () => {
@@ -47,7 +49,7 @@ describe(SessionService.name, () => {
     const sid = sidOf(accessToken)
 
     await expect(service.isActive({ userId: user.id, sessionId: sid })).resolves.toBe(true)
-    const ttl = await redisContainer.client.ttl(Namespaces.session(user.id, sid))
+    const ttl = await redisContainer.getClient().ttl(Namespaces.session(user.id, sid))
     expect(ttl).toBeGreaterThan(590)
     expect(ttl).toBeLessThanOrEqual(600)
   })

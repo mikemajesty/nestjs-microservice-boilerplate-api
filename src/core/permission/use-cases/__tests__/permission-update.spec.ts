@@ -10,7 +10,6 @@ import { ILoggerAdapter } from '@/infra/logger'
 import { UpdatedModel } from '@/infra/repository'
 import { IPermissionUpdate } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
@@ -82,7 +81,7 @@ describe(PermissionUpdateUsecase.name, () => {
   const permission = mock.generate({
     overrides: {
       name: MockUtils.PermissionName(),
-      roles: [new RoleEntity({ id: IDGeneratorUtils.generate(), name: 'role:name' })]
+      roles: [new RoleEntity({ id: MockUtils.UUID(), name: 'role:name' })]
     },
     factory: (data) => new PermissionEntity(data)
   })

@@ -101,7 +101,10 @@ export abstract class IRepository<T> {
    *   // Find with multiple fields
    *   const docs2 = await repo.find({ name: 'foo', active: true })
    */
-  abstract find<TQuery = MakePartialFilter<T>, TOptions = unknown>(filter: TQuery, options?: TOptions | null): Promise<T[]>
+  abstract find<TQuery = MakePartialFilter<T>, TOptions = unknown>(
+    filter: TQuery,
+    options?: TOptions | null
+  ): Promise<T[]>
 
   /**
    * Finds documents where the specified fields are in a list of values.
@@ -183,7 +186,10 @@ export abstract class IRepository<T> {
    *   await repo.findOne({ email: 'foo@bar.com' })
    *   await repo.findOne({ id: '123', active: true })
    */
-  abstract findOne<TQuery = MakePartialFilter<T>, TOptions = unknown>(filter: TQuery, options?: TOptions): Promise<T | null>
+  abstract findOne<TQuery = MakePartialFilter<T>, TOptions = unknown>(
+    filter: TQuery,
+    options?: TOptions
+  ): Promise<T | null>
 
   /**
    * Updates a document matching the filter.

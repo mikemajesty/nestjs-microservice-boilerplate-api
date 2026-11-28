@@ -5,7 +5,7 @@ import { RoleEntity } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { PermissionSchema } from '@/infra/database/postgres/schemas/permission'
 import { IRepository, RunInTransactionType } from '@/infra/repository'
-import { IDGeneratorUtils } from '@/utils/id-generator'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { TestEnd2EndUtils } from '../utils'
 import { ITestFixture } from './adpater'
@@ -20,7 +20,7 @@ export class PermissionFixture
   constructor() {
     super(PermissionSchema)
     for (const permission of TestEnd2EndUtils.ALL_PERMISSIONS) {
-      this.entity.push(new PermissionEntity({ id: IDGeneratorUtils.uuid(), name: permission.name }))
+      this.entity.push(new PermissionEntity({ id: UUIDUtils.v4(), name: permission.name }))
     }
   }
 

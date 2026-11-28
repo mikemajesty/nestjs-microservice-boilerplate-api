@@ -430,7 +430,7 @@ export class createTableRelationship1727654289658 implements MigrationInterface 
 // src/infra/database/postgres/migrations/1727654555722-insertPermissions.ts
 import { MigrationInterface, QueryRunner } from 'typeorm'
 import { PermissionEntity } from '@/core/permission/entity/permission'
-import { IDGeneratorUtils } from '@/utils/id-generator'
+import { UUIDUtils } from '@/utils/uuid'
 import { PermissionSchema } from '../schemas/permission'
 
 export const permissions = [
@@ -451,7 +451,7 @@ export class insertPermissions1727654555722 implements MigrationInterface {
 
     for (const permission of permissions) {
       const entity = new PermissionEntity({
-        id: IDGeneratorUtils.uuid(),
+        id: UUIDUtils.v4(),
         name: permission
       })
 

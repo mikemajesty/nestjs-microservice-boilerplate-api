@@ -6,19 +6,18 @@ import { CatEntity } from '@/core/cat/entity/cat'
 import { Cat, CatDocument } from '@/infra/database/mongo/schemas/cat'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
 import { DatabaseOperationCommand, DatabaseOperationEnum } from '@/infra/repository/types'
+import { ApiBadRequestException } from '@/utils/exception'
 import { MockUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'
 
 describe(MongoRepository.name, () => {
-  const container = new TestMongoContainer()
-  let connection: Awaited<ReturnType<TestMongoContainer['getTestMongo']>>['mongoConnection']
+  const container = new TestMongoContainer('repository_integration')
   let model: ReturnType<Cat['repository']>
   let repository: MongoRepository<CatDocument, CatEntity>
 
   beforeAll(async () => {
-    container.mongoDatabase = 'repository_integration'
-    ;({ mongoConnection: connection } = await container.getTestMongo())
-    model = new Cat().repository(connection)
+    await container.start()
+    model = new Cat().repository(container.getConnection())
     repository = new MongoRepository<CatDocument, CatEntity>(model, CatEntity)
   })
 
@@ -27,7 +26,6 @@ describe(MongoRepository.name, () => {
   })
 
   afterAll(async () => {
-    await connection?.close()
     await container.close()
   })
 
@@ -66,53 +64,85 @@ describe(MongoRepository.name, () => {
     await expect(model.findById(id).lean()).resolves.toMatchObject({ age: 4 })
   })
 
-  test('when applying commands, should support all operators, multiple values, and multiple fields', async () => {
-    const ids = Array.from({ length: 6 }, () => MockUtils.UUID())
-    await model.create([
-      { _id: ids[0], name: 'Siamese needle mix', breed: 'Domestic', age: 2, deletedAt: null },
-      { _id: ids[1], name: 'Needle point', breed: 'Siamese', age: 3, deletedAt: null },
-      { _id: ids[2], name: 'Domestic shorthair', breed: 'Domestic', age: 4, deletedAt: null },
-      { _id: ids[3], name: 'Needle archived', breed: 'Domestic', age: 5, deletedAt: MockUtils.Date() },
-      { _id: ids[4], name: 'Persian cat', breed: 'Persian', age: 6, deletedAt: null }
-    ])
+  describe('commands', () => {
+    const ids = Array.from({ length: 5 }, () => MockUtils.UUID())
+    const idsOf = (cats: { id: string }[]) => cats.map(({ id }) => id).sort()
 
-    const contains = await repository.findByCommands([
-      { property: 'name', value: ['needle', 'persian'], command: DatabaseOperationEnum.CONTAINS }
-    ])
-    const notContains = await repository.findByCommands([
-      { property: 'name', value: ['needle', 'persian'], command: DatabaseOperationEnum.NOT_CONTAINS }
-    ])
-    const equal = await repository.findByCommands([
-      { property: 'breed', value: ['Siamese', 'Persian'], command: DatabaseOperationEnum.EQUAL }
-    ])
-    const notEqual = await repository.findByCommands([
-      { property: 'breed', value: ['Siamese', 'Persian'], command: DatabaseOperationEnum.NOT_EQUAL }
-    ])
-    const exact = await repository.findOneByCommands([
-      { property: 'breed', value: ['Siamese'], command: DatabaseOperationEnum.EQUAL }
-    ])
-    const combined = await repository.findByCommands([
-      { property: 'name', value: ['needle'], command: DatabaseOperationEnum.CONTAINS },
-      { property: 'breed', value: ['Domestic'], command: DatabaseOperationEnum.EQUAL }
-    ])
-    const byId = await repository.findByCommands([
-      { property: 'id', value: [ids[2]], command: DatabaseOperationEnum.EQUAL }
-    ])
+    beforeEach(async () => {
+      await model.create([
+        { _id: ids[0], name: 'Siamese needle mix', breed: 'Domestic', age: 2, deletedAt: null },
+        { _id: ids[1], name: 'Needle point', breed: 'Siamese', age: 3, deletedAt: null },
+        { _id: ids[2], name: 'Domestic shorthair', breed: 'Domestic', age: 4, deletedAt: null },
+        { _id: ids[3], name: 'Needle archived', breed: 'Domestic', age: 5, deletedAt: MockUtils.Date() },
+        { _id: ids[4], name: 'Persian cat', breed: 'Persian', age: 6, deletedAt: null }
+      ])
+    })
 
-    expect(contains.map(({ id }) => id).sort()).toEqual([ids[0], ids[1], ids[4]].sort())
-    expect(notContains.map(({ id }) => id)).toEqual([ids[2]])
-    expect(equal.map(({ id }) => id).sort()).toEqual([ids[1], ids[4]].sort())
-    expect(notEqual.map(({ id }) => id).sort()).toEqual([ids[0], ids[2]].sort())
-    expect(exact?.id).toBe(ids[1])
-    expect(combined.map(({ id }) => id)).toEqual([ids[0]])
-    expect(byId.map(({ id }) => id)).toEqual([ids[2]])
+    test('when using CONTAINS with multiple values, should return active documents matching any of them', async () => {
+      const cats = await repository.findByCommands([
+        { property: 'name', value: ['needle', 'persian'], command: DatabaseOperationEnum.CONTAINS }
+      ])
 
-    await expect(
-      repository.findByCommands([
+      expect(idsOf(cats)).toEqual([ids[0], ids[1], ids[4]].sort())
+    })
+
+    test('when using NOT_CONTAINS with multiple values, should return active documents matching none of them', async () => {
+      const cats = await repository.findByCommands([
+        { property: 'name', value: ['needle', 'persian'], command: DatabaseOperationEnum.NOT_CONTAINS }
+      ])
+
+      expect(idsOf(cats)).toEqual([ids[2]])
+    })
+
+    test('when using EQUAL with multiple values, should return active documents equal to any of them', async () => {
+      const cats = await repository.findByCommands([
+        { property: 'breed', value: ['Siamese', 'Persian'], command: DatabaseOperationEnum.EQUAL }
+      ])
+
+      expect(idsOf(cats)).toEqual([ids[1], ids[4]].sort())
+    })
+
+    test('when using NOT_EQUAL with multiple values, should return active documents equal to none of them', async () => {
+      const cats = await repository.findByCommands([
+        { property: 'breed', value: ['Siamese', 'Persian'], command: DatabaseOperationEnum.NOT_EQUAL }
+      ])
+
+      expect(idsOf(cats)).toEqual([ids[0], ids[2]].sort())
+    })
+
+    test('when finding one by command, should return the matching document', async () => {
+      const cat = await repository.findOneByCommands([
+        { property: 'breed', value: ['Siamese'], command: DatabaseOperationEnum.EQUAL }
+      ])
+
+      expect(cat?.id).toBe(ids[1])
+    })
+
+    test('when combining commands on different fields, should return documents matching all of them', async () => {
+      const cats = await repository.findByCommands([
         { property: 'name', value: ['needle'], command: DatabaseOperationEnum.CONTAINS },
-        { property: 'name', value: ['Siamese'], command: DatabaseOperationEnum.NOT_CONTAINS }
-      ] as DatabaseOperationCommand<CatEntity>[])
-    ).rejects.toThrow()
+        { property: 'breed', value: ['Domestic'], command: DatabaseOperationEnum.EQUAL }
+      ])
+
+      expect(idsOf(cats)).toEqual([ids[0]])
+    })
+
+    test('when filtering by id, should map it to the document _id', async () => {
+      const cats = await repository.findByCommands([
+        { property: 'id', value: [ids[2]], command: DatabaseOperationEnum.EQUAL }
+      ])
+
+      expect(idsOf(cats)).toEqual([ids[2]])
+    })
+
+    test('when combining conflicting commands on the same field, should expect an error', async () => {
+      await expect(
+        repository.findByCommands([
+          { property: 'name', value: ['needle'], command: DatabaseOperationEnum.CONTAINS },
+          { property: 'name', value: ['Siamese'], command: DatabaseOperationEnum.NOT_CONTAINS }
+        ] as DatabaseOperationCommand<CatEntity>[])
+      ).rejects.toThrow(ApiBadRequestException)
+    })
   })
 
   test('when paginating active documents, should apply requested ordering across pages', async () => {

@@ -13,7 +13,7 @@ import { DateUtils } from '@/utils/date'
 import { ApiBadRequestException, ApiInternalServerException, BaseException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
 import { TRACEID_HEADER, TraceIdField } from '@/utils/request'
-import { getCurrentRequestContext } from '@/utils/request/context'
+import { RequestContextStore } from '@/utils/request/context'
 import { AnyType } from '@/utils/types'
 
 import { name, version } from '../../../package.json'
@@ -35,7 +35,7 @@ export class LoggerService implements ILoggerAdapter {
   static log(message: string) {
     if (process.env.NODE_ENV === EnvEnum.TEST) return
     const timestamp = DateUtils.build({ format: DATE_FORMAT, type: 'iso' })
-    const traceId = getCurrentRequestContext()?.[TRACEID_HEADER]
+    const traceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
     const requestIdentifier = traceId ? ` [${traceId}]` : ''
     // eslint-disable-next-line no-console
     console.log(`${gray('TRACE')} [${timestamp}]: [${blue(name)}]${requestIdentifier} ${green(message)}`)
@@ -279,7 +279,7 @@ export class LoggerService implements ILoggerAdapter {
   }
 
   private getTraceId(error: string | TraceIdField): string | undefined {
-    const requestTraceId = getCurrentRequestContext()?.[TRACEID_HEADER]
+    const requestTraceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
 
     if (typeof error === 'string') {
       return requestTraceId
@@ -289,7 +289,7 @@ export class LoggerService implements ILoggerAdapter {
   }
 
   private getLogMetadata(metadata: MessageInputType['metadata'] = {}): NonNullable<MessageInputType['metadata']> {
-    const traceId = getCurrentRequestContext()?.[TRACEID_HEADER]
+    const traceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
 
     return {
       ...metadata,

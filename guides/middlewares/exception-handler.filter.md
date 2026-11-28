@@ -40,6 +40,7 @@ Every error follows this robust structure:
 ### Example Responses
 
 **404 - Not Found:**
+
 ```json
 {
   "error": {
@@ -55,6 +56,7 @@ Every error follows this robust structure:
 ```
 
 **400 - Validation Error (Zod):**
+
 ```json
 {
   "error": {
@@ -62,10 +64,7 @@ Every error follows this robust structure:
     "traceid": "req-def-456",
     "context": "CreateUserUseCase",
     "name": "ZodError",
-    "message": [
-      "email: Invalid email",
-      "password: String must contain at least 8 character(s)"
-    ],
+    "message": ["email: Invalid email", "password: String must contain at least 8 character(s)"],
     "timestamp": "2025-01-15 10:30:00",
     "path": "/api/users"
   }
@@ -84,7 +83,7 @@ export const DefaultErrorMessage: { [key: string]: string } = {
   405: 'Method Not Allowed',
   500: 'Internal Server Error.',
   502: 'Bad Gateway',
-  503: 'Service Unavailable',
+  503: 'Service Unavailable'
   // ... more
 }
 ```
@@ -107,12 +106,12 @@ export const DefaultErrorMessage: { [key: string]: string } = {
 
 ### Security Benefits
 
-| Original Error | Sanitized Response |
-|----------------|-------------------|
-| `ECONNREFUSED 10.0.0.5:5432` | `Connection Refused` |
+| Original Error               | Sanitized Response       |
+| ---------------------------- | ------------------------ |
+| `ECONNREFUSED 10.0.0.5:5432` | `Connection Refused`     |
 | `Error: DB password invalid` | `Internal Server Error.` |
-| `TypeError: Cannot read...` | `Internal Server Error.` |
-| `403: JWT signature invalid` | `You Shall Not Pass` |
+| `TypeError: Cannot read...`  | `Internal Server Error.` |
+| `403: JWT signature invalid` | `You Shall Not Pass`     |
 
 ## Error Type Handling
 
@@ -151,6 +150,18 @@ throw new ApiNotFoundException('User not found', {
 })
 ```
 
+## Tracing
+
+When the request has a span (created by the [Tracing Interceptor](./tracing.interceptor.md)), the filter ends it with the error:
+
+- `http.status_code`: the same status sent in the response
+- `error.message`: the exception message
+- span status `ERROR`, then `finish()`
+
+The filter is the one place that receives every error, including the `ApiTimeoutException` raised by the [Request Timeout Interceptor](./request-timeout.interceptor.md) after it cancels the handler. That is why spans are closed here instead of in an interceptor. `finish()` is idempotent, so a span already ended on success is not ended again.
+
+Errors thrown by guards happen before the Tracing Interceptor creates the request span. Guards record those with `finishTracingWithError` ([`guards/utils.ts`](../../src/middlewares/guards/utils.ts)), which creates and ends a span of its own, so the filter has no span to end for them.
+
 ## Registration
 
 The filter is registered globally in `main.ts`:
@@ -163,12 +174,12 @@ app.useGlobalFilters(new ExceptionHandlerFilter(loggerService))
 
 ## Summary
 
-| Feature | Description |
-|---------|-------------|
-| **Standardization** | All errors follow same JSON structure |
-| **Sanitization** | Sensitive errors hidden via `DefaultErrorMessage` |
-| **Traceability** | Every error includes `traceid` for debugging |
-| **Multi-source** | Handles Zod, Axios, HttpException, and custom errors |
-| **Logging** | All errors automatically logged |
+| Feature             | Description                                          |
+| ------------------- | ---------------------------------------------------- |
+| **Standardization** | All errors follow same JSON structure                |
+| **Sanitization**    | Sensitive errors hidden via `DefaultErrorMessage`    |
+| **Traceability**    | Every error includes `traceid` for debugging         |
+| **Multi-source**    | Handles Zod, Axios, HttpException, and custom errors |
+| **Logging**         | All errors automatically logged                      |
 
-**Exception Handler Filter** - *Secure, consistent error responses for your API.*
+**Exception Handler Filter** - _Secure, consistent error responses for your API._

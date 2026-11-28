@@ -8,36 +8,39 @@ Passing cross-cutting data (a deadline, the current trace id, the caller's local
 
 ## Usage
 
-Each cross-cutting concern owns its own `AsyncContext<T>` instance and exposes a small, typed facade over it — consumers never interact with `AsyncContext` directly.
+Each cross-cutting concern owns its own `AsyncContext<T>` instance as a private static field of its class, and exposes a small, typed API over it. Consumers never interact with `AsyncContext` directly. Keeping the instance `static` guarantees a single storage per process, so the code that writes the value and the code that reads it share the same context.
 
 ```ts
 import { AsyncContext } from '@/utils/async-context'
 
-type RequestDeadline = { expiresAt: number }
+export class Deadline {
+  private static readonly context = new AsyncContext<Deadline>()
 
-const deadlineContext = new AsyncContext<RequestDeadline>()
+  constructor(public readonly expiresAt: number) {}
 
-export const runWithDeadline = <T>(deadline: RequestDeadline, callback: () => T): T => {
-  return deadlineContext.run(deadline, callback)
-}
+  static getCurrent(): Deadline | undefined {
+    return Deadline.context.getCurrent()
+  }
 
-export const getCurrentDeadline = (): RequestDeadline | undefined => {
-  return deadlineContext.getCurrent()
+  run<T>(callback: () => T): T {
+    return Deadline.context.run(this, callback)
+  }
 }
 ```
 
 ```ts
 // Somewhere at the edge (an interceptor), attach the value for the whole request:
-runWithDeadline(deadline, () => next.handle())
+deadline.run(() => next.handle())
 
 // Anywhere deeper in that same call chain, read it back without any parameter:
-const deadline = getCurrentDeadline()
+const deadline = Deadline.getCurrent()
 ```
 
 ## Existing consumers
 
 - [`Deadline`](./deadline.md) — propagates the remaining time budget of the current inbound HTTP request.
-- [`Schema`](./validator.md) — propagates the current request's locale for translated validation messages (via its own `AsyncLocalStorage`-based storage, predating this wrapper).
+- [`RequestContextStore`](../../src/utils/request/context.ts) — propagates the current request's `traceid` and `authorization`, read by the logger and the HTTP client.
+- [`Locale`](./locale.md) — propagates the current request's locale, used by [`Schema`](./schema.md) for translated validation messages.
 
 ## When not to use it
 

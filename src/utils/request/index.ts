@@ -8,8 +8,8 @@ import { FastifyRequest } from 'fastify'
 
 import { UserEntity } from '@/core/user/entity/user'
 
-import { IDGeneratorUtils } from '../id-generator'
 import { AnyType } from '../types'
+import { UUIDUtils } from '../uuid'
 
 /**
  * Canonical key used everywhere a traceid is read/written: HTTP headers, span attributes,
@@ -89,7 +89,7 @@ export const generalizePath = (path: string): string => {
 }
 
 export const ensureTraceId = (request: AppFastifyRequest): string => {
-  const traceid = (request.headers?.[TRACEID_HEADER] || request.id || IDGeneratorUtils.uuid()) as string
+  const traceid = (request.headers?.[TRACEID_HEADER] || request.id || UUIDUtils.v4()) as string
 
   request.headers[TRACEID_HEADER] = traceid
   request.id = traceid

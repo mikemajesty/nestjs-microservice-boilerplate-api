@@ -3,18 +3,19 @@
  */
 import { SetMetadata } from '@nestjs/common'
 
+import { PermissionEntity, PermissionEntitySchema } from '@/core/permission/entity/permission'
+
 import { ApiInternalServerException } from '../exception'
 
 export const PERMISSION_GUARD = 'permissions'
-export const Permission = (permission: string) => {
-  const permissionSanitize = permission.toLowerCase()
-
-  if (!permissionSanitize.includes(':')) {
+export const Permission = (permission: PermissionEntity[`name`]) => {
+  const { error, data } = PermissionEntitySchema.pick({ name: true }).safeParse({ name: permission })
+  if (error) {
     throw new ApiInternalServerException({
-      message: `permission: ${permission} must contain ":", example: user:create`,
-      metadata: { code: 'PERMISSION_FORMAT' }
+      message: error.message,
+      metadata: { code: 'DECORATOR_PERMISSION_FORMAT', details: error.issues, permission }
     })
   }
 
-  return SetMetadata(PERMISSION_GUARD, permissionSanitize)
+  return SetMetadata(PERMISSION_GUARD, data.name)
 }

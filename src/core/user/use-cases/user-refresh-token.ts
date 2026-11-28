@@ -15,12 +15,12 @@ export const RefreshTokenSchema = Schema.object({ refreshToken: Schema.string().
 export class RefreshTokenUsecase implements IUsecase {
   constructor(
     private readonly userRepository: IUserRepository,
-    private readonly session: ISessionAdapter
+    private readonly sessionService: ISessionAdapter
   ) {}
 
   @ValidateSchema(RefreshTokenSchema)
   async execute(input: RefreshTokenInput): Promise<RefreshTokenOutput> {
-    return this.session.rotate({ refreshToken: input.refreshToken, loadUser: (userId) => this.loadUser(userId) })
+    return this.sessionService.rotate({ refreshToken: input.refreshToken, loadUser: (userId) => this.loadUser(userId) })
   }
 
   private async loadUser(userId: string): Promise<UserEntity> {

@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing'
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { ISessionAdapter } from '@/libs/session'
 import { ILogin } from '@/modules/login/interfaces'
-import { ApiUnauthorizedException } from '@/utils/exception'
+import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { ZodExceptionIssue } from '@/utils/schema'
 import { TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
@@ -62,21 +62,14 @@ describe(LoginUsecase.name, () => {
   const input: LoginInput = loginInputMock.generate<LoginInput>({
     overrides: {
       email: 'admin@admin.com',
-      password: '****'
+      password: PasswordFixture.MASKED.plain
     }
-  })
-
-  test('when user not found, should expect the same error as a wrong password', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
-
-    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
-    expect(session.start).not.toHaveBeenCalled()
   })
 
   const userPasswordMock = new ZodMockSchema(UserPasswordEntitySchema)
   const password = userPasswordMock.generate({
     overrides: {
-      password: '****'
+      password: PasswordFixture.MASKED.hash
     },
     factory: (data) => new UserPasswordEntity(data)
   })
@@ -98,15 +91,30 @@ describe(LoginUsecase.name, () => {
     factory: (data) => new UserEntity(data)
   })
 
-  test('when password is incorrect, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+  test('when user not found, should expect the same error as a wrong password', async () => {
+    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
     expect(session.start).not.toHaveBeenCalled()
   })
 
+  test('when password is incorrect, should expect an error', async () => {
+    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+
+    await expect(usecase.execute({ ...input, password: 'wrong-password' })).rejects.toThrow(ApiUnauthorizedException)
+    expect(session.start).not.toHaveBeenCalled()
+  })
+
+  test('when user password not available, should expect an error', async () => {
+    const userWithoutPassword = user.clone()
+    userWithoutPassword.set(`password`, undefined)
+    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(userWithoutPassword)
+
+    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    expect(session.start).not.toHaveBeenCalled()
+  })
+
   test('when user login successfully, should expect a token', async () => {
-    user.password.password = PasswordFixture.MASKED.hash
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute(input)).resolves.toEqual(tokens)

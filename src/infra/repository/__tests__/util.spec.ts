@@ -9,7 +9,7 @@ import { TestUtils } from '@/utils/test'
 import { ApiDatabaseException, WithDatabaseErrorContext } from '../utils'
 
 describe(WithDatabaseErrorContext.name, () => {
-  it('should map unknown errors to database exceptions with method context and original cause', async () => {
+  test('when the method throws an unknown error, should convert it to a database exception with context and cause', async () => {
     const cause = TestUtils.thirdPartyError('connection failed')
 
     class TestRepository {
@@ -27,7 +27,7 @@ describe(WithDatabaseErrorContext.name, () => {
     })
   })
 
-  it('should preserve application exceptions and add method context', async () => {
+  test('when the method throws an application exception, should keep it and add the method context', async () => {
     const exception = new ApiBadRequestException({ message: 'invalid query' })
 
     class TestRepository {

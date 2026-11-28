@@ -16,13 +16,22 @@ import { RoleListOutput } from '@/core/role/use-cases/role-list'
 import { RoleUpdateOutput } from '@/core/role/use-cases/role-update'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
+import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token/adapter'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiBadRequestException, ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { UserRequest } from '@/utils/request'
-import { MockUtils, TestUtils } from '@/utils/test'
-import { FixtureUtils, PermissionFixture, RoleFixture, TestEnd2EndUtils, TestPostgresContainer, TestRedisContainer, UserFixture } from '@/utils/test/e2e'
+import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import {
+  FixtureUtils,
+  PermissionFixture,
+  RoleFixture,
+  TestEnd2EndUtils,
+  TestPostgresContainer,
+  TestRedisContainer,
+  UserFixture
+} from '@/utils/test/e2e'
 
 import { RoleController } from '../controller'
 import { RoleModule } from '../module'
@@ -45,8 +54,10 @@ describe(RoleController.name, () => {
   const permissionFixture = new PermissionFixture()
 
   beforeAll(async () => {
-    const { postgresConfig } = await postgresContainer.getPostgres()
-    redisService = await redisContainer.getTestRedis()
+    await postgresContainer.start()
+    const postgresConfig = postgresContainer.getConfiguration()
+    await redisContainer.start()
+    redisService = redisContainer.getCache()
 
     const moduleRef = await Test.createTestingModule({
       imports: [RoleModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
@@ -64,6 +75,8 @@ describe(RoleController.name, () => {
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
       .useValue(redisService)
+      .overrideProvider(ILoggerAdapter)
+      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)

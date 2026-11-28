@@ -20,7 +20,7 @@ import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { UserRequest } from '@/utils/request'
-import { MockUtils, TestUtils } from '@/utils/test'
+import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
   PermissionFixture,
@@ -46,10 +46,11 @@ describe(PermissionController.name, () => {
   const redisContainer = new TestRedisContainer()
   const postgresContainer = new TestPostgresContainer()
 
-  const logger = MockUtils.Logger({ enableErrorLogger: true })
-
   beforeAll(async () => {
-    const { postgresConfig } = await postgresContainer.getPostgres()
+    await postgresContainer.start()
+    const postgresConfig = postgresContainer.getConfiguration()
+
+    await redisContainer.start()
 
     const moduleRef = await Test.createTestingModule({
       imports: [PermissionModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
@@ -66,9 +67,9 @@ describe(PermissionController.name, () => {
       .overrideProvider(ISessionAdapter)
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
-      .useValue(await redisContainer.getTestRedis())
+      .useValue(redisContainer.getCache())
       .overrideProvider(ILoggerAdapter)
-      .useValue(logger)
+      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)

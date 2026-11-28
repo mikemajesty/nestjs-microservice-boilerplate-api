@@ -18,9 +18,7 @@ import { TestMongoContainer, TestPostgresContainer, TestRedisContainer } from '@
 ## Resource lifecycle
 
 Create one container wrapper per suite, start it in `beforeAll`, isolate test
-state between cases, and stop resources in `afterAll`. Container `close()`
-stops the Docker container; it does not close every client created from it.
-Close direct database connections and data sources explicitly as well.
+state between cases, and stop resources in `afterAll`.
 
 ```typescript
 beforeAll(async () => {
@@ -40,22 +38,25 @@ Use the hooks a suite needs. Do not clear a shared database globally unless
 the test owns an isolated container/database. Clean up rows created by each
 test so failures and order changes do not leak state.
 
+All three wrappers follow the same lifecycle:
+
+- the constructor starts the container (and its client) in the background;
+- `await start()` waits until everything is ready. It can be called many times:
+  the container is started only once;
+- the `get*()` methods are synchronous and throw if called before `start()`;
+- `close()` closes the client created by the wrapper and stops the container.
+
 ## MongoDB
 
-`TestMongoContainer.getTestMongo()` starts MongoDB and returns a Mongoose
-connection for the configured `MONGO_DATABASE`. Set the environment variable
-before starting the container; the wrapper also exposes `mongoDatabase` if a
-suite needs to override the database name.
-
-The wrapper's `close()` stops the container but does **not** close the returned
-Mongoose connection. Close the connection first:
+`TestMongoContainer` connects to the database passed to the constructor, or to
+`MONGO_DATABASE` when none is passed.
 
 ```typescript
-const container = new TestMongoContainer()
-let connection: mongoose.Connection
+const container = new TestMongoContainer('repository_integration')
 
 beforeAll(async () => {
-  ;({ mongoConnection: connection } = await container.getTestMongo())
+  await container.start()
+  model = new Cat().repository(container.getConnection())
 })
 
 afterEach(async () => {
@@ -63,71 +64,59 @@ afterEach(async () => {
 })
 
 afterAll(async () => {
-  await connection.close()
   await container.close()
 })
 ```
 
-Use a unique test database or isolated container. If setting
-`container.mongoDatabase`, do so before `getTestMongo()`.
+`getConnection()` returns the Mongoose connection; `getContainer()` returns the
+started container (e.g. for `getConnectionString()`).
 
 ## PostgreSQL
 
-`TestPostgresContainer.getPostgres()` starts PostgreSQL and returns
-`postgresConfig`. `getDataSource(options)` initializes a TypeORM `DataSource`.
-Set `POSTGRES_DATABASE` before starting the wrapper.
-
-When using the data source directly, destroy it before stopping the
-container. When PostgreSQL is initialized through a Nest module, close the
-application/module so Nest can release its data source before stopping the
-container.
+`TestPostgresContainer` creates a database named after `POSTGRES_DATABASE` and
+a TypeORM `DataSource` with the project's migrations, entities and naming
+strategy (or the `DataSourceOptions` passed to the constructor).
 
 ```typescript
 const container = new TestPostgresContainer()
-let dataSource: DataSource
 
 beforeAll(async () => {
-  const { postgresConfig } = await container.getPostgres()
-  dataSource = await container.getDataSource(postgresConfig)
+  await container.start()
+  repository = container.getDomainRepository(UserSchema, UserEntity, UserRepository)
 })
 
 afterAll(async () => {
-  await dataSource.destroy()
   await container.close()
 })
 ```
 
-The wrapper configuration uses the project's migrations, entities and naming
-strategy. Test repository behavior against the real `DataSource` rather than
-reimplementing that configuration in each suite.
+`getDataSource()`, `getNativeRepository(entity)` and `getConfiguration()` are
+also available. When PostgreSQL is initialized through a Nest module, close the
+application/module first so Nest releases its data source.
 
 ## Redis
 
-`TestRedisContainer.getTestRedis()` starts Redis, exposes its ioredis client as
-`container.client`, and returns the project `ICacheAdapter`. Clear test-owned
-state between cases, commonly with `flushdb()` for a suite-isolated Redis
+`TestRedisContainer.getCache()` returns the project `ICacheAdapter`, and
+`getClient()` the raw ioredis client for assertions and cleanup. Clear
+test-owned state between cases, commonly with `flushdb()` for a suite-isolated
 container. Do not use `flushall()` against a shared Redis server.
 
 ```typescript
 const container = new TestRedisContainer()
-let cache: ICacheAdapter
 
 beforeAll(async () => {
-  cache = await container.getTestRedis()
+  await container.start()
+  cache = container.getCache()
 })
 
 afterEach(async () => {
-  await container.client.flushdb()
+  await container.getClient().flushdb()
 })
 
 afterAll(async () => {
   await container.close()
 })
 ```
-
-The wrapper disconnects its client and stops its container in `close()`.
-Prefer targeted key deletion when a suite shares a client or when flushing
-would hide unintended cross-test state.
 
 ## Nest HTTP tests
 

@@ -1,7 +1,10 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/types.md
  */
+import { Connection, PaginateModel } from 'mongoose'
 import { z } from 'zod'
+
+import { IEntity } from './domain'
 
 type Equals<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false
 
@@ -18,7 +21,29 @@ export type MakePartial<T> = {
   [P in keyof T as P extends '_schema' ? never : T[P] extends AnyFunction ? never : P]?: T[P]
 }
 
+export type EntityKeys<T> = {
+  [P in keyof T as P extends '_schema' ? never : T[P] extends AnyFunction ? never : P]: T[P]
+}
+
+export type EntityProperties<T> = {
+  [K in keyof T as T[K] extends IEntity ? K : never]: T[K]
+}
+
+export type DeepNullable<T> = T extends object ? { [K in keyof T]?: DeepNullable<T[K]> } : T
+
+export type ArrayKeys<T> = {
+  [K in keyof T as T[K] extends readonly unknown[] ? K : never]: T[K]
+}
+
 export type PredicateType<T> = (item: MakePartial<T>) => boolean
+
+export interface IMongoSchema<T> {
+  repository(connection: Connection): PaginateModel<T>
+}
+
+export interface IPostgresSchema {
+  repository(): AnyFunction | string
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyType = any

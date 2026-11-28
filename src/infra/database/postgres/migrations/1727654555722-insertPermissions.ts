@@ -1,5 +1,5 @@
 import { PermissionEntity } from '@/core/permission/entity/permission'
-import { IDGeneratorUtils } from '@/utils/id-generator'
+import { UUIDUtils } from '@/utils/uuid'
 import { MigrationInterface, QueryDeepPartialEntity, QueryRunner } from 'typeorm'
 import { PermissionSchema } from '../schemas/permission'
 
@@ -36,7 +36,7 @@ export const backofficePermissions = [
 export class insertPermissions1727654555722 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     for (const permission of userPermissions.concat(backofficePermissions)) {
-      const entity = new PermissionEntity({ id: IDGeneratorUtils.uuid(), name: permission })
+      const entity = new PermissionEntity({ id: UUIDUtils.v4(), name: permission })
       await queryRunner.manager.insert(PermissionSchema, entity as QueryDeepPartialEntity<PermissionSchema>)
     }
   }

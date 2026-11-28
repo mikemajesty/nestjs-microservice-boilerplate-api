@@ -1,0 +1,69 @@
+import { BaseEntity } from '@/utils/domain'
+import { InferSchema, Schema } from '@/utils/schema'
+
+export enum IdempotencyStatusEnum {
+  PROCESSING = 'PROCESSING',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED'
+}
+
+export enum IdempotencyScopeEnum {
+  HTTP = 'HTTP',
+  EVENT = 'EVENT'
+}
+
+const ID = Schema.uuid()
+const Scope = Schema.enum(IdempotencyScopeEnum)
+const Owner = Schema.uuid()
+const Namespace = Schema.string().trim().min(1).max(255)
+const Key = Schema.string().trim().min(1).max(255)
+const Fingerprint = Schema.string().length(64)
+const Status = Schema.enum(IdempotencyStatusEnum)
+const ResponseStatus = Schema.int().min(100).max(599).nullish()
+const ResponseBody = Schema.unknown().nullish()
+const CreatedAt = Schema.date().nullish()
+const UpdatedAt = Schema.date().nullish()
+const ExpiresAt = Schema.date().nullish()
+
+export const IdempotencyEntitySchema = Schema.object({
+  id: ID,
+  scope: Scope,
+  owner: Owner,
+  namespace: Namespace,
+  key: Key,
+  fingerprint: Fingerprint,
+  status: Status,
+  responseStatus: ResponseStatus,
+  responseBody: ResponseBody,
+  createdAt: CreatedAt,
+  updatedAt: UpdatedAt,
+  expiresAt: ExpiresAt
+})
+
+type Idempotency = InferSchema<typeof IdempotencyEntitySchema>
+
+export class IdempotencyEntity extends BaseEntity<Idempotency>() {
+  readonly scope!: Idempotency['scope']
+
+  readonly owner!: Idempotency['owner']
+
+  readonly namespace!: Idempotency['namespace']
+
+  readonly key!: Idempotency['key']
+
+  readonly fingerprint!: Idempotency['fingerprint']
+
+  readonly status!: Idempotency['status']
+
+  readonly responseStatus?: Idempotency['responseStatus']
+
+  readonly responseBody?: Idempotency['responseBody']
+
+  readonly expiresAt?: Idempotency['expiresAt']
+
+  constructor(entity: Idempotency) {
+    super(IdempotencyEntitySchema)
+    this.validate(entity)
+    this.ensureID()
+  }
+}

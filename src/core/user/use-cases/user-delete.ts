@@ -18,7 +18,7 @@ export const UserDeleteSchema = UserEntitySchema.pick({
 export class UserDeleteUsecase implements IUsecase {
   constructor(
     private readonly userRepository: IUserRepository,
-    private readonly cacheAside: ICacheAsideAdapter
+    private readonly cacheAsideService: ICacheAsideAdapter
   ) {}
 
   @ValidateSchema(UserDeleteSchema)
@@ -32,7 +32,7 @@ export class UserDeleteUsecase implements IUsecase {
     user.deactivate()
 
     await this.userRepository.softRemove({ id: user.id })
-    await this.cacheAside.invalidate(Namespaces.userById(user.id))
+    await this.cacheAsideService.invalidate(Namespaces.userById(user.id))
 
     tracing.logEvent('user-deleted', { action: 'deleted', by: userData.id, entity: user.id })
 

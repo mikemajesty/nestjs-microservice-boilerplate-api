@@ -135,7 +135,7 @@ describe(RoleAddPermissionUsecase.name, () => {
       },
       factory: (data) => new RoleEntity(data)
     })
-    role.permissions = []
+    role.set(`permissions`, [])
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role)
     permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([])
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()

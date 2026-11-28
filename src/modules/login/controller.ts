@@ -62,11 +62,7 @@ export class LoginController {
 
     const { access_token } = tokenResponse
 
-    const profile = await this.http
-      .request()
-      .get<GoogleProfile>('https://www.googleapis.com/oauth2/v1/userinfo')
-      .headers({ Authorization: `Bearer ${access_token}` })
-      .execute()
+    const profile = await this.getUser(access_token)
 
     if (!profile.verified_email) {
       reply.code(403).send({ error: 'Google email is not verified' })
@@ -84,6 +80,18 @@ export class LoginController {
 
     const fragment = new URLSearchParams({ accessToken, refreshToken })
     reply.redirect(`/home#${fragment}`)
+  }
+
+  @HttpCircuitBreaker({
+    circuitGroup: 'google-oauth-userinfo',
+    getErrorCause: (error) => (error instanceof BaseException ? error.getCause<unknown>() : error)
+  })
+  private async getUser(accessToken: string) {
+    return await this.http
+      .request()
+      .get<GoogleProfile>('https://www.googleapis.com/oauth2/v1/userinfo')
+      .headers({ Authorization: `Bearer ${accessToken}` })
+      .execute()
   }
 
   @HttpCircuitBreaker({

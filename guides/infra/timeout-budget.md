@@ -17,19 +17,25 @@ Without this, each database connection config could set its own hardcoded timeou
 Import the constant wherever an outbound dependency or connection pool config needs a timeout:
 
 ```typescript
-import { DEPENDENCY_TIMEOUT_MS } from '@/infra/database/timeout-budget'
+import { TimeoutBudget } from '@/utils/request/timeout-budget'
 
 // Postgres (src/infra/database/postgres/pool-options.ts)
 extra: {
-  query_timeout: DEPENDENCY_TIMEOUT_MS,     // client-side (driver `pg`)
-  statement_timeout: DEPENDENCY_TIMEOUT_MS  // server-side (Postgres cancels the statement)
+  query_timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,     // client-side (driver `pg`)
+  statement_timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS  // server-side (Postgres cancels the statement)
 }
 
 // Mongo (src/infra/database/mongo/module.ts)
-socketTimeoutMS: DEPENDENCY_TIMEOUT_MS
+socketTimeoutMS: TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
 // HTTP (src/infra/http/service.ts)
-timeout: DEPENDENCY_TIMEOUT_MS
+timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS
+```
+
+Inside an inbound request, a use case or repository can also ask for the timeout of a dependency call made right now. It is the lower of the current [`Deadline`](../utils/deadline.md) and `DEPENDENCY_TIMEOUT_MS`, or `DEPENDENCY_TIMEOUT_MS` outside a request:
+
+```typescript
+const timeoutMs = TimeoutBudget.getDependencyTimeoutMs()
 ```
 
 ## Notes

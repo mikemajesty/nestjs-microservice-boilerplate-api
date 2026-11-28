@@ -21,11 +21,11 @@ import {
   BaseException
 } from '@/utils/exception'
 import { TRACEID_HEADER } from '@/utils/request'
-import { runWithRequestContext } from '@/utils/request/context'
-import { Deadline, runWithDeadline } from '@/utils/request/deadline'
+import { RequestContextStore } from '@/utils/request/context'
+import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import { Schema } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
+import { MockInfraUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { HttpService } from '../service'
@@ -137,7 +137,7 @@ const TIMING_TOLERANCE_MS = 250
 
 describe(HttpService.name, () => {
   const server = new ScriptedHttpServer()
-  const logger = MockUtils.Logger()
+  const logger = MockInfraUtils.Logger()
 
   let http: HttpService
 
@@ -207,7 +207,7 @@ describe(HttpService.name, () => {
       const deadlineMs = 1000
 
       const { result: error, elapsedMs } = await measure(() =>
-        runWithDeadline(Deadline.fromTimeout(deadlineMs), () =>
+        Deadline.fromTimeout(deadlineMs).run(() =>
           captureError(http.request().get(server.url).retry({ retries: 3 }).execute())
         )
       )
@@ -269,7 +269,7 @@ describe(HttpService.name, () => {
       server.alwaysReply({ status: 503 })
       const context = { [TRACEID_HEADER]: 'trace-retry', authorization: 'Bearer token' }
 
-      await runWithRequestContext(context, () =>
+      await RequestContextStore.run(context, () =>
         captureError(
           http
             .request()
@@ -295,7 +295,7 @@ describe(HttpService.name, () => {
       const deadlineMs = 1000
 
       const { result: error, elapsedMs } = await measure(() =>
-        runWithDeadline(Deadline.fromTimeout(deadlineMs), () => captureError(http.request().get(server.url).execute()))
+        Deadline.fromTimeout(deadlineMs).run(() => captureError(http.request().get(server.url).execute()))
       )
 
       expect(server.attempts).toHaveLength(1)
@@ -311,7 +311,7 @@ describe(HttpService.name, () => {
       const deadlineMs = 1000
 
       const { result: error, elapsedMs } = await measure(() =>
-        runWithDeadline(Deadline.fromTimeout(deadlineMs), () =>
+        Deadline.fromTimeout(deadlineMs).run(() =>
           captureError(http.request().get(server.url).retry({ retries: 3 }).execute())
         )
       )
@@ -508,7 +508,7 @@ describe(HttpService.name, () => {
       const deadlineMs = 1000
 
       const { elapsedMs } = await measure(() =>
-        runWithDeadline(Deadline.fromTimeout(deadlineMs), () =>
+        Deadline.fromTimeout(deadlineMs).run(() =>
           captureError(http.request().get(server.url).retry({ retries: 3 }).execute())
         )
       )
@@ -523,7 +523,7 @@ describe(HttpService.name, () => {
       const deadlineMs = 1500
 
       const { elapsedMs } = await measure(() =>
-        runWithDeadline(Deadline.fromTimeout(deadlineMs), () =>
+        Deadline.fromTimeout(deadlineMs).run(() =>
           captureError(http.request().get(server.url).retry({ retries: 3 }).execute())
         )
       )
@@ -558,7 +558,7 @@ describe(HttpService.name, () => {
       server.alwaysReply({ status: 200, delayMs: 1500 })
 
       const { elapsedMs } = await measure(() =>
-        runWithDeadline(Deadline.fromTimeout(400), () =>
+        Deadline.fromTimeout(400).run(() =>
           captureError(http.request().get(server.url).timeout(3000).execute())
         )
       )
@@ -570,7 +570,7 @@ describe(HttpService.name, () => {
       server.alwaysReply({ status: 200, delayMs: 1500 })
 
       const { result: error, elapsedMs } = await measure(() =>
-        runWithDeadline(new Deadline(Date.now() - 1), () => captureError(http.request().get(server.url).execute()))
+        new Deadline(Date.now() - 1).run(() => captureError(http.request().get(server.url).execute()))
       )
 
       expect(error.statusCode).toBe(408)
@@ -585,8 +585,8 @@ describe(HttpService.name, () => {
 
       const deadline = new Deadline(Date.now() + 10_000)
 
-      await runWithDeadline(deadline, () =>
-        runWithRequestContext(context, async () => {
+      await deadline.run(() =>
+        RequestContextStore.run(context, async () => {
           await http
             .request()
             .get(server.url)
@@ -874,7 +874,7 @@ describe(HttpService.name, () => {
 
       await http.request().get(server.url).maxResponseSize(Infinity).retry({ retries: 1 }).execute()
 
-      const warnings = (logger.warn as jest.Mock).mock.calls.filter(
+      const warnings = logger.warn.mock.calls.filter(
         ([log]) => log.message === 'HTTP request without payload size limit'
       )
       expect(server.attempts).toHaveLength(2)

@@ -1,198 +1,620 @@
 # Test Standards
 
 These are the canonical conventions for creating tests in this repository.
-Start by identifying the layer and behavior under test; do not apply a
-controller, Nest testing module, or container pattern to a test that does not
-need it.
+The [shared rules](#shared-rules) apply to every test; each test type then adds
+its own rules.
 
-## Test runner and shared conventions
+There are four test types. They differ in **whether they use the Nest
+lifecycle**, meaning the suite builds its dependencies with
+`await Test.createTestingModule(...)`, and in whether real dependencies run:
 
-- Place TypeScript tests under the corresponding source folder in
-  `src/**/__tests__/` and name them `*.spec.ts`. Jest's current config only
-  discovers `.spec.ts` files under `src`.
-- Use `describe(Class.name, ...)` for the unit under test. Add nested
-  `describe` blocks to group meaningful behaviors.
-- For new non-module tests, use `test('when ..., should ...', ...)`. Module
-  controller tests keep route-oriented names such as
-  `it('/GET /users/:id not found', ...)`.
-- Assert observable behavior and relevant outputs, not implementation details
-  that are not part of the contract.
-- Use `@see` links to the relevant test/layer guide at the top of a test file.
-- For response fields asserted with `toHaveProperty`, always use
-  `TestUtils.nameOf<T>('field')`. Use the use-case output type for successful
-  responses (or the controller's declared return type when it returns directly
-  without a use case) and `BaseException` for standard error fields such as
-  `message`:
+| Type                                                                      | Nest lifecycle | Real dependencies             | Typical location                                        |
+| ------------------------------------------------------------------------- | -------------- | ----------------------------- | ------------------------------------------------------- |
+| [Unit with the Nest lifecycle](#unit-tests-with-the-nest-lifecycle)       | yes            | no, every port is mocked      | `src/core`, `src/modules` use cases                     |
+| [Unit without the Nest lifecycle](#unit-tests-without-the-nest-lifecycle) | no             | no, the boundary is mocked    | `src/infra`, `src/libs`, `src/utils`, `src/middlewares` |
+| [Integration](#integration-tests)                                         | no, by nature  | yes (Testcontainers, servers) | `src/infra`, `src/libs`                                 |
+| [End-to-end](#end-to-end-tests)                                           | yes, always    | yes (Testcontainers + HTTP)   | `src/modules/*/__tests__/controller.spec.ts`            |
+
+Identify the type first; do not add a Nest module, HTTP server or container to
+a test that does not need it.
+
+## Shared rules
+
+These apply to every segment.
+
+### File names and location
+
+Tests live in a `__tests__/` folder beside the source and end in `.spec.ts`
+(Jest only discovers `.spec.ts` files under `src`). The file name depends on
+what is under test:
+
+| Unit under test                                                         | File name                                           | Example                                                          |
+| ----------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------- |
+| A component that is its own folder (service/adapter in `infra`, `libs`) | **always** `unit.spec.ts` and `integration.spec.ts` | `src/infra/cache/aside/__tests__/unit.spec.ts`                   |
+| A standalone source file (`utils`, decorators, middlewares, use cases)  | source file name + `.spec.ts`                       | `single-flight.ts` → `src/utils/__tests__/single-flight.spec.ts` |
+| A module controller                                                     | `controller.spec.ts`                                | `src/modules/user/__tests__/controller.spec.ts`                  |
+
+- Use `unit.spec.ts`/`integration.spec.ts` only for a component folder; never
+  for a standalone file, which keeps its own name as in `src/core`
+  (`user-create.ts` → `user-create.spec.ts`).
+- A component folder has at most one `unit.spec.ts` and one
+  `integration.spec.ts`; group behaviors with nested `describe` blocks instead
+  of extra files.
+
+### Suites
+
+- The root `describe` is **always** `Class.name` of the unit under test, never
+  a string literal. For standalone functions, use the function's `name`:
+
+  ```typescript
+  describe(UserCreateUsecase.name, () => {})
+  describe(UserController.name, () => {})
+  describe(ensureTraceId.name, () => {})
+  ```
+
+  Nested `describe` blocks may group behaviors.
+
+- Start the file with `@see` links to the guides of its layer and to this
+  guide.
+- Use `test(...)` for cases. End-to-end tests use `it(...)` with route names.
+
+### Test names: action + details, result
+
+Name each case as **when `<action and details>`, should `<result>`**:
 
 ```typescript
+test('when user already exists, should expect an error', ...)
+test('when user role not provided, should use user role, then should expect a user updated', ...)
+test('when users not found, should expect an empty list', ...)
+test('when user created successfully, should expect a user', ...)
+```
+
+End-to-end tests use the route-oriented variant described in
+[End-to-end tests](#test-names).
+
+### Mocks
+
+- **Mocks are created only through `TestUtils`**: `mockResolvedValue`,
+  `mockReturnValue`, `mockRejectedValue`, `mockImplementation` and their `Once`
+  variants. Using `jest.fn`, `jest.mock` or any other `jest.*` API to create a
+  mock inside a test is **forbidden**; everything needed already exists in
+  `TestUtils`. A very specific case may open an exception, and it must be
+  justified in the review.
+- **The generic type is required**, so the mocked value is checked against the
+  contract instead of being inferred from whatever was passed:
+
+  ```typescript
+  roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
+  repository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+  ```
+
+- **Infrastructure doubles come from `MockInfraUtils`** (logger, repository,
+  secrets, cache, HTTP, email, database, distributed lock, idempotency). Do
+  not build and cast partial adapters by hand. See [MockUtils](./mock.md).
+- **Basic values come from `MockUtils` first**: `UUID()`, `ObjectId()`,
+  `Date()`, `Text()`, `Number()`, `Boolean()`, `Tracing()`, `User()`. Use
+  `MockUtils.faker` only for values `MockUtils` does not provide.
+- **Low-level or framework mocks** (globals, Node APIs, environment) belong in
+  `test/initialization.ts`, not in individual suites.
+
+### Generated data
+
+- **Any type inferred from a Zod schema is generated with `ZodMockSchema`**,
+  not written by hand. It builds every field automatically; only custom types
+  the schema cannot describe need manual values:
+
+  ```typescript
+  const roleMock = new ZodMockSchema(RoleEntitySchema)
+  const roles = roleMock.generateMany(2, {
+    overrides: {
+      permissions: []
+    },
+    factory: (data) => new RoleEntity(data)
+  })
+  ```
+
+  - `overrides` sets the scenario-defining fields; generated values fill the
+    rest. Always override relations (`permissions: []`, `roles: []`) so the
+    result does not depend on random generation.
+  - `factory` returns real entity instances when behavior depends on entity
+    methods. `generateMany` builds collections.
+  - Use `.clone()` for independent copies when a test mutates the entity.
+
+- Faker values are not reproducible. Use literals or `overrides` for values
+  that drive behavior or assertions, and fixed dates or spies for time.
+- `MockUtils.Array(item)` repeats the same reference; create independent
+  objects when the test needs them.
+- Keep invalid data intentionally invalid in validation tests.
+
+### Assertions
+
+- Prefer the simplified error form, asserting the exception class:
+
+  ```typescript
+  await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiConflictException)
+  ```
+
+- Assert observable behavior and outputs, not implementation details.
+- One scenario per test. When a test checks two independent behaviors (two
+  methods, two configurations), split it so each name describes one scenario.
+  A sequence that belongs to the same scenario (write, then read back) stays
+  in one test.
+- Prefer exported constants of the source over copied literals (cache key
+  prefixes, sentinels, defaults), so a change in the source cannot leave the
+  test asserting the old value.
+
+### Property names: `TestUtils.nameOf`
+
+Whenever a test refers to a property by its name as a string, use
+`TestUtils.nameOf<T>('field')` instead of the literal. It only accepts
+`keyof T`, so renaming or removing a field breaks the test at compile time
+instead of silently asserting nothing:
+
+```typescript
+// Zod issue paths
+path: TestUtils.nameOf<UserCreateInput>('email')
+
+// response bodies
 expect(response.body).toHaveProperty(TestUtils.nameOf<UserCreateOutput>('id'))
 expect(errorResponse.body).toHaveProperty(TestUtils.nameOf<BaseException>('message'))
 ```
 
-- Run a focused suite with `npm test -- --runInBand path/to/file.spec.ts`.
-  The current `test/initialization.ts` checks Docker for every suite, so Docker
-  must be accessible even when running unit tests.
+Pick the type that owns the field: the use-case input for validation paths,
+the use-case output (or the controller's return type) for responses, and
+`BaseException` for error fields. A string literal is acceptable only when no
+TypeScript type describes the field.
 
-## Shared test utilities and data
+### Coverage
 
-- Import `TestUtils`, `MockUtils`, `ZodMockSchema`, and related helpers from
-  `@/utils/test`. Avoid direct imports from the Zod mock library or old
-  `@/utils/test/util`, `mock`, or `containers` paths.
-- Use `TestUtils` for typed Jest mocks, Nest `mockProvider` setup, spies, and
-  validation assertions. Restore spies and clear shared mock calls in
-  `afterEach` when a suite changes global methods or reuses mock instances.
-- Use `MockUtils` for UUIDs, Mongo ObjectIds, dates, text, numbers, booleans,
-  arrays, request users, tracing input, and logger mocks. Use
-  `MockUtils.faker` for additional generated values.
-- Generated Faker values are not fixed or automatically reproducible. Use
-  literals or schema `overrides` when values determine behavior or assertions;
-  use a fixed date or spy on time for deterministic time-sensitive tests.
-- `MockUtils.Array(item)` repeats the same value/reference. Create separate
-  objects or entities explicitly when the array needs independent instances.
-- Use `MockUtils.Logger()` rather than constructing and casting partial
-  `ILoggerAdapter` objects. Its methods are Jest mocks by default; enable
-  console logging only to debug a test.
-- `ZodMockSchema` may be used in any test folder when a Zod schema describes
-  its input or fixture. Use generated values for irrelevant fields and
-  overrides for scenario-defining fields. Use `factory` for real entity
-  instances, `generateMany` for collections, and `.clone()` for independent
-  entity copies. Generated values do not replace business-invariant checks.
-- Keep invalid data intentionally invalid in validation tests; don't use a
-  generator configured to produce valid schema values for that purpose.
+Every branch of the unit under test has a test: **100% coverage** is the
+target. Cover validation, each dependency result that changes the flow
+(found, not found, error), business edge cases and success.
 
-See [TestUtils](./utils.md) and [MockUtils/ZodMockSchema](./mock.md).
+### Running
 
-## Core use-case tests
+Run one suite with `npm test -- --runInBand path/to/file.spec.ts`.
+`test/initialization.ts` checks Docker for every suite, so Docker must be
+running even for unit tests.
 
-Core tests validate business behavior with dependency ports replaced by typed
-test doubles. Follow [Core testing](../core/test.md).
+## Unit tests with the Nest lifecycle
 
-### Location, filename, and setup
+Used for use cases in `src/core` and `src/modules`, and wherever the unit is
+wired through Nest DI. Dependencies are mocked; nothing real is started.
 
-- Use `src/core/{domain}/use-cases/__tests__/`.
-- Name the file after the use-case source file, adding only `.spec.ts`:
-  `user-create.ts` → `user-create.spec.ts`.
-- Use `describe(UseCase.name, ...)`.
-- Use `@nestjs/testing` and a fresh `Test.createTestingModule(...)` in
-  `beforeEach`. Register dependency ports with `TestUtils.mockProvider(Port)`,
-  then register the use case through a `useFactory`, inject its dependencies,
-  and retrieve both the use case and its mocks from the compiled module.
-- Use a real application module only when testing module wiring is itself the
-  requirement; ordinary use-case tests should construct only the use case and
-  mocked ports they need.
+### Location
 
-### Validation, fixtures, and coverage
+- `src/core/{domain}/use-cases/__tests__/`, with the file named after the
+  source plus `.spec.ts`: `user-create.ts` → `user-create.spec.ts`.
 
-- For valid inputs to use cases decorated with `@ValidateSchema`, generate
-  data from that use case's input schema with `ZodMockSchema`.
-- Include an input-validation test for each use case. Use
-  `TestUtils.expectZodError` and assert the expected issues, including the
-  paths for invalid fields. Use `TestUtils.nameOf<Input>('field')` for each
-  path so the compiler catches renamed or mistyped input properties:
+### Setup
+
+Build a fresh module in `beforeEach`. Register every port with
+`TestUtils.mockProvider(Port)`, register the unit through `useFactory` with its
+dependencies in `inject`, and read the unit and the mocks back from the
+compiled module:
 
 ```typescript
-import { MockUtils, TestUtils } from '@/utils/test'
-import { ZodExceptionIssue } from '@/utils/schema'
+describe(UserCreateUsecase.name, () => {
+  let usecase: IUserCreate
+  let repository: IUserRepository
+  let roleRepository: IRoleRepository
 
-await TestUtils.expectZodError(
-  () => usecase.execute({} as CatCreateInput, MockUtils.Tracing()),
-  (issues: ZodExceptionIssue[]) => {
-    expect(issues).toEqual([
-      {
-        message: 'Invalid input: expected string, received undefined',
-        path: TestUtils.nameOf<CatCreateInput>('name')
-      },
-      {
-        message: 'Invalid input: expected string, received undefined',
-        path: TestUtils.nameOf<CatCreateInput>('breed')
-      },
-      {
-        message: 'Invalid input: expected number, received undefined',
-        path: TestUtils.nameOf<CatCreateInput>('age')
-      }
-    ])
-  }
-)
+  beforeEach(async () => {
+    const app = await Test.createTestingModule({
+      imports: [LoggerModule],
+      providers: [
+        TestUtils.mockProvider(IUserRepository),
+        TestUtils.mockProvider(IRoleRepository),
+        TestUtils.mockProvider(IEventAdapter, {
+          emit: TestUtils.mockReturnValue<EmitEventOutput>()
+        }),
+        {
+          provide: IUserCreate,
+          useFactory: (
+            userRepository: IUserRepository,
+            logger: ILoggerAdapter,
+            event: IEventAdapter,
+            roleRepository: IRoleRepository
+          ) => {
+            return new UserCreateUsecase(userRepository, logger, event, roleRepository)
+          },
+          inject: [IUserRepository, ILoggerAdapter, IEventAdapter, IRoleRepository]
+        }
+      ]
+    }).compile()
+
+    usecase = app.get(IUserCreate)
+    repository = app.get(IUserRepository)
+    roleRepository = app.get(IRoleRepository)
+  })
+})
 ```
 
-Keep the issue ordering/messages aligned with the actual schema and validator.
-When wording is intentionally not part of the contract, assert messages with
-an appropriate matcher while still checking every relevant path. See
-[TestUtils](./utils.md) for the helper's failure behavior.
+- Pass a default mock to `mockProvider` only when every test needs it (e.g.
+  `emit` above); otherwise configure return values inside each test.
+- Use a real application module only when the module wiring itself is under
+  test.
 
-- Generate entity fixtures from entity schemas. Supply `factory` when the
-  tested behavior depends on entity methods. Override relationships and
-  values relevant to each scenario; clone when mutation or independent state
-  matters.
-- Cover success, validation, dependency failures, and business edge cases.
-- Configure return values in the test scenario with `TestUtils` methods such
-  as `mockResolvedValue`, `mockRejectedValue`, `mockReturnValue`, and
-  `mockImplementation`.
+### Input validation comes first
 
-## Module controller HTTP tests
+When the method under test is decorated with `@ValidateSchema(Schema)`, the
+**first test** of the suite validates the input, in this exact form:
 
-For controller HTTP and end-to-end tests, use
-`src/modules/{domain}/__tests__/controller.spec.ts` and route-oriented case
-names. Follow [Module controller tests](../modules/test.md) for Nest wiring,
-Supertest, and fixture setup, and [Testcontainers](./containers.md) for
-container lifecycle. The shared response-property assertion convention is
-defined above.
+```typescript
+test('when no input is specified, should expect an error', async () => {
+  await TestUtils.expectZodError(
+    () => usecase.execute({} as UserCreateInput, MockUtils.Tracing()),
+    (issues: ZodExceptionIssue[]) => {
+      expect(issues).toEqual([
+        {
+          message: 'Invalid input: expected string, received undefined',
+          path: TestUtils.nameOf<UserCreateInput>('email')
+        },
+        {
+          message: 'Invalid input: expected string, received undefined',
+          path: TestUtils.nameOf<UserCreateInput>('name')
+        },
+        {
+          message: 'Invalid input: expected string, received undefined',
+          path: TestUtils.nameOf<UserCreateInput>('password')
+        },
+        {
+          message: 'Invalid input: expected array, received undefined',
+          path: TestUtils.nameOf<UserCreateInput>('roles')
+        }
+      ])
+    }
+  )
+})
+```
 
-## Other folders
+- Assert every required field, with its message and `nameOf` path, in the
+  order the schema reports them.
+- Valid inputs for the remaining tests are generated from the same schema:
 
-Use the pattern appropriate to the unit under test; these folders do not
-automatically require a Nest test module or HTTP server.
+  ```typescript
+  const input = new ZodMockSchema(UserCreateSchema).generate()
+  ```
 
-### Infrastructure (`src/infra`)
+### Scenarios
 
-- Place tests beside the infrastructure service/adapter under
-  `src/infra/{area}/__tests__/`.
-- If both levels exist, use `unit.spec.ts` for isolated service behavior and
-  `integration.spec.ts` for real dependency/infrastructure behavior. If there
-  is only one focused suite, use a descriptive source-based name such as
-  `service.spec.ts` or `util.spec.ts`.
-- Unit tests should instantiate the service directly and replace only its
-  dependency boundary with `TestUtils` mocks. Do not add a Nest test module
-  unless Nest DI behavior is under test.
-- Integration tests should exercise the real adapter/dependency. Use
-  Testcontainers for real MongoDB, PostgreSQL, or Redis; close direct clients,
-  Mongoose connections, TypeORM data sources, and the Nest app as applicable.
-- Isolate and clean test state between cases. Use targeted deletes or
-  suite-owned `flushdb()` for Redis; never flush a shared external service.
-- An HTTP client may use a local scripted HTTP server for integration tests;
-  use `beforeAll`/`afterAll` to start/close it and reset its request/reply
-  state between cases.
+Configure each dependency inside the test that needs it, so the test reads as
+the scenario it describes:
 
-### Utilities, decorators, and middleware
+```typescript
+test('when user already exists, should expect an error', async () => {
+  roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
+  repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-- Place utility tests in `src/utils/__tests__/`, decorator tests in
-  `src/utils/decorators/__tests__/`, and middleware tests beside their
-  middleware under `src/middlewares/**/__tests__/`.
-- Use a descriptive filename matching the tested source unit, such as
-  `deadline.spec.ts` or `request-timeout.interceptor.spec.ts`.
-- Call pure utilities directly. Invoke decorators through a small local class
-  and assert the behavior of the decorated method. For guards/interceptors,
-  create typed minimal execution contexts and handlers; use Nest testing
-  utilities only when DI or framework wiring is part of the behavior.
-- Restore spies and reset shared mocks/global state after each case. Use
-  deterministic clocks and controlled observables/promises for timing and
-  concurrency behavior.
+  await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiConflictException)
+})
 
-## Testcontainers and cleanup
+test('when user created successfully, should expect a user', async () => {
+  roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
+  repository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+  const createOutput = { created: true, id: MockUtils.UUID() }
+  repository.create = TestUtils.mockResolvedValue<CreatedModel>(createOutput)
 
-Use the wrappers from `@/utils/test/e2e/containers`, not direct container
-construction, unless a test explicitly requires a different image or setup.
-The wrapper APIs and their connection-cleanup requirements are documented in
+  await expect(usecase.execute(input, MockUtils.Tracing())).resolves.toEqual(createOutput)
+})
+```
+
+See also [Core use-case tests](../core/test.md).
+
+## Unit tests without the Nest lifecycle
+
+Used for components and files that do not need Nest DI: infrastructure
+services, libs, utilities, decorators, interceptors. The unit is instantiated
+directly and only its boundary is mocked; nothing real is started.
+
+### Location
+
+- Component folder: `src/{infra|libs}/{area}/__tests__/unit.spec.ts`.
+- Standalone file: `src/utils/__tests__/{file}.spec.ts`,
+  `src/utils/decorators/__tests__/{file}.spec.ts`,
+  `src/middlewares/**/__tests__/{file}.spec.ts`.
+
+### Setup
+
+Create the mocks and the unit in `beforeEach`, so every test starts from fresh
+mocks. Restore spies in `afterEach`:
+
+```typescript
+describe(CacheAsideService.name, () => {
+  const key = 'role:id:1'
+  const ttlSeconds = 60
+  const redisError = new ApiServiceUnavailableException({ message: 'Redis unavailable' })
+
+  let logger: MockInfraOutput<ILoggerAdapter>
+  let cache: MockInfraOutput<ICacheAdapter>
+  let service: CacheAsideService
+
+  beforeEach(() => {
+    logger = MockInfraUtils.Logger()
+    cache = MockInfraUtils.Cache()
+    service = new CacheAsideService(logger, cache)
+  })
+
+  afterEach(() => {
+    TestUtils.restoreMocks()
+  })
+})
+```
+
+- Build the unit with `new`, passing `MockInfraUtils` doubles for its ports.
+  Type them as `MockInfraOutput<Port>` when the test reads `.mock.calls`.
+- Because mocks are recreated, `TestUtils.clearMocks()` is not needed.
+  `TestUtils.restoreMocks()` is required whenever the suite uses
+  `TestUtils.spyOn`.
+- Values shared by many tests (keys, TTLs, error instances) are constants at
+  `describe` level.
+- A setup repeated in several tests becomes a small local helper, with a short
+  comment saying why it exists:
+
+  ```typescript
+  // Removes the random jitter so the written TTLs are deterministic.
+  const keepTtl = () => TestUtils.spyOn(JitterUtils, 'applyTtl').mockImplementation((ttl) => ttl)
+  ```
+
+### Scenarios
+
+Configure each mock inside the test that needs it, as in the
+[unit tests with the Nest lifecycle](#scenarios):
+
+```typescript
+test('when a cache read fails, should load and store the value', async () => {
+  const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
+  cache.get = TestUtils.mockRejectedValue<string | null>(redisError)
+  cache.multiExec = TestUtils.mockResolvedValue<void>()
+
+  await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toEqual(loaded)
+
+  expect(loader).toHaveBeenCalledTimes(1)
+  expect(logger.error).toHaveBeenCalledTimes(1)
+})
+```
+
+- Callbacks the unit receives (loaders, operations, handlers) are
+  `TestUtils` mocks too; assert them with `toHaveBeenCalledTimes` /
+  `toHaveBeenCalledWith` instead of hand-made counters.
+- Sequences of results use the `Once` variants:
+  `TestUtils.mockResolvedValueOnce<T>(first).mockResolvedValueOnce(second)`.
+- When the method has `@ValidateSchema`, the first test validates the input,
+  exactly as in [Input validation comes first](#input-validation-comes-first).
+
+### By kind of unit
+
+- **Pure utilities**: call them directly.
+- **Decorators**: apply them to a small local class inside the test and assert
+  the behavior of the decorated method.
+- **Interceptors and guards**: build a minimal typed `ExecutionContext` and
+  `CallHandler`; mock collaborators such as `Reflector` with `TestUtils`.
+- **Time**: freeze it with `TestUtils.spyOn(Date, 'now')`, in `beforeEach`
+  when every test needs it.
+- **Concurrency**: control promises by hand (resolve/reject when the test
+  decides) instead of waiting with `setTimeout`.
+
+### Coverage
+
+The unit test alone reaches 100% of the unit, without relying on the
+integration test. Branches that only happen on infrastructure failure are
+covered here, with mocks.
+
+## Integration tests
+
+Used for components whose behavior depends on a real dependency: Redis,
+PostgreSQL, MongoDB, an HTTP server. They do not use the Nest lifecycle by
+nature; the component is built directly over the real dependency.
+
+### Location
+
+- Always `src/{infra|libs}/{area}/__tests__/integration.spec.ts`, beside the
+  `unit.spec.ts` of the same component.
+
+### Setup
+
+Start the dependency once per suite, clean its state after each test and
+release it at the end:
+
+```typescript
+describe(CacheAsideService.name, () => {
+  const ttlSeconds = 60
+  const redisContainer = new TestRedisContainer()
+
+  let cache: ICacheAdapter
+  let service: CacheAsideService
+
+  const redis = () => redisContainer.getClient()
+
+  beforeAll(async () => {
+    await redisContainer.start()
+    cache = redisContainer.getCache()
+    service = new CacheAsideService(MockInfraUtils.Logger(), cache)
+  })
+
+  afterEach(async () => {
+    await redis().flushdb()
+  })
+
+  afterAll(async () => {
+    await redisContainer.close()
+  })
+})
+```
+
+- Use the [Testcontainers](./containers.md) wrappers (`start()`, then
+  `getCache()`, `getClient()`, `getConnection()`, `getDataSource()`). An HTTP
+  client uses a local scripted server started in `beforeAll` and reset between
+  tests.
+- Only the real dependency is real. Ports that are not under test, such as the
+  logger, still come from `MockInfraUtils`.
+- Clean only the state the suite owns (`flushdb()` on its own container,
+  `deleteMany({})` on its own collection). Never flush a shared service.
+
+### Scenarios
+
+- Assert the real side effect through the raw client, not only the return
+  value:
+
+  ```typescript
+  await expect(service.readThrough(key, () => loaded, { ttlSeconds })).resolves.toEqual(loaded)
+
+  expect(await redis().get(key)).toBe(JSON.stringify(loaded))
+  ```
+
+- Seed preconditions directly through the raw client (`mset`, `model.create`)
+  so the test controls exactly what is stored.
+- Callbacks passed to the component are `TestUtils` mocks, asserted with
+  `toHaveBeenCalledTimes`/`toHaveBeenCalledWith`.
+- For concurrency, use a loader the test resolves by hand, exposing a
+  `started` promise, instead of sleeping.
+- Real waiting (`setTimeout`) is allowed only when the behavior is real time,
+  such as a TTL expiring in Redis; comment it.
+- A timer used to fail fast instead of hanging must be cleared, so the suite
+  leaves no open handles.
+- Do not repeat unit scenarios that never reach the dependency (e.g. an empty
+  input that returns before calling Redis); they belong to `unit.spec.ts`.
+
+### Running
+
+Check new integration suites with `--detectOpenHandles`; they must close every
+container, client and timer they open.
+
+## End-to-end tests
+
+Used for controllers in `src/modules/{domain}/__tests__/controller.spec.ts`.
+The Nest lifecycle is **required**: the real module runs over real PostgreSQL
+and Redis (Testcontainers), and requests go through Supertest. Only what
+crosses the service boundary is replaced.
+
+### Setup
+
+```typescript
+describe(UserController.name, () => {
+  let app: INestApplication
+  let redisService: ICacheAdapter<Redis>
+  let userRepository: IUserRepository
+
+  const redisContainer = new TestRedisContainer()
+  const postgresContainer = new TestPostgresContainer()
+  const userFixture = new UserFixture()
+  const sessionAdapter = TestEnd2EndUtils.sessionMock()
+
+  beforeAll(async () => {
+    await postgresContainer.start()
+    await redisContainer.start()
+    redisService = redisContainer.getCache()
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        UserModule,
+        GuardsModule,
+        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
+      ]
+    })
+      .overrideProvider(ITokenAdapter)
+      .useValue({
+        verify: TestUtils.mockResolvedValue<UserRequest>({
+          name: userFixture.entity.name,
+          email: userFixture.entity.email,
+          id: userFixture.entity.id,
+          sid: TestEnd2EndUtils.SESSION_ID
+        })
+      })
+      .overrideProvider(ISessionAdapter)
+      .useValue(sessionAdapter)
+      .overrideProvider(ICacheAdapter)
+      .useValue(redisService)
+      .overrideProvider(ILoggerAdapter)
+      .useValue(MockInfraUtils.Logger())
+      .compile()
+
+    app = await TestEnd2EndUtils.createApp(moduleRef)
+    userRepository = moduleRef.get(IUserRepository)
+  })
+})
+```
+
+- Containers and fixtures are created at `describe` level and started in
+  `beforeAll`; the module is compiled **once** per suite.
+- Import the domain module, `GuardsModule` and
+  `TestEnd2EndUtils.getPostgresModule(...)`.
+- Override only the boundary:
+  - `ITokenAdapter.verify` returns the fixture user, so
+    `TestEnd2EndUtils.AUTHORIZATION_HEADER` authenticates as that user;
+  - `ISessionAdapter` uses `TestEnd2EndUtils.sessionMock()`;
+  - `ICacheAdapter` uses the Redis container cache;
+  - `ILoggerAdapter` uses `MockInfraUtils.Logger()`.
+- Create the app with `TestEnd2EndUtils.createApp(moduleRef)`, which installs
+  tracing and waits for Fastify.
+- Read repositories from `moduleRef.get(...)`; fixtures persist through them.
+
+### Data: fixtures
+
+Entities persisted for more than one module come from **fixtures**, seeded in
+`beforeEach` and removed in `afterEach`, so every test starts from the same
+state. Their structure and lifecycle are in [Database fixtures](./fixtures.md).
+
+### Cleanup
+
+```typescript
+afterEach(async () => {
+  await userFixture.down(userRepository)
+  await redisService.del(Namespaces.userById(userFixture.entity.id))
+})
+
+afterAll(async () => {
+  await userFixture.down(userRepository)
+  await redisService.client.flushall()
+  await postgresContainer.close()
+  await redisContainer.close()
+  await app.close()
+})
+```
+
+Remove the cache keys a test can create, close the containers and the app.
+
+### Test names
+
+Name cases by route, then details and result: `` `/VERB /path <details>` ``.
+
+```typescript
+it(`/GET /v1/users/:id`, ...)
+it(`/GET /v1/users/:id not found`, ...)
+it(`/POST /v1/users with missing fields`, ...)
+it(`/POST /v1/users with an ended session (logout) should return 401`, ...)
+```
+
+### Requests and assertions
+
+- Send `.set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)` on authenticated routes,
+  and add one test per protected route without it.
+- Assert error statuses through the exception class, not a literal:
+
+  ```typescript
+  .expect(ApiNotFoundException.STATUS)
+  ```
+
+- Assert response fields with `nameOf` and the use-case output type (or the
+  controller's return type when there is no use case); use `BaseException`
+  for error fields:
+
+  ```typescript
+  expect(response.body).toHaveProperty(TestUtils.nameOf<UserGetByIdOutput>('id'), user.id)
+  expect(errorResponse.body).toHaveProperty(TestUtils.nameOf<BaseException>('message'))
+  ```
+
+- Build valid payloads with `ZodMockSchema` from the input schema, overriding
+  values that must match seeded data.
+
+See also [Module controller tests](../modules/test.md) and
 [Testcontainers](./containers.md).
-
-Always clean resources owned by the test. A container's `close()` does not
-close every separately created database connection/data source; release those
-clients too. Do not rely on `forceExit` to hide open handles or leaked state.
 
 ## Related
 
+- [Database fixtures](./fixtures.md)
 - [Core use-case tests](../core/test.md)
 - [Module controller tests](../modules/test.md)
 - [TestUtils](./utils.md)
-- [MockUtils and ZodMockSchema](./mock.md)
+- [MockUtils, MockInfraUtils and ZodMockSchema](./mock.md)
 - [Testcontainers](./containers.md)

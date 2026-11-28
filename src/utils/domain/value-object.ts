@@ -26,11 +26,8 @@ export const BaseValueObject = <T>(schema: BaseZodType) => {
     }
 
     equals(other: unknown): boolean {
-      if (!other || other.constructor !== this.constructor) {
-        return false
-      }
-
-      return isDeepStrictEqual(this.toData(), (other as ValueObject).toData())
+      if (!(other instanceof ValueObject) || other.constructor !== this.constructor) return false
+      return isDeepStrictEqual(this.toData(), other.toData())
     }
 
     freeze(): void {

@@ -8,7 +8,7 @@ import { Reflector } from '@nestjs/core'
 import { EMPTY, firstValueFrom, Observable } from 'rxjs'
 
 import { ApiBadRequestException, ApiTimeoutException } from '@/utils/exception'
-import { getCurrentDeadline } from '@/utils/request/deadline'
+import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import { TestUtils } from '@/utils/test/utils'
 
@@ -24,13 +24,13 @@ const createExecutionContext = (deadlineHeader?: string) =>
   }) as unknown as ExecutionContext
 
 describe(RequestTimeoutInterceptor.name, () => {
-  const getAllAndOverride = TestUtils.mockReturnValue<number | undefined>()
-  const reflector = { getAllAndOverride } as unknown as Reflector
+  const now = 1_000_000
+  const reflector = {} as Reflector
   let activeDeadline: number | undefined
   const handler: CallHandler = {
     handle: () =>
       new Observable<void>((subscriber) => {
-        activeDeadline = getCurrentDeadline()?.expiresAt
+        activeDeadline = Deadline.getCurrent()?.expiresAt
         subscriber.next()
         subscriber.complete()
       })
@@ -38,54 +38,46 @@ describe(RequestTimeoutInterceptor.name, () => {
   let interceptor: RequestTimeoutInterceptor
 
   beforeEach(() => {
-    getAllAndOverride.mockReturnValue(undefined)
+    reflector.getAllAndOverride = TestUtils.mockReturnValue<number | undefined>(undefined)
+    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
     interceptor = new RequestTimeoutInterceptor(reflector)
     activeDeadline = undefined
   })
 
   afterEach(() => {
     TestUtils.restoreMocks()
-    TestUtils.clearMocks()
   })
 
-  it('should use the upstream deadline when it shortens the local route timeout', async () => {
-    const now = 1_000_000
-    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
-    getAllAndOverride.mockReturnValue(5000)
+  test('when the upstream deadline is shorter than the route timeout, should use the upstream deadline', async () => {
+    reflector.getAllAndOverride = TestUtils.mockReturnValue<number | undefined>(5000)
 
     await firstValueFrom(interceptor.intercept(createExecutionContext(String(now + 1000)), handler))
 
     expect(activeDeadline).toBe(now + 1000)
   })
 
-  it('should not let the upstream deadline extend the local timeout', async () => {
-    const now = 1_000_000
-    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
-    getAllAndOverride.mockReturnValue(5000)
+  test('when the upstream deadline is longer than the route timeout, should keep the route timeout', async () => {
+    reflector.getAllAndOverride = TestUtils.mockReturnValue<number | undefined>(5000)
 
     await firstValueFrom(interceptor.intercept(createExecutionContext(String(now + 10_000)), handler))
 
     expect(activeDeadline).toBe(now + 5000)
   })
 
-  it('should use the configured default when no route timeout is defined', async () => {
-    const now = 1_000_000
-    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+  test('when no route timeout is defined, should use the default request timeout', async () => {
 
     await firstValueFrom(interceptor.intercept(createExecutionContext(), handler))
 
     expect(activeDeadline).toBe(now + TimeoutBudget.HTTP_REQUEST_TIMEOUT_MS)
   })
 
-  it('should reject malformed deadlines', () => {
+  test('when the deadline header is malformed, should expect an error', () => {
     expect(() => interceptor.intercept(createExecutionContext('not-a-timestamp'), handler)).toThrow(
       ApiBadRequestException
     )
   })
 
-  it('should reject expired deadlines before running the handler', () => {
-    const now = 1_000_000
-    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+  test('when the deadline already expired, should expect an error before running the handler', () => {
     const handle = TestUtils.mockReturnValue<Observable<unknown>>(EMPTY)
 
     expect(() => interceptor.intercept(createExecutionContext(String(now)), { handle })).toThrow(ApiTimeoutException)

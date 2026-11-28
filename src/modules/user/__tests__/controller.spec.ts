@@ -18,13 +18,14 @@ import { UserGetByIdOutput } from '@/core/user/use-cases/user-get-by-id'
 import { UserListOutput } from '@/core/user/use-cases/user-list'
 import { UserUpdateInput, UserUpdateOutput } from '@/core/user/use-cases/user-update'
 import { ICacheAdapter } from '@/infra/cache'
+import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token/adapter'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import { UserRequest } from '@/utils/request'
-import { MockUtils, TestUtils } from '@/utils/test'
+import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
   PermissionFixture,
@@ -53,9 +54,12 @@ describe(UserController.name, () => {
   const roleFixture = new RoleFixture()
 
   beforeAll(async () => {
-    const { postgresConfig } = await postgresContainer.getPostgres()
+    await postgresContainer.start()
+    const postgresConfig = postgresContainer.getConfiguration()
 
-    redisService = await redisContainer.getTestRedis()
+    await redisContainer.start()
+
+    redisService = redisContainer.getCache()
 
     const moduleRef = await Test.createTestingModule({
       imports: [UserModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
@@ -73,6 +77,8 @@ describe(UserController.name, () => {
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
       .useValue(redisService)
+      .overrideProvider(ILoggerAdapter)
+      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)

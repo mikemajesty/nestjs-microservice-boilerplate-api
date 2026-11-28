@@ -7,7 +7,13 @@ import { ApiBadRequestException } from '../exception'
 export const REQUEST_DEADLINE_HEADER = 'x-request-deadline' as const
 
 export class Deadline implements RequestDeadline {
+  private static readonly context = new AsyncContext<Deadline>()
+
   constructor(public readonly expiresAt: number) {}
+
+  static getCurrent(): Deadline | undefined {
+    return Deadline.context.getCurrent()
+  }
 
   static fromTimeout(timeoutMs: number): Deadline {
     return new Deadline(Date.now() + timeoutMs)
@@ -40,16 +46,11 @@ export class Deadline implements RequestDeadline {
   getTimeoutMs(maximumMs: number): number {
     return Math.min(this.remainingMs(), maximumMs)
   }
-}
 
-const deadlineContext = new AsyncContext<Deadline>()
-
-export const runWithDeadline = <T>(deadline: Deadline, callback: () => T): T => {
-  return deadlineContext.run(deadline, callback)
-}
-
-export const getCurrentDeadline = (): Deadline | undefined => {
-  return deadlineContext.getCurrent()
+  /** Runs the callback with this deadline as the current one for its async call chain. */
+  run<T>(callback: () => T): T {
+    return Deadline.context.run(this, callback)
+  }
 }
 
 export type RequestDeadline = {

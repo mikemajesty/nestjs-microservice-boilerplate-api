@@ -12,11 +12,12 @@ import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { LoginOutput } from '@/core/user/use-cases/user-login'
 import { ICacheAdapter } from '@/infra/cache'
+import { ILoggerAdapter } from '@/infra/logger'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { LoginModule } from '@/modules/login/module'
 import { ApiForbiddenException, ApiUnauthorizedException, BaseException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
-import { TestUtils } from '@/utils/test'
+import { MockInfraUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
   PermissionFixture,
@@ -45,8 +46,10 @@ describe(LogoutController.name, () => {
   let redisService: ICacheAdapter
 
   beforeAll(async () => {
-    const { postgresConfig } = await postgresContainer.getPostgres()
-    redisService = await redisContainer.getTestRedis()
+    await postgresContainer.start()
+    const postgresConfig = postgresContainer.getConfiguration()
+    await redisContainer.start()
+    redisService = redisContainer.getCache()
     const moduleRef = await Test.createTestingModule({
       imports: [
         LoginModule,
@@ -57,6 +60,8 @@ describe(LogoutController.name, () => {
     })
       .overrideProvider(ICacheAdapter)
       .useValue(redisService)
+      .overrideProvider(ILoggerAdapter)
+      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)

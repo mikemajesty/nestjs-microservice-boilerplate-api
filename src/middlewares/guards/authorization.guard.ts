@@ -8,7 +8,7 @@ import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { PERMISSION_GUARD } from '@/utils/decorators'
-import { ApiException, ApiForbiddenException } from '@/utils/exception'
+import { ApiExceptionOptions, ApiForbiddenException } from '@/utils/exception'
 import { Namespaces, NamespacesKeys } from '@/utils/namespaces'
 import { ObjectUtils } from '@/utils/object'
 
@@ -118,7 +118,7 @@ export class AuthorizationGuard implements CanActivate {
 }
 
 class AuthorizationException extends ApiForbiddenException {
-  constructor({ message, metadata }: ApiException) {
+  constructor({ message, metadata }: ApiExceptionOptions) {
     super({ message, metadata })
   }
 }

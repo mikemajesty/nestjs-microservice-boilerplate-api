@@ -5,10 +5,10 @@ import { PermissionEntity, PermissionEntitySchema } from '@/core/permission/enti
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ValidateSchema } from '@/utils/decorators'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema, Schema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
+import { UUIDUtils } from '@/utils/uuid'
 
 import { RoleEntitySchema, RoleNotFoundException } from '../entity/role'
 import { IRoleRepository } from '../repository/role'
@@ -40,7 +40,7 @@ export class RoleAddPermissionUsecase implements IUsecase {
       const permission =
         existingPermission ??
         new PermissionEntity({
-          id: IDGeneratorUtils.uuid(),
+          id: UUIDUtils.v4(),
           name: permissionName
         })
 

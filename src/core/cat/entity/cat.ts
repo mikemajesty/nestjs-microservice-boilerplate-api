@@ -26,11 +26,11 @@ export const CatEntitySchema = Schema.object({
 type Cat = InferSchema<typeof CatEntitySchema>
 
 export class CatEntity extends BaseEntity<CatEntity>() {
-  name!: Cat['name']
+  readonly name!: Cat['name']
 
-  breed!: Cat['breed']
+  readonly breed!: Cat['breed']
 
-  age!: Cat['age']
+  readonly age!: Cat['age']
 
   constructor(entity: Cat) {
     super(CatEntitySchema)

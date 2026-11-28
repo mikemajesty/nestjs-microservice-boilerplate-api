@@ -5,17 +5,21 @@
 
 import { TestUtils } from '@/utils/test/utils'
 
-import { Deadline, getCurrentDeadline, runWithDeadline } from '../request/deadline'
+import { Deadline, RequestDeadlineException } from '../request/deadline'
 
 describe(Deadline.name, () => {
+  const now = 1_000_000
+
+  beforeEach(() => {
+    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+  })
+
   afterEach(() => {
     TestUtils.restoreMocks()
   })
 
   describe('fromTimeout', () => {
-    it('should create a deadline that expires timeoutMs in the future', () => {
-      const now = 1_000_000
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    test('when created from a timeout, should expire timeoutMs in the future', () => {
 
       const deadline = Deadline.fromTimeout(5000)
 
@@ -24,35 +28,31 @@ describe(Deadline.name, () => {
   })
 
   describe('fromHeader', () => {
-    it('should parse an epoch-millisecond deadline header', () => {
+    test('when the header is an epoch in milliseconds, should parse it', () => {
       expect(Deadline.fromHeader('2000000')?.expiresAt).toBe(2_000_000)
     })
 
-    it('should return undefined when the deadline header is absent', () => {
+    test('when the header is absent, should return undefined', () => {
       expect(Deadline.fromHeader(undefined)).toBeUndefined()
     })
 
-    it.each(['', 'abc', '1.5', '-1', '9007199254740992', ['1000', '2000']])(
-      'should reject an invalid deadline header: %p',
+    test.each(['', 'abc', '1.5', '-1', '9007199254740992', ['1000', '2000']])(
+      'when the header is %p, should expect an error',
       (value) => {
-        expect(() => Deadline.fromHeader(value)).toThrow('Invalid x-request-deadline header')
+        expect(() => Deadline.fromHeader(value)).toThrow(RequestDeadlineException)
       }
     )
   })
 
   describe('remainingMs', () => {
-    it('should return the time left before expiresAt', () => {
-      const now = 1_000_000
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    test('when expiresAt is in the future, should return the time left', () => {
 
       const deadline = new Deadline(now + 3000)
 
       expect(deadline.remainingMs()).toBe(3000)
     })
 
-    it('should never return a negative value once expiresAt is in the past', () => {
-      const now = 1_000_000
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    test('when expiresAt is in the past, should return zero', () => {
 
       const deadline = new Deadline(now - 3000)
 
@@ -61,18 +61,14 @@ describe(Deadline.name, () => {
   })
 
   describe('hasExpired', () => {
-    it('should return false while there is time remaining', () => {
-      const now = 1_000_000
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    test('when there is time remaining, should return false', () => {
 
       const deadline = new Deadline(now + 1)
 
       expect(deadline.hasExpired()).toBe(false)
     })
 
-    it('should return true once remainingMs reaches zero', () => {
-      const now = 1_000_000
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    test('when the remaining time reaches zero, should return true', () => {
 
       const deadline = new Deadline(now)
 
@@ -81,84 +77,78 @@ describe(Deadline.name, () => {
   })
 
   describe('getTimeoutMs', () => {
-    it('should return the remaining time when it is lower than the maximum', () => {
-      const now = 1_000_000
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    test('when the remaining time is lower than the maximum, should return the remaining time', () => {
 
       const deadline = new Deadline(now + 1000)
 
       expect(deadline.getTimeoutMs(5000)).toBe(1000)
     })
 
-    it('should return the maximum when the remaining time is higher than it', () => {
-      const now = 1_000_000
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    test('when the remaining time is higher than the maximum, should return the maximum', () => {
 
       const deadline = new Deadline(now + 10_000)
 
       expect(deadline.getTimeoutMs(5000)).toBe(5000)
     })
 
-    it('should never return more than the remaining time, even with a large maximum', () => {
-      const now = 1_000_000
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    test('when the maximum is very large, should return the remaining time', () => {
 
       const deadline = new Deadline(now + 200)
 
       expect(deadline.getTimeoutMs(Number.MAX_SAFE_INTEGER)).toBe(200)
     })
   })
-})
 
-describe(getCurrentDeadline.name, () => {
-  it('should return undefined when called outside of runWithDeadline', () => {
-    expect(getCurrentDeadline()).toBeUndefined()
+  describe('getCurrent', () => {
+    test('when called outside run, should return undefined', () => {
+      expect(Deadline.getCurrent()).toBeUndefined()
+    })
   })
-})
 
-describe(runWithDeadline.name, () => {
-  it('should expose the deadline to getCurrentDeadline within the callback', () => {
-    const deadline = Deadline.fromTimeout(1000)
+  describe('run', () => {
+    test('when called inside the callback, should expose the deadline to getCurrent', () => {
+      const deadline = Deadline.fromTimeout(1000)
 
-    const result = runWithDeadline(deadline, () => {
-      return getCurrentDeadline()
+      const result = deadline.run(() => {
+        return Deadline.getCurrent()
+      })
+
+      expect(result).toBe(deadline)
     })
 
-    expect(result).toBe(deadline)
-  })
+    test('when the callback ends, should not leak the deadline', () => {
+      const deadline = Deadline.fromTimeout(1000)
 
-  it('should not leak the deadline outside of the callback', () => {
-    const deadline = Deadline.fromTimeout(1000)
+      deadline.run(() => undefined)
 
-    runWithDeadline(deadline, () => undefined)
+      expect(Deadline.getCurrent()).toBeUndefined()
+    })
 
-    expect(getCurrentDeadline()).toBeUndefined()
-  })
+    test('when executions run concurrently, should isolate their deadlines', async () => {
+      const outerDeadline = Deadline.fromTimeout(1000)
+      const innerDeadline = Deadline.fromTimeout(2000)
 
-  it('should isolate deadlines across concurrent async executions', async () => {
-    const outerDeadline = Deadline.fromTimeout(1000)
-    const innerDeadline = Deadline.fromTimeout(2000)
+      const results = await Promise.all([
+        outerDeadline.run(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20))
+          return Deadline.getCurrent()
+        }),
+        innerDeadline.run(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          return Deadline.getCurrent()
+        })
+      ])
 
-    const results = await Promise.all([
-      runWithDeadline(outerDeadline, async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20))
-        return getCurrentDeadline()
-      }),
-      runWithDeadline(innerDeadline, async () => {
-        await new Promise((resolve) => setTimeout(resolve, 5))
-        return getCurrentDeadline()
-      })
-    ])
+      expect(results[0]).toBe(outerDeadline)
+      expect(results[1]).toBe(innerDeadline)
+    })
 
-    expect(results[0]).toBe(outerDeadline)
-    expect(results[1]).toBe(innerDeadline)
-  })
+    test('when the callback returns a value, should return it', () => {
+      const deadline = Deadline.fromTimeout(1000)
 
-  it('should return the callback return value', () => {
-    const deadline = Deadline.fromTimeout(1000)
+      const result = deadline.run(() => 'ok')
 
-    const result = runWithDeadline(deadline, () => 'ok')
-
-    expect(result).toBe('ok')
+      expect(result).toBe('ok')
+    })
   })
 })

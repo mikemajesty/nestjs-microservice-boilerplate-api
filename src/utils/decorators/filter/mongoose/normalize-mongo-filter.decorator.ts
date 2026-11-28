@@ -15,11 +15,11 @@ export function NormalizeMongoFilter() {
         return originalMethod.apply(this, args)
       }
 
-      input.deletedAt = null
+      Object.assign(input, { deletedAt: null })
 
       if (input.id) {
         input._id = input.id
-        delete input.id
+        Reflect.deleteProperty(input, 'id')
       }
 
       args[0] = convertFilterToMongo(input)

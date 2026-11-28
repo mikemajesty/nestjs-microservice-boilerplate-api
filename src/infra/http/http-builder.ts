@@ -13,8 +13,8 @@ import {
 import { CLIENT_TIMEOUT_CODES, CONNECTION_REFUSED_CODE } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
 import { TRACEID_HEADER } from '@/utils/request'
-import { getCurrentRequestContext, type RequestContext } from '@/utils/request/context'
-import { getCurrentDeadline, REQUEST_DEADLINE_HEADER, type RequestDeadline } from '@/utils/request/deadline'
+import { type RequestContext, RequestContextStore } from '@/utils/request/context'
+import { Deadline, REQUEST_DEADLINE_HEADER, type RequestDeadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import { BaseZodType, InferSchema } from '@/utils/schema'
 
@@ -166,8 +166,8 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
 
   async execute(): Promise<Response> {
     const startTime = Date.now()
-    const requestContext = getCurrentRequestContext()
-    const deadline = getCurrentDeadline()
+    const requestContext = RequestContextStore.getCurrent()
+    const deadline = Deadline.getCurrent()
 
     const headers = {
       ...this.getPropagationHeaders(requestContext, deadline),

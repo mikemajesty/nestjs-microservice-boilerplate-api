@@ -370,7 +370,7 @@ export type ApiErrorType = {
 
 ## Exception Factory - Converting External Errors
 
-For scenarios where you need to **transform external HTTP responses or third-party errors** into your standardized exception format, the `createExceptionFromStatus` factory provides seamless conversion.
+For scenarios where you need to **transform external HTTP responses or third-party errors** into your standardized exception format, the `exceptionFromStatus` factory provides seamless conversion.
 
 ### When to Use Exception Factory
 
@@ -384,7 +384,7 @@ For scenarios where you need to **transform external HTTP responses or third-par
 ### Basic Usage
 
 ```typescript
-import { createExceptionFromStatus } from '@/utils/exception'
+import { exceptionFromStatus } from '@/utils/exception'
 
 export class PaymentService {
   async processPayment(data: PaymentData): Promise<PaymentResult> {
@@ -393,7 +393,7 @@ export class PaymentService {
       return response.data
     } catch (externalError) {
       // Transform external error to our standard format
-      throw createExceptionFromStatus({
+      throw exceptionFromStatus({
         status: externalError.status, // HTTP status from external API
         message: 'paymentProcessingFailed', // Our standardized message
         parameters: {
@@ -424,7 +424,7 @@ export class UserSyncService {
 
     if (!response.ok) {
       // Convert HTTP response to our exception format
-      throw createExceptionFromStatus({
+      throw exceptionFromStatus({
         status: response.status, // 404, 401, 500, etc.
         message: 'externalUserNotFound',
         parameters: {
@@ -455,7 +455,7 @@ export class OrderService {
       await this.inventoryService.checkAvailability(items)
     } catch (inventoryError) {
       // Forward inventory service error with our context
-      throw createExceptionFromStatus({
+      throw exceptionFromStatus({
         status: inventoryError.statusCode,
         message: 'inventoryValidationFailed',
         parameters: {
@@ -486,7 +486,7 @@ export class DatabaseHealthService {
       // Convert database errors to HTTP format
       const httpStatus = this.mapDatabaseErrorToHttp(dbError.code)
 
-      throw createExceptionFromStatus({
+      throw exceptionFromStatus({
         status: httpStatus,
         message: 'databaseConnectionFailed',
         parameters: {
@@ -523,14 +523,14 @@ The factory automatically maps HTTP status codes to appropriate exception classe
 
 ```typescript
 // Automatic mapping examples:
-createExceptionFromStatus({ status: 400 }) // → ApiBadRequestException
-createExceptionFromStatus({ status: 401 }) // → ApiUnauthorizedException
-createExceptionFromStatus({ status: 403 }) // → ApiForbiddenException
-createExceptionFromStatus({ status: 404 }) // → ApiNotFoundException
-createExceptionFromStatus({ status: 408 }) // → ApiTimeoutException
-createExceptionFromStatus({ status: 409 }) // → ApiConflictException
-createExceptionFromStatus({ status: 422 }) // → ApiUnprocessableEntityException
-createExceptionFromStatus({ status: 999 }) // → ApiInternalServerException (fallback)
+exceptionFromStatus({ status: 400 }) // → ApiBadRequestException
+exceptionFromStatus({ status: 401 }) // → ApiUnauthorizedException
+exceptionFromStatus({ status: 403 }) // → ApiForbiddenException
+exceptionFromStatus({ status: 404 }) // → ApiNotFoundException
+exceptionFromStatus({ status: 408 }) // → ApiTimeoutException
+exceptionFromStatus({ status: 409 }) // → ApiConflictException
+exceptionFromStatus({ status: 422 }) // → ApiUnprocessableEntityException
+exceptionFromStatus({ status: 999 }) // → ApiInternalServerException (fallback)
 ```
 
 ### Original Stack Trace Preservation
@@ -539,7 +539,7 @@ When using `originalStack`, the factory preserves both error contexts:
 
 ```typescript
 const externalError = new Error('Payment gateway timeout')
-const ourException = createExceptionFromStatus({
+const ourException = exceptionFromStatus({
   status: 408,
   message: 'paymentTimeout',
   originalStack: externalError.stack

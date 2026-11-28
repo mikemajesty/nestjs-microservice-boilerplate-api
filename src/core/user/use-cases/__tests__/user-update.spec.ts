@@ -11,9 +11,8 @@ import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { CreatedModel } from '@/infra/repository'
 import { IUserUpdate } from '@/modules/user/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { IDGeneratorUtils } from '@/utils/id-generator'
 import { ZodExceptionIssue } from '@/utils/schema'
-import { TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
@@ -94,7 +93,7 @@ describe(UserUpdateUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const role = new RoleEntity({ id: IDGeneratorUtils.uuid(), name: RoleEnum.USER })
+  const role = new RoleEntity({ id: MockUtils.UUID(), name: RoleEnum.USER })
 
   test('when database role is less than input role, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())

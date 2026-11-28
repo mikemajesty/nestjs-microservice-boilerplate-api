@@ -13,8 +13,9 @@ import { IUserRepository } from '@/core/user/repository/user'
 import { LoginOutput } from '@/core/user/use-cases/user-login'
 import { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-cases/user-refresh-token'
 import { ICacheAdapter } from '@/infra/cache'
+import { ILoggerAdapter } from '@/infra/logger'
 import { ApiUnauthorizedException, BaseException } from '@/utils/exception'
-import { TestUtils } from '@/utils/test'
+import { MockInfraUtils, TestUtils } from '@/utils/test'
 import { RoleFixture, TestEnd2EndUtils, TestPostgresContainer, TestRedisContainer, UserFixture } from '@/utils/test/e2e'
 
 import { LoginController } from '../controller'
@@ -32,14 +33,18 @@ describe(LoginController.name, () => {
   const redisContainer = new TestRedisContainer()
 
   beforeAll(async () => {
-    const { postgresConfig } = await postgresContainer.getPostgres()
-    redisService = await redisContainer.getTestRedis()
+    await postgresContainer.start()
+    const postgresConfig = postgresContainer.getConfiguration()
+    await redisContainer.start()
+    redisService = redisContainer.getCache()
 
     const moduleRef = await Test.createTestingModule({
       imports: [LoginModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
     })
       .overrideProvider(ICacheAdapter)
       .useValue(redisService)
+      .overrideProvider(ILoggerAdapter)
+      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)
@@ -51,7 +56,7 @@ describe(LoginController.name, () => {
   })
 
   afterEach(async () => {
-    userFixture.entity.roles = []
+    userFixture.entity.set(`roles`, [])
     await userFixture.down(userRepository)
     await roleFixture.down(roleRepository)
     await userFixture.up(userRepository)
@@ -120,7 +125,7 @@ describe(LoginController.name, () => {
     beforeEach(async () => {
       await userFixture.down(userRepository)
       await roleFixture.up(roleRepository)
-      userFixture.entity.roles = [roleFixture.entity[0]]
+      userFixture.entity.set(`roles`, [roleFixture.entity[0]])
       await userFixture.up(userRepository)
     })
 

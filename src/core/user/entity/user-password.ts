@@ -23,7 +23,7 @@ export const UserPasswordEntitySchema = Schema.object({
 type UserPassword = InferSchema<typeof UserPasswordEntitySchema>
 
 export class UserPasswordEntity extends BaseEntity<UserPasswordEntity>() {
-  password!: UserPassword['password']
+  readonly password!: UserPassword['password']
 
   constructor(entity: UserPassword) {
     super(UserPasswordEntitySchema)
@@ -39,7 +39,7 @@ export class UserPasswordEntity extends BaseEntity<UserPasswordEntity>() {
       })
     }
 
-    this.password = await PasswordUtils.hash(this.password)
+    this.set(`password`, await PasswordUtils.hash(this.password))
   }
 
   async matchesPassword(plainPassword: string): Promise<boolean> {
@@ -57,6 +57,6 @@ export class UserPasswordEntity extends BaseEntity<UserPasswordEntity>() {
   }
 
   async changePassword(newPassword: string): Promise<void> {
-    this.password = await PasswordUtils.hash(newPassword)
+    this.set(`password`, await PasswordUtils.hash(newPassword))
   }
 }

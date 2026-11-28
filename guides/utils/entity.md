@@ -296,6 +296,16 @@ export class ReactivateUserUsecase implements IUsecase {
 
 ### ensureID() - ID Generation
 
+`ensureID()` sets `id` only when it is empty. By default it generates a UUID v4; pass a generator to choose another strategy:
+
+```typescript
+this.ensureID()                                          // UUID v4 (default)
+this.ensureID(UUIDUtils.v7)                              // time-ordered
+this.ensureID(() => UUIDUtils.v5(this.email, USER_NS))   // deterministic, call after validate()
+```
+
+See [UUID](./uuid.md) for when to use each version.
+
 ```typescript
 export class UserEntity extends BaseEntity<UserEntityProps>() {
   constructor(entity: UserEntityProps) {
@@ -303,7 +313,7 @@ export class UserEntity extends BaseEntity<UserEntityProps>() {
     this.validate(entity)
     
     // Automatically generate ID if not provided
-    this.ensureID()  // Uses UUID by default
+    this.ensureID()  // Generates a UUID v4 when id is empty
   }
 
   static createNew(userData: Omit<UserEntityProps, 'id' | 'createdAt'>): UserEntity {
@@ -340,7 +350,7 @@ export class UserService {
     // Clone the user with modifications
     const clonedUser = originalUser.clone()
     const newUser = clonedUser.merge({
-      id: IDGeneratorUtils.uuid(),  // New ID
+      id: UUIDUtils.v4(),  // New ID
       email: newEmail,              // New email
       createdAt: new Date(),        // New creation date
       updatedAt: undefined,         // Reset update date

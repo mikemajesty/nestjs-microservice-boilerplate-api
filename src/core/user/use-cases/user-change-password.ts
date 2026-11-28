@@ -35,9 +35,9 @@ export class UserChangePasswordUsecase implements IUsecase {
       throw new UserNotFoundException({ identifier: input.id })
     }
 
-    const entityPassword = new UserPasswordEntity(user.password)
+    const password = new UserPasswordEntity(user.password)
 
-    await entityPassword.verifyPassword(input.password)
+    await password.verifyPassword(input.password)
 
     if (input.newPassword !== input.confirmPassword) {
       throw new ApiBadRequestException({
@@ -46,9 +46,9 @@ export class UserChangePasswordUsecase implements IUsecase {
       })
     }
 
-    await entityPassword.changePassword(input.newPassword)
+    await password.changePassword(input.newPassword)
 
-    user.password = entityPassword
+    user.set(`password`, password)
 
     await this.repository.create(user)
 

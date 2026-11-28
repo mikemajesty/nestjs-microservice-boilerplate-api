@@ -24,9 +24,9 @@ export const ResetPasswordEntitySchema = Schema.object({
 type ResetPassword = InferSchema<typeof ResetPasswordEntitySchema>
 
 export class ResetPasswordEntity extends BaseEntity<ResetPasswordEntity>() {
-  token!: ResetPassword['token']
+  readonly token!: ResetPassword['token']
 
-  user!: UserEntity
+  readonly user!: UserEntity
 
   constructor(entity: ResetPassword) {
     super(ResetPasswordEntitySchema)

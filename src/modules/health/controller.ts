@@ -100,7 +100,6 @@ export class HealthController {
     }
   }
 
-
   private isEveryDependencyUp(dependencies: DependenciesOutput): boolean {
     return Object.values(dependencies).every((check) => check.status === HealthStatus.UP)
   }

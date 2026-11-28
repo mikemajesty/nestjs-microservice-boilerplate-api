@@ -17,8 +17,8 @@ import { LoggerService } from '@/infra/logger'
 
 import { name } from '../../package.json'
 import { ApiBadRequestException, ApiInternalServerException } from './exception'
-import { IDGeneratorUtils } from './id-generator'
 import { generalizePath, TRACEID_HEADER } from './request'
+import { UUIDUtils } from './uuid'
 
 const logger = new LoggerService()
 diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ERROR)
@@ -242,7 +242,7 @@ const getTraceId = (request: IncomingMessage | ClientRequest) => {
 }
 
 const setTraceId = (request: IncomingMessage | ClientRequest) => {
-  const newTraceId = IDGeneratorUtils.uuid()
+  const newTraceId = UUIDUtils.v4()
   if ('setHeader' in request) {
     request.setHeader(TRACEID_HEADER, newTraceId)
     return

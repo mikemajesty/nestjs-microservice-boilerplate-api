@@ -3,13 +3,13 @@
  */
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common'
 import opentelemetry, {
-  AnyValue,
-  Attributes,
-  Context,
-  SpanStatus,
-  SpanStatusCode,
-  TimeInput,
-  Tracer
+    AnyValue,
+    Attributes,
+    Context,
+    SpanStatus,
+    SpanStatusCode,
+    TimeInput,
+    Tracer
 } from '@opentelemetry/api'
 import { Observable, tap } from 'rxjs'
 
@@ -35,6 +35,7 @@ export class TracingInterceptor implements NestInterceptor {
     const requestPath = request.url.split('?')[0]
 
     const span = this.tracer.startSpan(generalizePath(requestPath))
+    let finished = false
 
     const createTracingInstance = (): TracingType => {
       return {
@@ -50,7 +51,10 @@ export class TracingInterceptor implements NestInterceptor {
         addAttribute: (key: string, value: AnyValue) => {
           span.setAttribute(key, value)
         },
+        // Idempotent: the success path (below) and ExceptionHandlerFilter can both try to end the span.
         finish: () => {
+          if (finished) return
+          finished = true
           span.end()
         },
         createSpan: (name, parent?: Context) => {

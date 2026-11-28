@@ -510,4 +510,4 @@ The interceptor automatically adds these attributes to each span:
 - [AxiosUtils](../utils/axios.md) — Retry and error sanitization
 - [TracingType](../utils/request.md) — Complete tracing type
 - [HttpLoggerInterceptor](./http-logger.interceptor.md) — Traceid propagation to logs
-- [ExceptionHandlerInterceptor](./exception-handler.interceptor.md) — Span finalization on error
+- [ExceptionHandlerFilter](./exception-handler.filter.md) — Span finalization on error, including request timeouts

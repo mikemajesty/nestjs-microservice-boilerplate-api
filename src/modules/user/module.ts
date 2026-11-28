@@ -6,7 +6,6 @@ import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 
 import { IRoleRepository } from '@/core/role/repository/role'
-import { UserEntity } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import { UserChangePasswordUsecase } from '@/core/user/use-cases/user-change-password'
 import { UserCreateUsecase } from '@/core/user/use-cases/user-create'
@@ -24,7 +23,7 @@ import { ISessionAdapter, SessionLibModule } from '@/libs/session'
 import { RoleModule } from '../role/module'
 import { UserController } from './controller'
 import { IUserChangePassword, IUserCreate, IUserDelete, IUserGetById, IUserList, IUserUpdate } from './interfaces'
-import { UserRepository } from './repository'
+import { UserModel, UserRepository } from './repository'
 
 @Module({
   imports: [
@@ -39,7 +38,7 @@ import { UserRepository } from './repository'
   providers: [
     {
       provide: IUserRepository,
-      useFactory: (repository: Repository<UserSchema & UserEntity>) => {
+      useFactory: (repository: Repository<UserModel>) => {
         return new UserRepository(repository)
       },
       inject: [getRepositoryToken(UserSchema, PostgresConnectionName.POSTGRES)]

@@ -179,7 +179,7 @@ URI-based versioning (`/api/v1/cats`, `/api/v2/cats`):
 await initI18n('en-US')
 
 app.use(async (req, res, next) => {
-  const locale = normalizeLocale(rawLocale)
+  const locale = Locale.normalize(rawLocale)
   await changeLanguage(locale)
   next()
 })

@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common'
 import { APP_INTERCEPTOR, Reflector } from '@nestjs/core'
 
 import {
-  ExceptionHandlerInterceptor,
   HttpLoggerInterceptor,
   RequestTimeoutInterceptor,
   TracingInterceptor
@@ -16,12 +15,6 @@ import {
         return new RequestTimeoutInterceptor(reflector)
       },
       inject: [Reflector]
-    },
-    {
-      provide: APP_INTERCEPTOR,
-      useFactory() {
-        return new ExceptionHandlerInterceptor()
-      }
     },
     {
       provide: APP_INTERCEPTOR,

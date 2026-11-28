@@ -18,12 +18,22 @@ import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
 import { Cat } from '@/infra/database/mongo/schemas/cat'
+import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { UserRequest } from '@/utils/request'
-import { MockUtils, TestUtils } from '@/utils/test'
-import { FixtureUtils, PermissionFixture, RoleFixture, TestEnd2EndUtils, TestMongoContainer, TestPostgresContainer, TestRedisContainer, UserFixture } from '@/utils/test/e2e'
+import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import {
+  FixtureUtils,
+  PermissionFixture,
+  RoleFixture,
+  TestEnd2EndUtils,
+  TestMongoContainer,
+  TestPostgresContainer,
+  TestRedisContainer,
+  UserFixture
+} from '@/utils/test/e2e'
 
 import { CatController } from '../controller'
 import { CatModule } from '../module'
@@ -47,9 +57,12 @@ describe(CatController.name, () => {
   const permissionFixture = new PermissionFixture()
 
   beforeAll(async () => {
-    const { mongoConnection } = await mongoContainer.getTestMongo()
-    const { postgresConfig } = await postgresContainer.getPostgres()
-    redisService = await redisContainer.getTestRedis()
+    await mongoContainer.start()
+    const mongoConnection = mongoContainer.getConnection()
+    await postgresContainer.start()
+    const postgresConfig = postgresContainer.getConfiguration()
+    await redisContainer.start()
+    redisService = redisContainer.getCache()
 
     const moduleRef = await Test.createTestingModule({
       imports: [CatModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
@@ -69,6 +82,8 @@ describe(CatController.name, () => {
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
       .useValue(redisService)
+      .overrideProvider(ILoggerAdapter)
+      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)

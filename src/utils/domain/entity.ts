@@ -5,8 +5,9 @@ import 'reflect-metadata'
 
 import { DateUtils } from '../date'
 import { ApiUnprocessableEntityException } from '../exception'
-import { IDGeneratorType, IDGeneratorTypes, IDGeneratorUtils } from '../id-generator'
 import { BaseZodType } from '../schema'
+import { EntityKeys, EntityProperties, MakePartial } from '../types'
+import { UUIDUtils } from '../uuid'
 
 const normalizeID = (entity: { _id?: string; id?: string }) => {
   Object.assign(entity, { id: [entity?.id, entity?._id, null].find(Boolean) })
@@ -28,9 +29,9 @@ export const BaseEntity = <T>() => {
     }
 
     readonly id!: IEntity['id']
-    createdAt?: IEntity['createdAt']
-    updatedAt?: IEntity['updatedAt']
-    deletedAt?: IEntity['deletedAt']
+    readonly createdAt?: IEntity['createdAt']
+    readonly updatedAt?: IEntity['updatedAt']
+    readonly deletedAt?: IEntity['deletedAt']
 
     static nameOf<D = keyof T>(name: Exclude<keyof T, symbol>): D {
       return name as D
@@ -45,13 +46,13 @@ export const BaseEntity = <T>() => {
     }
 
     deactivate(): this {
-      this.deletedAt = DateUtils.now()
+      Object.assign(this, { deletedAt: DateUtils.now() })
       this.touch()
       return this
     }
 
     activate(): this {
-      this.deletedAt = null
+      Object.assign(this, { deletedAt: null })
       this.touch()
       return this
     }
@@ -63,10 +64,14 @@ export const BaseEntity = <T>() => {
       return parsed
     }
 
-    ensureID(type?: IDGeneratorType, options?: IDGeneratorTypes): this {
+    /**
+     * Sets `id` when it is empty, using `generate` (UUID v4 by default).
+     * @example this.ensureID(UUIDUtils.v7)
+     * @example this.ensureID(() => UUIDUtils.v5(this.email, USER_NAMESPACE)) // call after validate()
+     */
+    ensureID(generate: () => string = UUIDUtils.v4): this {
       if (!this.id) {
-        const id = IDGeneratorUtils.generators[type || 'uuid'](options)
-        Object.assign(this, { id })
+        Object.assign(this, { id: generate() })
       }
 
       return this
@@ -82,7 +87,7 @@ export const BaseEntity = <T>() => {
       return new Constructor(obj as T)
     }
 
-    merge(partial: Partial<T>): this {
+    merge(partial: MakePartial<T>): this {
       const current = this.toData()
       const merged = { ...current, ...partial }
       this.validate(merged)
@@ -92,12 +97,49 @@ export const BaseEntity = <T>() => {
 
     ensureTimestamps(): void {
       const now = DateUtils.now({ type: 'js' }) as Date
-      if (this.createdAt === undefined) this.createdAt = now
-      if (this.updatedAt === undefined) this.updatedAt = now
+      if (this.createdAt === undefined) Object.assign(this, { createdAt: now })
+      if (this.updatedAt === undefined) Object.assign(this, { updatedAt: now })
     }
 
     touch(): void {
-      this.updatedAt = DateUtils.now({ type: 'js' }) as Date
+      Object.assign(this, { updatedAt: DateUtils.now({ type: 'js' }) })
+    }
+
+    set<K extends keyof EntityKeys<T>>(key: K, value: EntityKeys<T>[K] | undefined | null): this {
+      const parsed = this._schema.parse({
+        ...this.toData(),
+        [key]: value
+      }) as T
+
+      Object.assign(this, { [key]: parsed[key] })
+
+      this.touch()
+
+      return this
+    }
+
+    setInChildEntity<
+      K extends keyof EntityProperties<T>,
+      E extends EntityProperties<T>[K] & IEntity,
+      P extends keyof EntityKeys<E> = keyof EntityKeys<E>
+    >(key: K, property: P, value: EntityKeys<E>[P] | undefined | null): this {
+      const current = this[key] as E
+
+      const merged = {
+        ...current,
+        [property]: value
+      }
+
+      const parsed = this._schema.parse({
+        ...this.toData(),
+        [key]: merged
+      }) as T
+
+      Object.assign(current, parsed[key])
+
+      this.touch()
+
+      return this
     }
 
     addEvent<R>(event: AddEventInput<R>): void {
@@ -126,10 +168,10 @@ export const BaseEntity = <T>() => {
 }
 
 export interface IEntity {
-  id: string
-  createdAt?: Date | null
-  updatedAt?: Date | null
-  deletedAt?: Date | null
+  readonly id: string
+  readonly createdAt?: Date | null
+  readonly updatedAt?: Date | null
+  readonly deletedAt?: Date | null
   toData(): unknown
 }
 

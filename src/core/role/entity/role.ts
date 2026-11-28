@@ -39,9 +39,9 @@ export const RoleEntitySchema = Schema.object({
 type Role = InferSchema<typeof RoleEntitySchema>
 
 export class RoleEntity extends BaseEntity<RoleEntity>() {
-  name!: Role['name']
+  readonly name!: Role['name']
 
-  permissions: PermissionEntity[] = []
+  readonly permissions: PermissionEntity[] = []
 
   constructor(entity: Role) {
     super(RoleEntitySchema)
@@ -61,7 +61,10 @@ export class RoleEntity extends BaseEntity<RoleEntity>() {
   }
 
   removePermission(predicate: PredicateType<PermissionEntity>): void {
-    this.permissions = this.permissions.filter((p) => !predicate(p))
+    this.set(
+      `permissions`,
+      this.permissions.filter((p) => !predicate(p))
+    )
   }
 
   hasAssociation(): void {

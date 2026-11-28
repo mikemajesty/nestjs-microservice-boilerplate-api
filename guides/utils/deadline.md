@@ -33,19 +33,21 @@ the receiving service's configured maximum.
 
 ## Where it's read
 
-[`TimeoutBudget.getDependencyTimeoutMs(deadline?)`](../../src/infra/database/timeout-budget.ts) centralizes the "pick the lower of the two" logic:
+[`TimeoutBudget.getDependencyTimeoutMs()`](../../src/utils/request/timeout-budget.ts) reads the current deadline and picks the lower of the two values. Use it when calling a dependency from a use case or repository:
 
 ```ts
-static getDependencyTimeoutMs(deadline?: RequestDeadline): number {
+static getDependencyTimeoutMs(): number {
+  const deadline = Deadline.getCurrent()
+
   if (!deadline) return TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
   return deadline.getTimeoutMs(TimeoutBudget.DEPENDENCY_TIMEOUT_MS)
 }
 ```
 
-It's consumed by both real integration points:
+The HTTP client applies the same rule with its own inputs:
 
-- [`HttpBuilder.execute()`](../../src/infra/http/http-builder.ts) — sets `TimeoutBudget.getDependencyTimeoutMs(getCurrentDeadline())` as the outbound request's Axios `timeout`, unless the caller set an explicit one via `.timeout(ms)`.
+- [`HttpBuilder.execute()`](../../src/infra/http/http-builder.ts) — bounds the outbound request's Axios `timeout` by `Deadline.getCurrent()`, using `deadline.getTimeoutMs(...)` over the configured timeout (an explicit `.timeout(ms)`, the instance default, or `DEPENDENCY_TIMEOUT_MS`).
 - [`AxiosUtils.canScheduleRetry`](../../src/utils/axios.ts) — bounds the retry budget by the remaining deadline, so retries stop once there isn't enough time left for another attempt to plausibly succeed before the inbound request itself times out. An explicit `retryBudgetMs` (set via `.retry({ retryBudgetMs })`) can only ever shrink this budget further, never extend it past the deadline.
 
 When there's no deadline in context — jobs, cron tasks, scripts, anything outside an inbound HTTP request — both call sites fall back to the static `TimeoutBudget.DEPENDENCY_TIMEOUT_MS` ceiling.
@@ -58,6 +60,15 @@ const deadline = Deadline.fromTimeout(5_000) // expires 5s from now
 deadline.remainingMs()      // milliseconds left, clamped to 0
 deadline.hasExpired()       // remainingMs() === 0
 deadline.getTimeoutMs(2_000) // min(remainingMs(), 2_000) — never exceeds either limit
+```
+
+The interceptor attaches the deadline to the request's async call chain, and any code inside that chain can read it back:
+
+```ts
+deadline.run(() => next.handle()) // RequestTimeoutInterceptor
+
+Deadline.getCurrent() // the current request's deadline, or undefined in jobs/cron/scripts
+TimeoutBudget.getDependencyTimeoutMs() // time left for a dependency call, capped at DEPENDENCY_TIMEOUT_MS
 ```
 
 `remainingMs()` is clamped to `0` rather than going negative, so `getTimeoutMs` always returns a value safe to pass straight to Axios or any other timeout-accepting API, with no extra validation needed at the call site.

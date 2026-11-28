@@ -209,7 +209,7 @@ The Use Case is the **orchestrator** — it knows **what** needs to happen, but 
 // 1️⃣ External imports first
 import { CreatedModel } from '@/infra/repository'
 import { ValidateSchema } from '@/utils/decorators'
-import { IDGeneratorUtils } from '@/utils/id-generator'
+import { UUIDUtils } from '@/utils/uuid'
 import { ApiTrancingInput } from '@/utils/request'
 import { IUsecase } from '@/utils/usecase'
 import { InferSchema } from '@/utils/schema'
@@ -234,7 +234,7 @@ export class CatCreateUsecase implements IUsecase {
   @ValidateSchema(CatCreateSchema)
   async execute(input: CatCreateInput, { tracing, user }: ApiTrancingInput): Promise<CatCreateOutput> {
     // 7️⃣ Business logic
-    const entity = new CatEntity({ id: IDGeneratorUtils.uuid(), ...input })
+    const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
 
     const created = await this.catRepository.create(entity.toData())
 
@@ -451,7 +451,7 @@ export class CatCreateUsecase implements IUsecase {
 
   @ValidateSchema(CatCreateSchema)
   async execute(input: CatCreateInput, { tracing, user }: ApiTrancingInput): Promise<CatCreateOutput> {
-    const entity = new CatEntity({ id: IDGeneratorUtils.uuid(), ...input })
+    const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
     const created = await this.catRepository.create(entity.toData())
     tracing.logEvent('cat-created', `cat created by: ${user.email}`)
     return created
@@ -459,7 +459,7 @@ export class CatCreateUsecase implements IUsecase {
 }
 ```
 
-> **Note:** `IDGeneratorUtils.uuid()` is optional if your Entity uses `ensureId()` in the constructor. See [Entity](./entity.md).
+> **Note:** `UUIDUtils.v4()` is optional if your Entity uses `ensureID()` in the constructor. See [Entity](./entity.md).
 
 ### GetById
 
