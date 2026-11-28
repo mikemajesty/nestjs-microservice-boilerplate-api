@@ -317,11 +317,11 @@ const toAxiosSizeLimit = (bytes: number, method: string): number => {
 
 type CustomAxiosError = {
   message: string
-  code?: string
-  response?: {
-    status?: number
-    data?: {
-      message?: string
+  code: string
+  response: {
+    status: number
+    data: {
+      message: string
     }
   }
 }

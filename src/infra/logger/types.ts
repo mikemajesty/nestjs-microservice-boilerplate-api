@@ -5,7 +5,7 @@ import { HttpLogger, Options, ReqId } from 'pino-http'
 import { BaseException, ParametersType } from '@/utils/exception'
 import { TraceIdField } from '@/utils/request'
 
-export type MessageInputType = {
+export type LogMessageOptions = {
   message: string
   metadata?: Omit<ParametersType, `code` | `context`> & {
     code?: ParametersType[`code`]

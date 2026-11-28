@@ -54,7 +54,8 @@ export class RequestTimeoutInterceptor implements NestInterceptor {
                       metadata: {
                         context: RequestTimeoutInterceptor.name,
                         details: [`timeoutMs: ${finalTimeout}`],
-                        code: 'REQUEST_TIMEOUT'
+                        code: 'REQUEST_TIMEOUT',
+                        cause: err
                       }
                     })
                 )

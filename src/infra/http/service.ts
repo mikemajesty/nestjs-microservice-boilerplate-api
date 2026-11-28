@@ -70,7 +70,12 @@ export class HttpService implements IHttpAdapter {
     if (unlimited.length) {
       this.loggerService.warn({
         message: 'HTTP request without payload size limit',
-        metadata: { unlimited, url: config.url, method: config.method?.toUpperCase() }
+        metadata: {
+          code: 'HTTP_PAYLOAD_LIMIT_DISABLED',
+          unlimited,
+          url: config.url,
+          method: config.method?.toUpperCase()
+        }
       })
     }
 

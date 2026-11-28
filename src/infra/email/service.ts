@@ -56,7 +56,7 @@ export class EmailService implements IEmailAdapter {
 export type SendEmailInput = {
   subject: string
   email: string
-  template: string
+  template: `reset-password` | `reque-reset-password` | 'welcome'
   payload: object
 }
 

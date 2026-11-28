@@ -17,7 +17,7 @@ const RESPONSE_SIZE_EXCEEDED_REGEX = /maxContentLength size of -?\d+ exceeded/
 
 const REQUEST_SIZE_EXCEEDED_REGEX = /Request body larger than maxBodyLength limit/
 
-// ← AJUSTE 3: fração máxima do budget restante que um único backoff pode consumir.
+// Largest share of the remaining retry budget that a single backoff delay may use.
 const RETRY_DELAY_BUDGET_FRACTION = 0.8
 
 export type PayloadLimit = 'request' | 'response'
@@ -94,25 +94,9 @@ export class AxiosUtils {
       retries: 0,
       retryBudgetMs: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
 
+      // `canScheduleRetry` (called from `retryCondition`) already picked the delay that fits the budget.
       retryDelay: (retryCount: number, error: AxiosError | CustomAxiosError) => {
-        const axiosError = error as CustomAxiosError
-        const statusText = ObjectUtils.reach(axiosError, (e) => e.response.data.message)
-
-        const status = this.extractErrorStatus(axiosError)
-
-        logger.warn({
-          message: `Retrying request: attempt ${retryCount}`,
-          metadata: {
-            statusText: statusText ?? error.message,
-            status,
-            url: error.config?.url,
-            method: error.config?.method?.toUpperCase()
-          }
-        })
-
-        const scheduledDelay = axiosError.config?.['axios-retry']?.nextRetryDelayMs
-
-        return scheduledDelay ?? this.getRetryDelay(retryCount)
+        return error.config?.['axios-retry']?.nextRetryDelayMs ?? this.getRetryDelay(retryCount)
       },
 
       retryCondition: (error) => {
@@ -131,13 +115,21 @@ export class AxiosUtils {
         return this.canScheduleRetry(error, logger)
       },
 
+      // Runs once per retry, after the delay is chosen and before waiting for it.
       onRetry: (retryCount, error, requestConfig) => {
+        const axiosError = error as CustomAxiosError
+        const delayMs = requestConfig['axios-retry']?.nextRetryDelayMs
+
         logger.warn({
           message: `Retry scheduled: attempt ${retryCount}`,
           metadata: {
+            code: 'HTTP_RETRY_SCHEDULED',
+            cause: this.toLogCause(error),
+            delayMs: delayMs === undefined ? undefined : Math.round(delayMs),
+            status: this.extractErrorStatus(axiosError),
+            statusText: ObjectUtils.reach(axiosError, (e) => e.response.data.message) ?? error.message,
             url: requestConfig.url,
-            method: requestConfig.method,
-            status: this.extractErrorStatus(error as CustomAxiosError)
+            method: requestConfig.method?.toUpperCase()
           }
         })
       },
@@ -146,8 +138,10 @@ export class AxiosUtils {
         logger.warn({
           message: `All retry attempts failed after ${retryCount} retries`,
           metadata: {
+            code: 'HTTP_RETRY_ATTEMPTS_EXHAUSTED',
+            cause: this.toLogCause(error),
             url: error.config?.url,
-            method: error.config?.method,
+            method: error.config?.method?.toUpperCase(),
             status: this.extractErrorStatus(error as CustomAxiosError)
           }
         })
@@ -184,8 +178,7 @@ export class AxiosUtils {
     return deadline ? Math.min(remainingBudget, deadline.remainingMs()) : remainingBudget
   }
 
-  // ← AJUSTE 3 (revertido): delay natural, sem cap. O cap é aplicado em `canScheduleRetry`,
-  // DEPOIS de decidir se o delay natural cabe no budget.
+  // Natural backoff with full jitter, uncapped. `canScheduleRetry` caps it after checking that it fits the budget.
   private static getRetryDelay = (retryCount: number): number => {
     return Math.random() * this.getRetryDelayMaximum(retryCount)
   }
@@ -200,32 +193,42 @@ export class AxiosUtils {
     const retryAfter = AxiosUtils.parseRetryAfterMs(error.response?.headers?.['retry-after'])
     const naturalDelay = retryAfter ?? this.getRetryDelay((retryConfig?.retryCount ?? 0) + 1)
 
-    // ← AJUSTE 3: viabilidade é decidida pelo delay NATURAL, não pelo cap.
-    // Se o backoff natural não cabe no budget, não agenda — preserva o comportamento
-    // observável (e os testes de timing que codificam essa semântica).
+    // Whether a retry is worth scheduling is decided by the natural delay, not the capped one:
+    // if the natural backoff does not fit the remaining budget, give up instead of retrying early.
     if (naturalDelay >= remainingBudget) {
       logger.warn({
         message: 'Retry budget exhausted',
         metadata: {
+          code: 'HTTP_RETRY_BUDGET_EXHAUSTED',
+          cause: this.toLogCause(error),
           remainingBudget,
           nextRetryDelay: naturalDelay,
           retryAfter,
           url: error.config?.url,
-          method: error.config?.method
+          method: error.config?.method?.toUpperCase()
         }
       })
       return false
     }
 
-    // ← AJUSTE 3: só agora aplica o cap — o delay cabe, mas não deve consumir >80% do budget.
+    // The delay fits; cap it so a single wait never takes more than RETRY_DELAY_BUDGET_FRACTION of the budget.
     const scheduledDelay = Math.min(naturalDelay, remainingBudget * RETRY_DELAY_BUDGET_FRACTION)
     if (retryConfig) retryConfig.nextRetryDelayMs = scheduledDelay
 
     return true
   }
 
-  // ← AJUSTE 4: público (era private) para reuso no filter de entrada (`Retryability`).
-  // RFC 9110: delay in seconds or an HTTP-date.
+  // Never log the AxiosError itself: its toJSON includes `config`, with request headers
+  // (the propagated `authorization`, cookies, API keys) and the body. `code` explains
+  // network failures (ECONNRESET, ETIMEDOUT, ...) that have no HTTP status.
+  private static toLogCause = (error: AxiosError): Pick<AxiosError, 'name' | 'message' | 'code' | 'stack'> => ({
+    name: error.name,
+    message: error.message,
+    code: error.code,
+    stack: error.stack
+  })
+
+  // Parses a `Retry-After` header (RFC 9110): delay in seconds or an HTTP-date.
   static parseRetryAfterMs = (header: unknown): number | undefined => {
     if (typeof header !== 'string' || !header.trim()) return undefined
 

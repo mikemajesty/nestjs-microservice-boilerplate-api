@@ -276,23 +276,30 @@ Internally, the builder writes to the Axios request config:
 
 ## Retry logs
 
-During retry calculation:
+All retry logs are `warn` and carry the request's `traceid`.
 
-```text
-Retrying request: attempt 1
-```
-
-When a retry is scheduled:
+Once per retry, before waiting:
 
 ```text
 Retry scheduled: attempt 1
+metadata: { code: 'HTTP_RETRY_SCHEDULED', cause, delayMs, status, statusText, url, method }
+```
+
+When the next delay does not fit the remaining budget, the retry is skipped:
+
+```text
+Retry budget exhausted
+metadata: { code: 'HTTP_RETRY_BUDGET_EXHAUSTED', cause, remainingBudget, nextRetryDelay, retryAfter, url, method }
 ```
 
 When all retries fail:
 
 ```text
 All retry attempts failed after 3 retries
+metadata: { code: 'HTTP_RETRY_ATTEMPTS_EXHAUSTED', cause, url, method, status }
 ```
+
+`code` identifies the event, so logs can be filtered or alerted on without matching the message text. `cause` is `{ name, message, code, stack }` of the failed attempt. `cause.code` is the Axios/Node error code (`ECONNRESET`, `ETIMEDOUT`, ...), which explains network failures that have no HTTP status. The `AxiosError` itself is never logged: its `toJSON` includes the request config, with headers such as `authorization` and the body.
 
 ## Related
 

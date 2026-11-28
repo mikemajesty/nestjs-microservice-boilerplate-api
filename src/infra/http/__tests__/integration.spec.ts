@@ -241,6 +241,38 @@ describe(HttpService.name, () => {
       expect(server.attempts).toHaveLength(3)
     })
 
+    test('when a retry is scheduled, should log it once with the delay', async () => {
+      server.replyWith({ status: 503 }).alwaysReply({ status: 200, body: { ok: true } })
+
+      await http.request().get(server.url).retry({ retries: 1 }).execute()
+
+      const retryLogs = jest
+        .mocked(logger.warn)
+        .mock.calls.filter(([log]) => String(log?.message).startsWith('Retry scheduled'))
+      expect(retryLogs).toHaveLength(1)
+      expect(retryLogs[0][0]).toMatchObject({
+        message: 'Retry scheduled: attempt 1',
+        metadata: { code: 'HTTP_RETRY_SCHEDULED', delayMs: expect.any(Number), status: 503, method: 'GET' }
+      })
+    })
+
+    test('when a retry is logged, should not leak request headers or body in the cause', async () => {
+      server.replyWith({ status: 503 }).alwaysReply({ status: 200, body: { ok: true } })
+
+      await http
+        .request()
+        .post(server.url, { password: 'secret-password' })
+        .header('authorization', 'Bearer secret-token')
+        .retry({ retries: 1 })
+        .execute()
+
+      const retryLog = jest
+        .mocked(logger.warn)
+        .mock.calls.find(([log]) => String(log?.message).startsWith('Retry scheduled'))?.[0]
+      expect(retryLog?.metadata?.cause).toMatchObject({ name: 'AxiosError', message: expect.any(String) })
+      expect(JSON.stringify(retryLog)).not.toMatch(/secret-token|secret-password/)
+    })
+
     test('when the connection resets, should retry the request', async () => {
       server.replyWith({ destroySocket: true }).alwaysReply({ status: 200, body: { ok: true } })
 
@@ -558,9 +590,7 @@ describe(HttpService.name, () => {
       server.alwaysReply({ status: 200, delayMs: 1500 })
 
       const { elapsedMs } = await measure(() =>
-        Deadline.fromTimeout(400).run(() =>
-          captureError(http.request().get(server.url).timeout(3000).execute())
-        )
+        Deadline.fromTimeout(400).run(() => captureError(http.request().get(server.url).timeout(3000).execute()))
       )
 
       expect(elapsedMs).toBeLessThan(400 + TIMING_TOLERANCE_MS)

@@ -25,7 +25,7 @@ import {
   AppLoggerRequest,
   AppLoggerResponse,
   ErrorType,
-  MessageInputType
+  LogMessageOptions
 } from './types'
 
 const DATE_FORMAT = 'yyyy-MM-dd HH:mm:ss'
@@ -76,17 +76,17 @@ export class LoggerService implements ILoggerAdapter {
     LoggerService.log(message)
   }
 
-  debug({ message, metadata = {} }: MessageInputType): void {
+  debug({ message, metadata = {} }: LogMessageOptions): void {
     const logMetadata = this.getLogMetadata(metadata)
     this.logger.logger.debug([logMetadata, gray(message)].find(Boolean), gray(message))
   }
 
-  info({ message, metadata = {} }: MessageInputType): void {
+  info({ message, metadata = {} }: LogMessageOptions): void {
     const logMetadata = this.getLogMetadata(metadata)
     this.logger.logger.info([logMetadata, message].find(Boolean), message)
   }
 
-  warn(input: MessageInputType): void {
+  warn(input: LogMessageOptions): void {
     const { message, metadata = {} } = input
     const logMetadata = this.getLogMetadata(metadata)
     const finalMessage = typeof input === 'string' ? input : message
@@ -288,7 +288,7 @@ export class LoggerService implements ILoggerAdapter {
     return requestTraceId ?? error[TRACEID_HEADER]
   }
 
-  private getLogMetadata(metadata: MessageInputType['metadata'] = {}): NonNullable<MessageInputType['metadata']> {
+  private getLogMetadata(metadata: LogMessageOptions['metadata'] = {}): NonNullable<LogMessageOptions['metadata']> {
     const traceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
 
     return {
