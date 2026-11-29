@@ -217,7 +217,7 @@ type Model = RoleSchema & RoleEntity
   useFactory: (repository: Repository<RoleSchema & RoleEntity>) => {
     return new RoleRepository(repository)
   },
-  inject: [getRepositoryToken(RoleSchema)]
+  inject: [new RoleSchema().repository()]
 }
 ```
 

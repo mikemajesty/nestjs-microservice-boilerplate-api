@@ -1,6 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database.md
  */
+import { getRepositoryToken } from '@nestjs/typeorm'
 import {
   BaseEntity,
   Column,
@@ -16,6 +17,9 @@ import {
   UpdateDateColumn
 } from 'typeorm'
 
+import { AnyFunction, IPostgresSchema } from '@/utils/types'
+
+import { PostgresConnectionName } from '../../enum'
 import { RoleSchema } from './role'
 import { UserPasswordSchema } from './user-password'
 
@@ -33,7 +37,7 @@ import { UserPasswordSchema } from './user-password'
 @Index('idx_users_active_all', ['id', 'name', 'email', 'createdAt'], {
   where: '"deleted_at" IS NULL'
 })
-export class UserSchema extends BaseEntity {
+export class UserSchema extends BaseEntity implements IPostgresSchema {
   @Column({ type: 'uuid', primary: true })
   id!: string
 
@@ -59,4 +63,8 @@ export class UserSchema extends BaseEntity {
 
   @DeleteDateColumn({ nullable: true })
   deletedAt!: Date
+
+  repository(): AnyFunction | string {
+    return getRepositoryToken(UserSchema, PostgresConnectionName.POSTGRES)
+  }
 }

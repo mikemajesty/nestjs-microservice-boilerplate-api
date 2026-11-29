@@ -3,7 +3,7 @@
  */
 import { Module } from '@nestjs/common'
 import { DiscoveryModule } from '@nestjs/core'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 
 import { PermissionEntity } from '@/core/permission/entity/permission'
@@ -48,7 +48,7 @@ import { RoutesExplorer } from './routes'
       useFactory: (repository: Repository<PermissionSchema & PermissionEntity>) => {
         return new PermissionRepository(repository)
       },
-      inject: [getRepositoryToken(PermissionSchema, PostgresConnectionName.POSTGRES)]
+      inject: [new PermissionSchema().repository()]
     },
     {
       provide: IPermissionCreate,

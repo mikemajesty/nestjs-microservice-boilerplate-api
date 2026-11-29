@@ -213,7 +213,7 @@ The Module binds the abstract `ICatRepository` to the concrete `CatRepository`:
   useFactory: (repository: Repository<UserSchema & UserEntity>) => {
     return new UserRepository(repository)
   },
-  inject: [getRepositoryToken(UserSchema)]
+  inject: [new UserSchema().repository()]
 }
 ```
 

@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/module.md
  */
 import { Module } from '@nestjs/common'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
@@ -51,7 +51,7 @@ import { RoleRepository } from './repository'
       useFactory: (repository: Repository<RoleSchema & RoleEntity>) => {
         return new RoleRepository(repository)
       },
-      inject: [getRepositoryToken(RoleSchema, PostgresConnectionName.POSTGRES)]
+      inject: [new RoleSchema().repository()]
     },
     {
       provide: IRoleCreate,

@@ -1,3 +1,4 @@
+import { getRepositoryToken } from '@nestjs/typeorm'
 import {
   BaseEntity,
   Column,
@@ -12,7 +13,9 @@ import {
 } from 'typeorm'
 
 import { RoleEnum } from '@/core/role/entity/role'
+import { AnyFunction, IPostgresSchema } from '@/utils/types'
 
+import { PostgresConnectionName } from '../../enum'
 import { PermissionSchema } from './permission'
 
 @Entity({ name: 'roles' })
@@ -25,7 +28,7 @@ import { PermissionSchema } from './permission'
 @Index('idx_roles_active_name', ['name', 'id', 'createdAt'], {
   where: '"deleted_at" IS NULL'
 })
-export class RoleSchema extends BaseEntity {
+export class RoleSchema extends BaseEntity implements IPostgresSchema {
   @Column({ type: 'uuid', primary: true })
   id!: string
 
@@ -44,4 +47,8 @@ export class RoleSchema extends BaseEntity {
 
   @DeleteDateColumn({ nullable: true })
   deletedAt!: Date
+
+  repository(): AnyFunction | string {
+    return getRepositoryToken(RoleSchema, PostgresConnectionName.POSTGRES)
+  }
 }

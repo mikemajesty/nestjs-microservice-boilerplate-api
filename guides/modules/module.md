@@ -147,7 +147,7 @@ For PostgreSQL, use the standard `TypeOrmModule.forFeature()`:
       useFactory: (repository: Repository<UserSchema & UserEntity>) => {
         return new UserRepository(repository)
       },
-      inject: [getRepositoryToken(UserSchema)]
+      inject: [new UserSchema().repository()]
     },
     // ...
   ]
@@ -250,12 +250,12 @@ its own instance).
 
 ### Pitfalls
 
-| Don't | Why |
-|-------|-----|
-| `abstract class IHealthCacheAdapter extends ICacheAdapter` | Inherits **every** abstract method (`eval`, `multiExec`...). The implementation lacks some of them, so it only fits with a cast |
-| `abstract class X {}` + `interface X extends Pick<ICacheAdapter, ...>` | Class/interface declaration merging is rejected by `@typescript-eslint/no-unsafe-declaration-merging` |
-| `{ provide: IHealthCacheAdapter, useExisting: ICacheAdapter }` | Inside this module `ICacheAdapter` resolves to whatever was imported (here, **Redis**), not to the implementation you wanted |
-| Import `CacheMemoryModule` to get the memory instance | Brings back the token clash this pattern avoids |
+| Don't                                                                  | Why                                                                                                                             |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `abstract class IHealthCacheAdapter extends ICacheAdapter`             | Inherits **every** abstract method (`eval`, `multiExec`...). The implementation lacks some of them, so it only fits with a cast |
+| `abstract class X {}` + `interface X extends Pick<ICacheAdapter, ...>` | Class/interface declaration merging is rejected by `@typescript-eslint/no-unsafe-declaration-merging`                           |
+| `{ provide: IHealthCacheAdapter, useExisting: ICacheAdapter }`         | Inside this module `ICacheAdapter` resolves to whatever was imported (here, **Redis**), not to the implementation you wanted    |
+| Import `CacheMemoryModule` to get the memory instance                  | Brings back the token clash this pattern avoids                                                                                 |
 
 ### When to use it
 
@@ -360,7 +360,7 @@ export class CatModule implements NestModule {
 
 ```typescript
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 
 import { IUserRepository } from '@/core/user/repository/user'
@@ -386,7 +386,7 @@ import { UserRepository } from './repository'
       useFactory: (repository: Repository<UserSchema & UserEntity>) => {
         return new UserRepository(repository)
       },
-      inject: [getRepositoryToken(UserSchema)]
+      inject: [new UserSchema().repository()]
     },
     {
       provide: IUserCreateAdapter,

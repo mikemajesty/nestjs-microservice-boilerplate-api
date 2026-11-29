@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/module.md
  */
 import { Module } from '@nestjs/common'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 
 import { ResetPasswordEntity } from '@/core/reset-password/entity/reset-password'
@@ -40,7 +40,7 @@ import { ResetPasswordRepository } from './repository'
       useFactory: (repository: Repository<ResetPasswordSchema & ResetPasswordEntity>) => {
         return new ResetPasswordRepository(repository)
       },
-      inject: [getRepositoryToken(ResetPasswordSchema, PostgresConnectionName.POSTGRES)]
+      inject: [new ResetPasswordSchema().repository()]
     },
     {
       provide: ISendEmailResetPassword,
