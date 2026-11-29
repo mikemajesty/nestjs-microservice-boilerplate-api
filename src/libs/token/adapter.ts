@@ -1,7 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/libs/token.md
  */
-import { TokenDecodeInput, TokenSignInput, TokenSignOutput, TokenVerifyInput } from './service'
+
+import type { TokenDecodeInput, TokenSignInput, TokenSignOutput, TokenVerifyInput } from './types'
 
 export abstract class ITokenAdapter {
   abstract refreshSecret: string

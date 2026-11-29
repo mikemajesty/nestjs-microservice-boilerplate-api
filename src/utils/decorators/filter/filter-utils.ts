@@ -3,7 +3,7 @@ import { Types } from 'mongoose'
 import { ApiBadRequestException } from '@/utils/exception'
 import { MongoUtils } from '@/utils/mongoose'
 
-import { AllowedFilter } from '../types'
+import type { AllowedFilter } from '../types'
 
 export const convertFilterValue = (input: Pick<AllowedFilter<unknown>, 'format'> & { value: unknown }) => {
   if (input.format === 'String') {

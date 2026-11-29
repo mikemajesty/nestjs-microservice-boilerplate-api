@@ -1,10 +1,10 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/types.md
  */
-import { Connection, PaginateModel } from 'mongoose'
-import { z } from 'zod'
+import type { Connection, PaginateModel } from 'mongoose'
+import type { z } from 'zod'
 
-import { IEntity } from './domain'
+import type { IEntity } from './domain'
 
 type Equals<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false
 

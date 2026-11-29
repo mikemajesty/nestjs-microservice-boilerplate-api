@@ -5,17 +5,19 @@ import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEntitySchema, RoleNotFoundException } from '@/core/role/entity/role'
-import { ISessionAdapter, SessionRotateInput } from '@/libs/session'
+import type { SessionRotateInput } from '@/libs/session';
+import { ISessionAdapter } from '@/libs/session'
 import { IRefreshToken } from '@/modules/login/interfaces'
 import { ApiUnauthorizedException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
 import { UserEntity, UserEntitySchema, UserNotFoundException } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
-import { RefreshTokenInput, RefreshTokenOutput, RefreshTokenUsecase } from '../user-refresh-token'
+import type { RefreshTokenInput, RefreshTokenOutput} from '../user-refresh-token';
+import { RefreshTokenUsecase } from '../user-refresh-token'
 
 describe(RefreshTokenUsecase.name, () => {
   let usecase: IRefreshToken

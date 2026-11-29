@@ -5,7 +5,8 @@ import { z } from 'zod'
 
 import { LoggerService } from '@/infra/logger'
 
-import { Locale, SupportedLocale } from './locale'
+import type { SupportedLocale } from './locale';
+import { Locale } from './locale'
 
 const zodLocaleErrors = {
   'en-US': z.locales.en().localeError,

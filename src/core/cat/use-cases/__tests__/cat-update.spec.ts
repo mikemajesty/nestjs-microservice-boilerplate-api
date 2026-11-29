@@ -5,14 +5,15 @@ import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
-import { UpdatedModel } from '@/infra/repository'
+import type { UpdatedModel } from '@/infra/repository'
 import { ICatUpdate } from '@/modules/cat/interfaces'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
-import { CatUpdateInput, CatUpdateUsecase } from '../cat-update'
+import type { CatUpdateInput} from '../cat-update';
+import { CatUpdateUsecase } from '../cat-update'
 
 describe(CatUpdateUsecase.name, () => {
   let usecase: ICatUpdate

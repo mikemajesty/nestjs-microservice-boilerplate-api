@@ -2,11 +2,11 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/timeout-budget.md
  */
 
-import { ApiInternalServerException } from '@/utils/exception'
+import { ApiBadGatewayException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
-import { Deadline } from '@/utils/request/deadline'
 
 import { SecretsSchema } from '../../infra/secrets/schema'
+import { Deadline } from './deadline'
 
 export class TimeoutBudget {
   private static readonly DEPENDENCY_SAFETY_MARGIN_MS = 1000
@@ -39,10 +39,11 @@ export class TimeoutBudget {
       const dependencyTimeoutName = ObjectUtils.nameOf<typeof TimeoutBudget>('DEPENDENCY_TIMEOUT_MS')
       const requestTimeoutName = ObjectUtils.nameOf<typeof TimeoutBudget>('HTTP_REQUEST_TIMEOUT_MS')
 
-      throw new TimeoutBudgetException({
+      throw new ApiBadGatewayException({
         message:
           `timeout-budget: ${dependencyTimeoutName} (${dependencyTimeoutMs}) must be lower than ${requestTimeoutName} (${TimeoutBudget[requestTimeoutName]}). ` +
-          `adjust ${requestTimeoutName} or the dependency safety margin.`
+          `adjust ${requestTimeoutName} or the dependency safety margin.`,
+        metadata: { code: 'TIMEOUT_BUDGET' }
       })
     }
 
@@ -62,12 +63,5 @@ export class TimeoutBudget {
     if (!deadline) return TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
     return deadline.getTimeoutMs(TimeoutBudget.DEPENDENCY_TIMEOUT_MS)
-  }
-}
-
-export class TimeoutBudgetException extends ApiInternalServerException {
-  static readonly code = 'TIMEOUT_BUDGET'
-  constructor({ message }: { message: string }) {
-    super({ message, metadata: { code: TimeoutBudgetException.code } })
   }
 }

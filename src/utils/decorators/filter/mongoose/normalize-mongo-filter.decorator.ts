@@ -1,8 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/decorators/normalize-mongo-filter.md
  */
-import { IEntity } from '@/utils/domain'
-import { FilterQuery } from '@/utils/mongoose'
+import type { IEntity } from '@/utils/domain'
+import type { FilterQuery } from '@/utils/mongoose'
 
 export function NormalizeMongoFilter() {
   return (target: unknown, propertyKey: string, descriptor: PropertyDescriptor) => {

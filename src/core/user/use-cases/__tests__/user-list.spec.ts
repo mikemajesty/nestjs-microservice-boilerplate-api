@@ -10,7 +10,8 @@ import { TestUtils } from '@/utils/test/utils'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
-import { UserListOutput, UserListSchema, UserListUsecase } from '../user-list'
+import type { UserListOutput} from '../user-list';
+import { UserListSchema, UserListUsecase } from '../user-list'
 
 describe(UserListUsecase.name, () => {
   let usecase: IUserList

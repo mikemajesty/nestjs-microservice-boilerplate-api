@@ -4,15 +4,16 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import { CreatedModel } from '@/infra/repository'
+import type { CreatedModel } from '@/infra/repository'
 import { ICatCreate } from '@/modules/cat/interfaces'
 import { ApiInternalServerException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { CatEntity, CatEntitySchema } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
-import { CatCreateInput, CatCreateUsecase } from '../cat-create'
+import type { CatCreateInput} from '../cat-create';
+import { CatCreateUsecase } from '../cat-create'
 
 describe(CatCreateUsecase.name, () => {
   let usecase: ICatCreate

@@ -7,17 +7,18 @@ import { Test } from '@nestjs/testing'
 import { PermissionEntity, PermissionHasAssociationException } from '@/core/permission/entity/permission'
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ICacheAsideAdapter } from '@/infra/cache/aside/adapter'
-import { CreatedModel } from '@/infra/repository'
+import type { CreatedModel } from '@/infra/repository'
 import { IRoleAddPermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEntitySchema } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
 import { RoleAddPermissionUsecase } from '../role-add-permission'
-import { RoleAddPermissionInput, RoleAddPermissionSchema } from './../role-add-permission'
+import type { RoleAddPermissionInput} from './../role-add-permission';
+import { RoleAddPermissionSchema } from './../role-add-permission'
 
 describe(RoleAddPermissionUsecase.name, () => {
   let usecase: IRoleAddPermission

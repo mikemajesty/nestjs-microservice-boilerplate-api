@@ -1,5 +1,6 @@
 import { BaseEntity } from '@/utils/domain'
-import { InferSchema, Schema } from '@/utils/schema'
+import type { InferSchema} from '@/utils/schema';
+import { Schema } from '@/utils/schema'
 
 export enum IdempotencyStatusEnum {
   PROCESSING = 'PROCESSING',

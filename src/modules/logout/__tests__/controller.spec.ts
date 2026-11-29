@@ -3,19 +3,20 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import { INestApplication } from '@nestjs/common'
+import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
-import { LoginOutput } from '@/core/user/use-cases/user-login'
+import type { LoginOutput } from '@/core/user/use-cases/user-login'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { LoginModule } from '@/modules/login/module'
-import { ApiForbiddenException, ApiUnauthorizedException, BaseException } from '@/utils/exception'
+import type { BaseException } from '@/utils/exception';
+import { ApiForbiddenException, ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
 import {

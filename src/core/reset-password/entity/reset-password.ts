@@ -1,9 +1,11 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
-import { UserEntity, UserEntitySchema } from '@/core/user/entity/user'
+import type { UserEntity} from '@/core/user/entity/user';
+import { UserEntitySchema } from '@/core/user/entity/user'
 import { BaseEntity } from '@/utils/domain'
-import { InferSchema, Schema } from '@/utils/schema'
+import type { InferSchema} from '@/utils/schema';
+import { Schema } from '@/utils/schema'
 
 const ID = Schema.uuid()
 const Token = Schema.string().min(1).trim()

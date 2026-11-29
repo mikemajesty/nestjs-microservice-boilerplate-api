@@ -3,7 +3,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import { INestApplication } from '@nestjs/common'
+import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import jwt from 'jsonwebtoken'
 import request from 'supertest'
@@ -13,10 +13,10 @@ import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
-import { TokenSignOutput } from '@/libs/token'
+import type { TokenSignOutput } from '@/libs/token'
 import { ITokenAdapter } from '@/libs/token/adapter'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
-import { UserRequest } from '@/utils/request'
+import type { UserRequest } from '@/utils/request'
 import { MockInfraUtils } from '@/utils/test'
 import {
   ResetPasswordFixture,

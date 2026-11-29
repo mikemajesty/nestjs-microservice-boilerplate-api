@@ -1,11 +1,11 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/http.md
  */
-import { AxiosRequestConfig } from 'axios'
+import type { AxiosRequestConfig } from 'axios'
 
-import { BaseZodType, InferSchema } from '@/utils/schema'
+import type { BaseZodType, InferSchema } from '@/utils/schema'
 
-import { HttpData, HttpRetryInput } from './types'
+import type { HttpData, HttpRetryInput } from './types'
 
 export abstract class IHttpAdapter {
   /**

@@ -4,7 +4,8 @@
 import 'dotenv/config'
 
 import path from 'path'
-import { DataSource, DataSourceOptions } from 'typeorm'
+import type { DataSourceOptions } from 'typeorm'
+import { DataSource } from 'typeorm'
 
 import { name } from '../../../../package.json'
 import { SnakeNamingStrategy } from '../../repository/utils'

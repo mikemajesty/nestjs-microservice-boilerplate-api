@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/logger.md
  */
-import { AppHttpLogger, ErrorType, LogLevelEnum, LogMessageOptions } from './types'
+import type { AppHttpLogger, ErrorType, LogLevelEnum, LogMessageOptions } from './types'
 
 export abstract class ILoggerAdapter<T extends AppHttpLogger = AppHttpLogger> {
   abstract logger: T

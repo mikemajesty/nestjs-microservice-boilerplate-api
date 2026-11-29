@@ -7,15 +7,16 @@ import { Test } from '@nestjs/testing'
 import { RoleEntity } from '@/core/role/entity/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ILoggerAdapter } from '@/infra/logger'
-import { UpdatedModel } from '@/infra/repository'
+import type { UpdatedModel } from '@/infra/repository'
 import { IPermissionUpdate } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
-import { PermissionUpdateInput, PermissionUpdateSchema, PermissionUpdateUsecase } from '../permission-update'
+import type { PermissionUpdateInput} from '../permission-update';
+import { PermissionUpdateSchema, PermissionUpdateUsecase } from '../permission-update'
 import { PermissionEntity, PermissionEntitySchema } from './../../entity/permission'
 
 describe(PermissionUpdateUsecase.name, () => {

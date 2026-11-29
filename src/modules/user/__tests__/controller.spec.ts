@@ -3,20 +3,20 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import { INestApplication } from '@nestjs/common'
+import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { Redis } from 'ioredis'
+import type { Redis } from 'ioredis'
 import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
-import { RoleEnum } from '@/core/role/entity/role'
+import type { RoleEnum } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
-import { UserChangePasswordInput } from '@/core/user/use-cases/user-change-password'
-import { UserCreateInput, UserCreateOutput } from '@/core/user/use-cases/user-create'
-import { UserGetByIdOutput } from '@/core/user/use-cases/user-get-by-id'
-import { UserListOutput } from '@/core/user/use-cases/user-list'
-import { UserUpdateInput, UserUpdateOutput } from '@/core/user/use-cases/user-update'
+import type { UserChangePasswordInput } from '@/core/user/use-cases/user-change-password'
+import type { UserCreateInput, UserCreateOutput } from '@/core/user/use-cases/user-create'
+import type { UserGetByIdOutput } from '@/core/user/use-cases/user-get-by-id'
+import type { UserListOutput } from '@/core/user/use-cases/user-list'
+import type { UserUpdateInput, UserUpdateOutput } from '@/core/user/use-cases/user-update'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
@@ -24,7 +24,7 @@ import { ITokenAdapter } from '@/libs/token/adapter'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
-import { UserRequest } from '@/utils/request'
+import type { UserRequest } from '@/utils/request'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,

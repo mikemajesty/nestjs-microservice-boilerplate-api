@@ -4,7 +4,8 @@
 import { BaseEntity } from '@/utils/domain'
 import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import { PasswordUtils } from '@/utils/password'
-import { InferSchema, Schema } from '@/utils/schema'
+import type { InferSchema} from '@/utils/schema';
+import { Schema } from '@/utils/schema'
 
 const ID = Schema.uuid()
 const Password = Schema.string()

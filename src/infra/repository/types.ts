@@ -1,9 +1,9 @@
-import { ClientSession, ObjectId } from 'mongoose'
-import { EntityManager } from 'typeorm'
+import type { ClientSession, ObjectId } from 'mongoose'
+import type { EntityManager } from 'typeorm'
 
-import { IEntity } from '@/utils/domain'
-import { FieldQuery, FilterQuery } from '@/utils/mongoose'
-import { AnyFunction } from '@/utils/types'
+import type { IEntity } from '@/utils/domain'
+import type { FieldQuery, FilterQuery } from '@/utils/mongoose'
+import type { AnyFunction } from '@/utils/types'
 
 export type UpdatedModel = {
   matchedCount: number

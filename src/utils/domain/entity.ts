@@ -5,8 +5,8 @@ import 'reflect-metadata'
 
 import { DateUtils } from '../date'
 import { ApiUnprocessableEntityException } from '../exception'
-import { BaseZodType } from '../schema'
-import { EntityKeys, EntityProperties, MakePartial } from '../types'
+import type { BaseZodType } from '../schema'
+import type { EntityKeys, EntityProperties, MakePartial } from '../types'
 import { UUIDUtils } from '../uuid'
 
 const normalizeID = (entity: { _id?: string; id?: string }) => {

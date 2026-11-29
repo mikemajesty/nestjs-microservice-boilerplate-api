@@ -6,18 +6,19 @@ import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { LoggerModule } from '@/infra/logger'
-import { CreatedModel } from '@/infra/repository'
+import type { CreatedModel } from '@/infra/repository'
 import { ISessionAdapter } from '@/libs/session'
 import { IUserChangePassword } from '@/modules/user/interfaces'
 import { ApiBadRequestException, ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { PasswordFixture } from '@/utils/test/e2e'
 import { TestUtils } from '@/utils/test/utils'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
-import { UserChangePasswordInput, UserChangePasswordSchema, UserChangePasswordUsecase } from '../user-change-password'
+import type { UserChangePasswordInput} from '../user-change-password';
+import { UserChangePasswordSchema, UserChangePasswordUsecase } from '../user-change-password'
 
 describe(UserChangePasswordUsecase.name, () => {
   let usecase: IUserChangePassword

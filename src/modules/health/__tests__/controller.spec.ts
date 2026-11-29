@@ -5,11 +5,11 @@
  */
 import { getConnectionToken } from '@nestjs/mongoose'
 import { Test } from '@nestjs/testing'
-import { Redis } from 'ioredis'
+import type { Redis } from 'ioredis'
 import request from 'supertest'
 
 import { ICacheAdapter } from '@/infra/cache'
-import { CacheMemoryService } from '@/infra/cache/memory'
+import type { CacheMemoryService } from '@/infra/cache/memory'
 import { MongoConnectionName } from '@/infra/database'
 import { MongoDatabaseModule } from '@/infra/database/mongo'
 import { ILoggerAdapter } from '@/infra/logger'
@@ -22,7 +22,7 @@ import { TestEnd2EndUtils, TestMongoContainer, TestPostgresContainer, TestRedisC
 import { HealthController } from '../controller'
 import { IHealthAdapter, IHealthCacheAdapter } from '../interfaces'
 import { HealthModule } from '../module'
-import { HealthService } from '../service'
+import type { HealthService } from '../service'
 import { HealthStatus } from '../types'
 
 describe(HealthController.name, () => {

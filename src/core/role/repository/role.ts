@@ -3,8 +3,8 @@
  */
 import { IRepository } from '@/infra/repository'
 
-import { RoleEntity } from '../entity/role'
-import { RoleListInput, RoleListOutput } from '../use-cases/role-list'
+import type { RoleEntity } from '../entity/role'
+import type { RoleListInput, RoleListOutput } from '../use-cases/role-list'
 
 export abstract class IRoleRepository extends IRepository<RoleEntity> {
   abstract paginate(input: RoleListInput): Promise<RoleListOutput>

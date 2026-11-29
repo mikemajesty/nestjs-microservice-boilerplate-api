@@ -1,8 +1,8 @@
-import { TypeOrmModuleOptions } from '@nestjs/typeorm'
+import type { TypeOrmModuleOptions } from '@nestjs/typeorm'
 
 import { name } from '../../../../package.json'
-import { IDataBaseAdapter } from '../adapter'
-import { ConnectionType } from '../types'
+import type { IDataBaseAdapter } from '../adapter'
+import type { ConnectionType } from '../types'
 
 export class PostgresService implements Partial<IDataBaseAdapter> {
   getConnection<TOpt = TypeOrmModuleOptions & { url: string }>({ URI }: ConnectionType): TOpt {

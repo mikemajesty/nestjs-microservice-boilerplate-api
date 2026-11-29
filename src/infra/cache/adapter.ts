@@ -1,11 +1,11 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache.md
  */
-import { AnyType } from '@/utils/types'
+import type { AnyType } from '@/utils/types'
 
-import { CacheMemorySetType } from './memory/types'
-import { CacheRedisKeyArgument, CacheRedisKeyValue, CacheRedisValueArgument } from './redis/types'
-import { CacheEvalInput, CacheSetConfigInput, CacheSetNXInput } from './types'
+import type { CacheMemorySetType } from './memory/types'
+import type { CacheRedisKeyArgument, CacheRedisKeyValue, CacheRedisValueArgument } from './redis/types'
+import type { CacheEvalInput, CacheSetConfigInput, CacheSetNXInput } from './types'
 
 export abstract class ICacheAdapter<T = AnyType> {
   client!: T

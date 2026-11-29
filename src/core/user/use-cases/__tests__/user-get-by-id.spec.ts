@@ -7,12 +7,13 @@ import { Test } from '@nestjs/testing'
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { IUserGetById } from '@/modules/user/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
-import { UserGetByIdInput, UserGetByIdUsecase } from '../user-get-by-id'
+import type { UserGetByIdInput} from '../user-get-by-id';
+import { UserGetByIdUsecase } from '../user-get-by-id'
 
 describe(UserGetByIdUsecase.name, () => {
   let usecase: IUserGetById

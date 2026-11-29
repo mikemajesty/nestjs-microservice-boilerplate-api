@@ -5,12 +5,13 @@ import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ICatGetById } from '@/modules/cat/interfaces'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
-import { CatGetByIdInput, CatGetByIdUsecase } from '../cat-get-by-id'
+import type { CatGetByIdInput} from '../cat-get-by-id';
+import { CatGetByIdUsecase } from '../cat-get-by-id'
 
 describe(CatGetByIdUsecase.name, () => {
   let usecase: ICatGetById

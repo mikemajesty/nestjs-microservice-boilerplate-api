@@ -1,9 +1,9 @@
-import { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http'
 
-import { HttpLogger, Options, ReqId } from 'pino-http'
+import type { HttpLogger, Options, ReqId } from 'pino-http'
 
-import { BaseException, ParametersType } from '@/utils/exception'
-import { TraceIdField } from '@/utils/request'
+import type { BaseException, ParametersType } from '@/utils/exception'
+import type { TraceIdField } from '@/utils/request'
 
 export type LogMessageOptions = {
   message: string

@@ -1,6 +1,7 @@
 import { SpanStatusCode, trace } from '@opentelemetry/api'
 
-import { AppFastifyRequest, generalizePath, TRACEID_HEADER, UserRequest } from '@/utils/request'
+import type { AppFastifyRequest, UserRequest } from '@/utils/request';
+import { generalizePath, TRACEID_HEADER } from '@/utils/request'
 
 import { name, version } from '../../../package.json'
 

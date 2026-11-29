@@ -5,14 +5,15 @@ import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter } from '@/infra/logger'
-import { CreatedModel } from '@/infra/repository'
+import type { CreatedModel } from '@/infra/repository'
 import { IRoleUpdate } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IRoleRepository } from '../../repository/role'
-import { RoleUpdateInput, RoleUpdateSchema, RoleUpdateUsecase } from '../role-update'
+import type { RoleUpdateInput} from '../role-update';
+import { RoleUpdateSchema, RoleUpdateUsecase } from '../role-update'
 import { RoleEntity, RoleEntitySchema, RoleExistsException } from './../../entity/role'
 
 describe(RoleUpdateUsecase.name, () => {

@@ -4,39 +4,37 @@
 import { HttpException, HttpStatus } from '@nestjs/common'
 
 import { ObjectUtils } from './object'
-import { TRACEID_HEADER, TraceIdField } from './request'
-import { ZodExceptionIssue } from './schema'
-import { AnyType } from './types'
+import { TRACEID_HEADER,type TraceIdField } from './request'
+import type { ZodExceptionIssue } from './schema'
+import type { AnyType } from './types'
 
-export function normalizeErrorCause(error: unknown): object {
-  if (error instanceof Error) return error
+export type ParametersType = {
+  [key: string]: AnyType
+  /** Identifies where the error occurred, usually in the `ClassName.methodName` format. */
+  context?: string
+  /**
+   * Extra detail about the error, returned to the client in the error response (unlike `cause`, which stays
+   * server-side only). Useful when `message` is a short, user-friendly summary (e.g. a translated Zod message)
+   * and you still want to expose the full underlying detail for debugging — for example, the complete list of
+   * Zod validation issues, or additional explanatory text about what went wrong.
+   */
+  details?: string[] | ZodExceptionIssue[]
+  /** The original error that caused this one, preserved for root-cause debugging (see `Error.cause`). */
+  cause?: Error | (unknown & { stack?: string }) | unknown
+  /** The human error code */
+  code: string | null
+}
 
-  if (typeof error === 'object' && error !== null && ('message' in error || 'stack' in error)) {
-    return error
-  }
-
-  if (typeof error === 'string') {
-    return new Error(error)
-  }
-
-  if (
-    typeof error === 'number' ||
-    typeof error === 'boolean' ||
-    typeof error === 'bigint' ||
-    typeof error === 'symbol'
-  ) {
-    return new Error(String(error))
-  }
-
-  if (error === null || error === undefined) {
-    return new Error(`Thrown ${String(error)}`)
-  }
-
-  try {
-    return new Error(JSON.stringify(error) ?? String(error))
-  } catch {
-    return new Error(Object.prototype.toString.call(error))
-  }
+export type ApiErrorType = {
+  error: {
+    status: string | number
+    context: ParametersType[`context`]
+    message: string[]
+    details?: ParametersType[`details`]
+    name: string
+    timestamp: string
+    path: string
+  } & TraceIdField & { code: ParametersType[`code`] }
 }
 export class BaseException extends HttpException {
   [TRACEID_HEADER]!: string
@@ -174,33 +172,35 @@ export class ApiExternalRequestException extends BaseException {
   }
 }
 
-export type ParametersType = {
-  [key: string]: AnyType
-  /** Identifies where the error occurred, usually in the `ClassName.methodName` format. */
-  context?: string
-  /**
-   * Extra detail about the error, returned to the client in the error response (unlike `cause`, which stays
-   * server-side only). Useful when `message` is a short, user-friendly summary (e.g. a translated Zod message)
-   * and you still want to expose the full underlying detail for debugging — for example, the complete list of
-   * Zod validation issues, or additional explanatory text about what went wrong.
-   */
-  details?: string[] | ZodExceptionIssue[]
-  /** The original error that caused this one, preserved for root-cause debugging (see `Error.cause`). */
-  cause?: Error | (unknown & { stack?: string }) | unknown
-  /** The human error code */
-  code: string | null
-}
+export const normalizeErrorCause = (error: unknown): object => {
+  if (error instanceof Error) return error
 
-export type ApiErrorType = {
-  error: {
-    status: string | number
-    context: ParametersType[`context`]
-    message: string[]
-    details?: ParametersType[`details`]
-    name: string
-    timestamp: string
-    path: string
-  } & TraceIdField & { code: ParametersType[`code`] }
+  if (typeof error === 'object' && error !== null && ('message' in error || 'stack' in error)) {
+    return error
+  }
+
+  if (typeof error === 'string') {
+    return new Error(error)
+  }
+
+  if (
+    typeof error === 'number' ||
+    typeof error === 'boolean' ||
+    typeof error === 'bigint' ||
+    typeof error === 'symbol'
+  ) {
+    return new Error(String(error))
+  }
+
+  if (error === null || error === undefined) {
+    return new Error(`Thrown ${String(error)}`)
+  }
+
+  try {
+    return new Error(JSON.stringify(error) ?? String(error))
+  } catch {
+    return new Error(Object.prototype.toString.call(error))
+  }
 }
 
 export type MetadataDomainException = { identifier?: string; [key: string]: unknown }

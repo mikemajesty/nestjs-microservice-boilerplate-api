@@ -1,7 +1,8 @@
-import { InferSchema, Schema } from '@/utils/schema'
+import type { InferSchema} from '@/utils/schema';
+import { Schema } from '@/utils/schema'
 
 import { IRepository } from '../repository'
-import {
+import type {
   DatabaseTransaction,
   IdempotencyAcquireStatusEnum,
   IdempotencyCompleteInput,
@@ -11,7 +12,8 @@ import {
   IdempotencyReleaseInput,
   IdempotencyReleaseOutput
 } from './adapter'
-import { IdempotencyEntity, IdempotencyEntitySchema } from './entity'
+import type { IdempotencyEntity} from './entity';
+import { IdempotencyEntitySchema } from './entity'
 
 export const IdempotencyTryAcquireSchema = IdempotencyEntitySchema.pick({
   scope: true,

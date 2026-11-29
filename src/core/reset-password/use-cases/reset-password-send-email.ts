@@ -55,11 +55,14 @@ export class ResetPasswordSendEmailUsecase implements IUsecase {
   }
 
   private sendEmail(user: UserEntity, token: string) {
-    this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
-      email: user.email,
-      subject: 'Reset password',
-      template: 'reque-reset-password',
-      payload: { name: user.name, link: `${this.secret.HOST}/api/v1/reset-password/${token}` }
+    this.event.emit<SendEmailInput>({
+      event: EventNameEnum.SEND_EMAIL,
+      payload: {
+        email: user.email,
+        subject: 'Reset password',
+        template: 'reque-reset-password',
+        payload: { name: user.name, link: `${this.secret.HOST}/api/v1/reset-password/${token}` }
+      }
     })
   }
 }

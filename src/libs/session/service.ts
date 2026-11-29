@@ -1,17 +1,17 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/libs/session.md
  */
-import { Redis } from 'ioredis'
+import type { Redis } from 'ioredis'
 
-import { UserEntity } from '@/core/user/entity/user'
-import { ICacheAdapter } from '@/infra/cache'
-import { ITokenAdapter } from '@/libs/token'
+import type { UserEntity } from '@/core/user/entity/user'
+import type { ICacheAdapter } from '@/infra/cache'
+import type { ITokenAdapter } from '@/libs/token'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
-import { UserRequest } from '@/utils/request'
+import type { UserRequest } from '@/utils/request'
 import { UUIDUtils } from '@/utils/uuid'
 
-import { ISessionAdapter } from './adapter'
+import type { ISessionAdapter } from './adapter'
 
 /**
  * One Redis key per login session: `auth:session:<userId>:<sessionId>` = current refresh token id (jti).

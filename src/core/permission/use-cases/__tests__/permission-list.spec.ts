@@ -4,8 +4,9 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
+import type {
+  PermissionListOutput} from '@/core/permission/use-cases/permission-list';
 import {
-  PermissionListOutput,
   PermissionListSchema,
   PermissionListUsecase
 } from '@/core/permission/use-cases/permission-list'

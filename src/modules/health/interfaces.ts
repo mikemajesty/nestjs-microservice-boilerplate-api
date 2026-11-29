@@ -3,13 +3,13 @@
  */
 import type { Server } from 'node:net'
 
-import { Redis } from 'ioredis'
-import { Connection } from 'mongoose'
-import { DataSource } from 'typeorm'
+import type { Redis } from 'ioredis'
+import type { Connection } from 'mongoose'
+import type { DataSource } from 'typeorm'
 
-import { ICacheAdapter } from '@/infra/cache'
+import type { ICacheAdapter } from '@/infra/cache'
 
-import { DependenciesSnapshot, MetricsOutput } from './types'
+import type { DependenciesSnapshot, MetricsOutput } from './types'
 
 export abstract class IHealthAdapter {
   abstract mongo: Connection

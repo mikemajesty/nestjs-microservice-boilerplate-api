@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/request-context.md
  */
 import { AsyncContext } from '../async-context'
-import { TraceIdField } from './index'
+import type { TraceIdField } from '.'
 
 export type RequestContext = Readonly<TraceIdField> & {
   readonly authorization?: string

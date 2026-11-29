@@ -1,15 +1,15 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/adapter.md
  */
-import {
+import type {
   ResetPasswordConfirmInput,
   ResetPasswordConfirmOutput
 } from '@/core/reset-password/use-cases/reset-password-confirm'
-import {
+import type {
   ResetPasswordSendEmailInput,
   ResetPasswordSendEmailOutput
 } from '@/core/reset-password/use-cases/reset-password-send-email'
-import { IUsecase } from '@/utils/usecase'
+import type { IUsecase } from '@/utils/usecase'
 
 export abstract class ISendEmailResetPassword implements IUsecase {
   abstract execute(input: ResetPasswordSendEmailInput): Promise<ResetPasswordSendEmailOutput>

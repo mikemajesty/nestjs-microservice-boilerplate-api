@@ -4,15 +4,16 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
+import type {
+  PermissionDeleteInput} from '@/core/permission/use-cases/permission-delete';
 import {
-  PermissionDeleteInput,
   PermissionDeleteSchema,
   PermissionDeleteUsecase
 } from '@/core/permission/use-cases/permission-delete'
-import { CreatedModel } from '@/infra/repository'
+import type { CreatedModel } from '@/infra/repository'
 import { IPermissionDelete } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 

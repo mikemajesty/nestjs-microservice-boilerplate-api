@@ -3,14 +3,14 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import { INestApplication } from '@nestjs/common'
+import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
-import { PermissionCreateOutput } from '@/core/permission/use-cases/permission-create'
-import { PermissionListOutput } from '@/core/permission/use-cases/permission-list'
-import { PermissionUpdateInput } from '@/core/permission/use-cases/permission-update'
+import type { PermissionCreateOutput } from '@/core/permission/use-cases/permission-create'
+import type { PermissionListOutput } from '@/core/permission/use-cases/permission-list'
+import type { PermissionUpdateInput } from '@/core/permission/use-cases/permission-update'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
@@ -19,7 +19,7 @@ import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { UserRequest } from '@/utils/request'
+import type { UserRequest } from '@/utils/request'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,

@@ -8,12 +8,13 @@ import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { IUserDelete } from '@/modules/user/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
-import { UserDeleteInput, UserDeleteUsecase } from '../user-delete'
+import type { UserDeleteInput} from '../user-delete';
+import { UserDeleteUsecase } from '../user-delete'
 
 describe(UserDeleteUsecase.name, () => {
   let usecase: IUserDelete

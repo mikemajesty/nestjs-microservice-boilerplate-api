@@ -1,10 +1,10 @@
-import { PermissionEntity } from '@/core/permission/entity/permission'
+import type { PermissionEntity } from '@/core/permission/entity/permission'
 import { RoleEntity, RoleEnum } from '@/core/role/entity/role'
 import { RoleSchema } from '@/infra/database/postgres/schemas/role'
-import { IRepository } from '@/infra/repository'
+import type { IRepository } from '@/infra/repository'
 import { UUIDUtils } from '@/utils/uuid'
 
-import { ITestFixture } from './adpater'
+import type { ITestFixture } from './adpater'
 import { DatabaseFixture } from './database-fixture'
 
 export class RoleFixture extends DatabaseFixture<RoleSchema> implements Omit<ITestFixture<RoleEntity>, 'override'> {

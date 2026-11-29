@@ -4,7 +4,8 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import { CatListOutput, CatListSchema, CatListUsecase } from '@/core/cat/use-cases/cat-list'
+import type { CatListOutput} from '@/core/cat/use-cases/cat-list';
+import { CatListSchema, CatListUsecase } from '@/core/cat/use-cases/cat-list'
 import { ICatList } from '@/modules/cat/interfaces'
 import { TestUtils } from '@/utils/test/utils'
 

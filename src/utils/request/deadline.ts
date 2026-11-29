@@ -1,8 +1,9 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/deadline.md
  */
+
 import { AsyncContext } from '../async-context'
-import { ApiBadRequestException } from '../exception'
+import { ApiBadGatewayException } from '../exception'
 
 export const REQUEST_DEADLINE_HEADER = 'x-request-deadline' as const
 
@@ -23,16 +24,23 @@ export class Deadline implements RequestDeadline {
     if (value === undefined) return undefined
 
     if (typeof value !== 'string' || !/^\d+$/.test(value)) {
-      throw new RequestDeadlineException({ message: `Invalid ${REQUEST_DEADLINE_HEADER} header` })
+      throw throwError()
     }
 
     const expiresAt = Number(value)
 
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= 0) {
-      throw new RequestDeadlineException({ message: `Invalid ${REQUEST_DEADLINE_HEADER} header` })
+      throw throwError()
     }
 
     return new Deadline(expiresAt)
+
+    function throwError() {
+      return new ApiBadGatewayException({
+        message: `Invalid ${REQUEST_DEADLINE_HEADER} header`,
+        metadata: { code: 'REQUEST_DEADLINE' }
+      })
+    }
   }
 
   remainingMs(): number {
@@ -58,11 +66,4 @@ export type RequestDeadline = {
   remainingMs(): number
   hasExpired(): boolean
   getTimeoutMs(maximumMs: number): number
-}
-
-export class RequestDeadlineException extends ApiBadRequestException {
-  static readonly code = 'REQUEST_DEADLINE'
-  constructor({ message }: { message: string }) {
-    super({ message, metadata: { code: RequestDeadlineException.code } })
-  }
 }

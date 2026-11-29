@@ -3,11 +3,11 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
 
-import { CallHandler, ExecutionContext } from '@nestjs/common'
-import { Reflector } from '@nestjs/core'
+import type { CallHandler, ExecutionContext } from '@nestjs/common'
+import type { Reflector } from '@nestjs/core'
 import { EMPTY, firstValueFrom, Observable } from 'rxjs'
 
-import { ApiBadRequestException, ApiTimeoutException } from '@/utils/exception'
+import { ApiBadGatewayException, ApiTimeoutException } from '@/utils/exception'
 import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import { TestUtils } from '@/utils/test/utils'
@@ -65,7 +65,6 @@ describe(RequestTimeoutInterceptor.name, () => {
   })
 
   test('when no route timeout is defined, should use the default request timeout', async () => {
-
     await firstValueFrom(interceptor.intercept(createExecutionContext(), handler))
 
     expect(activeDeadline).toBe(now + TimeoutBudget.HTTP_REQUEST_TIMEOUT_MS)
@@ -73,7 +72,7 @@ describe(RequestTimeoutInterceptor.name, () => {
 
   test('when the deadline header is malformed, should expect an error', () => {
     expect(() => interceptor.intercept(createExecutionContext('not-a-timestamp'), handler)).toThrow(
-      ApiBadRequestException
+      ApiBadGatewayException
     )
   })
 

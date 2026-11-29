@@ -1,8 +1,8 @@
 import { LogLevelEnum } from '@/infra/logger'
 import { Schema } from '@/utils/schema'
-import { ZodInferSchema } from '@/utils/types'
+import type { ZodInferSchema } from '@/utils/types'
 
-import { ISecretsAdapter } from './adapter'
+import type { ISecretsAdapter } from './adapter'
 import { EnvEnum } from './types'
 
 export const SecretsSchema = () =>

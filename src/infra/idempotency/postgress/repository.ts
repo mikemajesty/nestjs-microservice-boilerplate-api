@@ -8,7 +8,7 @@
  * - Existing records are locked with FOR UPDATE before their state is read.
  * - State transitions are protected by owner + status + expiration guards.
  */
-import { EntityManager, Repository } from 'typeorm'
+import type { EntityManager, Repository } from 'typeorm'
 
 import { ApiInternalServerException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
@@ -16,16 +16,18 @@ import { UUIDUtils } from '@/utils/uuid'
 
 import { IdempotencySchema } from '../../database/postgres/schemas/idempotency'
 import { TypeORMRepository } from '../../repository/postgres/repository'
-import {
-  IdempotencyAcquireStatusEnum,
+import type {
   IdempotencyCompleteInput,
   IdempotencyCompleteOutput,
-  IdempotencyCompleteStatus,
   IdempotencyFailInput,
   IdempotencyReleaseInput
+} from '../adapter';
+import {
+  IdempotencyAcquireStatusEnum,
+  IdempotencyCompleteStatus
 } from '../adapter'
 import { IdempotencyEntity, IdempotencyStatusEnum } from '../entity'
-import {
+import type {
   IdempotencyTryAcquireInput,
   IdempotencyTryAcquireOutput,
   IIdempotencyRepository,

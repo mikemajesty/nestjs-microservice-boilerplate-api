@@ -1,31 +1,32 @@
 import type { Server } from 'node:net'
-import { constants, monitorEventLoopDelay, performance, PerformanceEntry, PerformanceObserver } from 'node:perf_hooks'
+import type { PerformanceEntry} from 'node:perf_hooks';
+import { constants, monitorEventLoopDelay, performance, PerformanceObserver } from 'node:perf_hooks'
 
-import { OnModuleDestroy } from '@nestjs/common'
-import { Redis } from 'ioredis'
-import { Connection, ConnectionStates, mongo } from 'mongoose'
+import type { OnModuleDestroy } from '@nestjs/common'
+import type { Redis } from 'ioredis'
+import type { Connection, mongo } from 'mongoose';
+import { ConnectionStates } from 'mongoose'
 import os from 'os'
 import systeminformation from 'systeminformation'
-import { DataSource } from 'typeorm'
+import type { DataSource } from 'typeorm'
 import v8 from 'v8'
 
-import { ICacheAdapter } from '@/infra/cache'
-import { ILoggerAdapter } from '@/infra/logger'
-import { ISecretsAdapter } from '@/infra/secrets'
+import type { ICacheAdapter } from '@/infra/cache'
+import type { ILoggerAdapter } from '@/infra/logger'
+import type { ISecretsAdapter } from '@/infra/secrets'
 import { ByteSize } from '@/utils/byte-size'
 import { ApiInternalServerException } from '@/utils/exception'
 import { SingleFlight } from '@/utils/single-flight'
 
 import { version } from '../../../package.json'
-import { IHealthAdapter, IHealthCacheAdapter } from './interfaces'
-import {
+import type { IHealthAdapter, IHealthCacheAdapter } from './interfaces'
+import type {
   ByteSizeFormatted,
   CpuCoreLoad,
   DependenciesSnapshot,
   DependencyCheck,
   EventLoopLagOutput,
   GcOutput,
-  HealthStatus,
   HeapSpaceOutput,
   HostCpuOutput,
   Load,
@@ -38,6 +39,9 @@ import {
   PostgresConnectionOutput,
   ProcessOutput,
   RedisInfoOutput
+} from './types';
+import {
+  HealthStatus
 } from './types'
 
 // Below the probes' 5s timeoutSeconds: a slow dependency answers DOWN instead of failing the probe.

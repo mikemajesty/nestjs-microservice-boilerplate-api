@@ -1,12 +1,12 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/adapter.md
  */
-import { CatCreateInput, CatCreateOutput } from '@/core/cat/use-cases/cat-create'
-import { CatDeleteInput, CatDeleteOutput } from '@/core/cat/use-cases/cat-delete'
-import { CatGetByIdInput, CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
-import { CatListInput, CatListOutput } from '@/core/cat/use-cases/cat-list'
-import { CatUpdateInput, CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
-import { IUsecase } from '@/utils/usecase'
+import type { CatCreateInput, CatCreateOutput } from '@/core/cat/use-cases/cat-create'
+import type { CatDeleteInput, CatDeleteOutput } from '@/core/cat/use-cases/cat-delete'
+import type { CatGetByIdInput, CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
+import type { CatListInput, CatListOutput } from '@/core/cat/use-cases/cat-list'
+import type { CatUpdateInput, CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
+import type { IUsecase } from '@/utils/usecase'
 
 export abstract class ICatCreate implements IUsecase {
   abstract execute(input: CatCreateInput): Promise<CatCreateOutput>

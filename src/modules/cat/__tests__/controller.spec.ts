@@ -4,15 +4,16 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
-import { INestApplication } from '@nestjs/common'
+import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
 
 import { ICatRepository } from '@/core/cat/repository/cat'
-import { CatCreateOutput, CatCreateSchema } from '@/core/cat/use-cases/cat-create'
-import { CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
-import { CatListOutput } from '@/core/cat/use-cases/cat-list'
-import { CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
+import type { CatCreateOutput} from '@/core/cat/use-cases/cat-create';
+import { CatCreateSchema } from '@/core/cat/use-cases/cat-create'
+import type { CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
+import type { CatListOutput } from '@/core/cat/use-cases/cat-list'
+import type { CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
@@ -22,7 +23,7 @@ import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
-import { UserRequest } from '@/utils/request'
+import type { UserRequest } from '@/utils/request'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,

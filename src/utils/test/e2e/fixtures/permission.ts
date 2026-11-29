@@ -1,14 +1,14 @@
-import { EntityManager } from 'typeorm'
+import type { EntityManager } from 'typeorm'
 
 import { PermissionEntity } from '@/core/permission/entity/permission'
-import { RoleEntity } from '@/core/role/entity/role'
-import { IRoleRepository } from '@/core/role/repository/role'
+import type { RoleEntity } from '@/core/role/entity/role'
+import type { IRoleRepository } from '@/core/role/repository/role'
 import { PermissionSchema } from '@/infra/database/postgres/schemas/permission'
-import { IRepository, RunInTransactionType } from '@/infra/repository'
+import type { IRepository, RunInTransactionType } from '@/infra/repository'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { TestEnd2EndUtils } from '../utils'
-import { ITestFixture } from './adpater'
+import type { ITestFixture } from './adpater'
 import { DatabaseFixture } from './database-fixture'
 
 export class PermissionFixture

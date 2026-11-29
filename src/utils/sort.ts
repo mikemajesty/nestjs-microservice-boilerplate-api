@@ -2,7 +2,8 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/sort.md
  */
 
-import { InferSchema, Schema } from './schema'
+import type { InferSchema} from './schema';
+import { Schema } from './schema'
 
 export enum SortEnum {
   asc = 1,

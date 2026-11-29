@@ -4,7 +4,8 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import { RoleListOutput, RoleListSchema, RoleListUsecase } from '@/core/role/use-cases/role-list'
+import type { RoleListOutput} from '@/core/role/use-cases/role-list';
+import { RoleListSchema, RoleListUsecase } from '@/core/role/use-cases/role-list'
 import { IRoleList } from '@/modules/role/interfaces'
 import { TestUtils } from '@/utils/test/utils'
 

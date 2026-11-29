@@ -1,9 +1,9 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/adapter.md
  */
-import { LoginInput, LoginOutput } from '@/core/user/use-cases/user-login'
-import { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-cases/user-refresh-token'
-import { IUsecase } from '@/utils/usecase'
+import type { LoginInput, LoginOutput } from '@/core/user/use-cases/user-login'
+import type { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-cases/user-refresh-token'
+import type { IUsecase } from '@/utils/usecase'
 
 export abstract class ILogin implements IUsecase {
   abstract execute(input: LoginInput): Promise<LoginOutput>

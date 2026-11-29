@@ -1,9 +1,10 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/pagination.md
  */
-import { InferSchema, Schema } from './schema'
-import { SearchInput } from './search'
-import { SortInput } from './sort'
+import type { InferSchema} from './schema';
+import { Schema } from './schema'
+import type { SearchInput } from './search'
+import type { SortInput } from './sort'
 
 const maxLimit = (limit: number) => (limit > 100 ? 100 : limit)
 

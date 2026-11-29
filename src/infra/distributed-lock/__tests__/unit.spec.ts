@@ -2,13 +2,15 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/distributed-lock.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
-import { ICacheAdapter } from '@/infra/cache'
-import { ILoggerAdapter } from '@/infra/logger'
+import type { ICacheAdapter } from '@/infra/cache'
+import type { ILoggerAdapter } from '@/infra/logger'
 import { ApiInternalServerException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
-import { MockInfraOutput, MockInfraUtils, TestUtils } from '@/utils/test'
+import type { ZodExceptionIssue } from '@/utils/schema'
+import type { MockInfraOutput} from '@/utils/test';
+import { MockInfraUtils, TestUtils } from '@/utils/test'
 
-import { DistributedLockService, DistributedLockTryAcquireLockInput } from '../service'
+import type { DistributedLockTryAcquireLockInput } from '../service';
+import { DistributedLockService } from '../service'
 
 describe(DistributedLockService.name, () => {
   const input: DistributedLockTryAcquireLockInput = { key: 'job:1', ttlSeconds: 30 }

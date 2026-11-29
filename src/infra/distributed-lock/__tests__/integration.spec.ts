@@ -3,7 +3,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/distributed-lock.md
  */
 
-import { ICacheAdapter } from '@/infra/cache'
+import type { ICacheAdapter } from '@/infra/cache'
 import { MockInfraUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 

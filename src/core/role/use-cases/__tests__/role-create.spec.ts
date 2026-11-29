@@ -6,12 +6,14 @@ import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter } from '@/infra/logger'
 import { IRoleCreate } from '@/modules/role/interfaces'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
-import { RoleEntity, RoleEntitySchema, RoleExistsException } from '../../entity/role'
+import type { RoleEntity} from '../../entity/role';
+import { RoleEntitySchema, RoleExistsException } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
-import { RoleCreateInput, RoleCreateOutput, RoleCreateSchema, RoleCreateUsecase } from '../role-create'
+import type { RoleCreateInput, RoleCreateOutput} from '../role-create';
+import { RoleCreateSchema, RoleCreateUsecase } from '../role-create'
 
 describe(RoleCreateUsecase.name, () => {
   let usecase: IRoleCreate

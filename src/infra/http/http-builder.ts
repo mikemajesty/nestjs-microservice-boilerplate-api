@@ -1,32 +1,36 @@
 import { HttpStatus } from '@nestjs/common'
-import { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios'
+import type { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios'
 
 import { AxiosUtils } from '@/utils/axios'
+import type { BaseException } from '@/utils/exception'
 import {
   ApiBadGatewayException,
   ApiInternalServerException,
   ApiServiceUnavailableException,
   ApiTimeoutException,
-  BaseException,
   exceptionFromStatus
 } from '@/utils/exception'
 import { CLIENT_TIMEOUT_CODES, CONNECTION_REFUSED_CODE } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
 import { TRACEID_HEADER } from '@/utils/request'
-import { type RequestContext, RequestContextStore } from '@/utils/request/context'
+import { type RequestContext,RequestContextStore } from '@/utils/request/context'
 import { Deadline, REQUEST_DEADLINE_HEADER, type RequestDeadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
-import { BaseZodType, InferSchema } from '@/utils/schema'
+import type { BaseZodType, InferSchema } from '@/utils/schema'
 
-import { IHttpBuilder } from './adapter'
-import { HttpData, HttpMethod, HttpRetryInput } from './types'
+import type { IHttpBuilder } from './adapter'
+import type { HttpData, HttpMethod, HttpRetryInput } from './types'
+
+/** Sends one request. The default sends it straight through the Axios instance. */
+export type HttpSend = (config: AxiosRequestConfig) => Promise<AxiosResponse>
 
 export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
   private requestConfig: HttpBuilderRequestConfig
 
   constructor(
     private readonly axiosInstance: AxiosInstance,
-    requestConfig?: HttpBuilderRequestConfig
+    requestConfig?: HttpBuilderRequestConfig,
+    private readonly send: HttpSend = (config) => axiosInstance(config)
   ) {
     if (requestConfig) {
       this.requestConfig = {
@@ -47,7 +51,7 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
   }
 
   get<NextResponse = Response>(url: string, config?: AxiosRequestConfig): HttpBuilder<NextResponse> {
-    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig)
+    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig, this.send)
     builder.requestConfig.method = 'GET'
     builder.requestConfig.url = url
     builder.requestConfig.data = undefined
@@ -62,7 +66,7 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
     data?: Request,
     config?: AxiosRequestConfig
   ): HttpBuilder<NextResponse> {
-    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig)
+    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig, this.send)
     builder.requestConfig.method = 'POST'
     builder.requestConfig.url = url
     builder.requestConfig.data = data
@@ -77,7 +81,7 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
     data?: Request,
     config?: AxiosRequestConfig
   ): HttpBuilder<NextResponse> {
-    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig)
+    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig, this.send)
     builder.requestConfig.method = 'PUT'
     builder.requestConfig.url = url
     builder.requestConfig.data = data
@@ -92,7 +96,7 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
     data?: Request,
     config?: AxiosRequestConfig
   ): HttpBuilder<NextResponse> {
-    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig)
+    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig, this.send)
     builder.requestConfig.method = 'PATCH'
     builder.requestConfig.url = url
     builder.requestConfig.data = data
@@ -103,7 +107,7 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
   }
 
   delete<NextResponse = Response>(url: string, config?: AxiosRequestConfig): HttpBuilder<NextResponse> {
-    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig)
+    const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.requestConfig, this.send)
     builder.requestConfig.method = 'DELETE'
     builder.requestConfig.url = url
     builder.requestConfig.data = undefined
@@ -158,7 +162,7 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
   }
 
   schema<Schema extends BaseZodType>(schema: Schema): HttpBuilder<InferSchema<Schema>> {
-    const builder = new HttpBuilder<InferSchema<Schema>>(this.axiosInstance, this.requestConfig)
+    const builder = new HttpBuilder<InferSchema<Schema>>(this.axiosInstance, this.requestConfig, this.send)
     builder.requestConfig.responseSchema = schema
 
     return builder
@@ -200,7 +204,7 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
     let response: AxiosResponse
 
     try {
-      response = await this.axiosInstance({
+      response = await this.send({
         ...this.requestConfig.axiosConfig,
         timeout: this.resolveTimeoutMs(deadline),
         method: this.requestConfig.method,

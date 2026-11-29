@@ -5,7 +5,8 @@
 
 import { TestUtils } from '@/utils/test/utils'
 
-import { Deadline, RequestDeadlineException } from '../request/deadline'
+import { ApiBadGatewayException } from '../exception'
+import { Deadline } from '../request/deadline'
 
 describe(Deadline.name, () => {
   const now = 1_000_000
@@ -20,7 +21,6 @@ describe(Deadline.name, () => {
 
   describe('fromTimeout', () => {
     test('when created from a timeout, should expire timeoutMs in the future', () => {
-
       const deadline = Deadline.fromTimeout(5000)
 
       expect(deadline.expiresAt).toBe(now + 5000)
@@ -39,21 +39,19 @@ describe(Deadline.name, () => {
     test.each(['', 'abc', '1.5', '-1', '9007199254740992', ['1000', '2000']])(
       'when the header is %p, should expect an error',
       (value) => {
-        expect(() => Deadline.fromHeader(value)).toThrow(RequestDeadlineException)
+        expect(() => Deadline.fromHeader(value)).toThrow(ApiBadGatewayException)
       }
     )
   })
 
   describe('remainingMs', () => {
     test('when expiresAt is in the future, should return the time left', () => {
-
       const deadline = new Deadline(now + 3000)
 
       expect(deadline.remainingMs()).toBe(3000)
     })
 
     test('when expiresAt is in the past, should return zero', () => {
-
       const deadline = new Deadline(now - 3000)
 
       expect(deadline.remainingMs()).toBe(0)
@@ -62,14 +60,12 @@ describe(Deadline.name, () => {
 
   describe('hasExpired', () => {
     test('when there is time remaining, should return false', () => {
-
       const deadline = new Deadline(now + 1)
 
       expect(deadline.hasExpired()).toBe(false)
     })
 
     test('when the remaining time reaches zero, should return true', () => {
-
       const deadline = new Deadline(now)
 
       expect(deadline.hasExpired()).toBe(true)
@@ -78,21 +74,18 @@ describe(Deadline.name, () => {
 
   describe('getTimeoutMs', () => {
     test('when the remaining time is lower than the maximum, should return the remaining time', () => {
-
       const deadline = new Deadline(now + 1000)
 
       expect(deadline.getTimeoutMs(5000)).toBe(1000)
     })
 
     test('when the remaining time is higher than the maximum, should return the maximum', () => {
-
       const deadline = new Deadline(now + 10_000)
 
       expect(deadline.getTimeoutMs(5000)).toBe(5000)
     })
 
     test('when the maximum is very large, should return the remaining time', () => {
-
       const deadline = new Deadline(now + 200)
 
       expect(deadline.getTimeoutMs(Number.MAX_SAFE_INTEGER)).toBe(200)

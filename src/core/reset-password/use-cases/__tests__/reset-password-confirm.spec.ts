@@ -8,25 +8,23 @@ import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { UserEntity, UserEntitySchema } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import { IUserRepository } from '@/core/user/repository/user'
-import { CreatedModel, RemovedModel } from '@/infra/repository'
-import { EmitEventOutput, IEventAdapter } from '@/libs/event'
+import type { CreatedModel, RemovedModel } from '@/infra/repository'
+import type { EmitEventOutput } from '@/libs/event'
+import { IEventAdapter } from '@/libs/event'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { IConfirmResetPassword } from '@/modules/reset-password/interfaces'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { PasswordUtils } from '@/utils/password'
-import { UserRequest } from '@/utils/request'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { UserRequest } from '@/utils/request'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
 import { ResetPasswordEntity } from '../../entity/reset-password'
 import { IResetPasswordRepository } from '../../repository/reset-password'
-import {
-  ResetPasswordConfirmInput,
-  ResetPasswordConfirmUsecase,
-  ResetPasswordConfirmVerify
-} from '../reset-password-confirm'
+import type { ResetPasswordConfirmInput, ResetPasswordConfirmVerify } from '../reset-password-confirm'
+import { ResetPasswordConfirmUsecase } from '../reset-password-confirm'
 import { RESET_PASSWORD_TOKEN_PURPOSE } from '../reset-password-send-email'
 
 describe(ResetPasswordConfirmUsecase.name, () => {

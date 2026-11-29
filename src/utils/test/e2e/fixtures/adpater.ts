@@ -1,5 +1,5 @@
-import { IRepository } from '@/infra/repository'
-import { IEntity } from '@/utils/domain'
+import type { IRepository } from '@/infra/repository'
+import type { IEntity } from '@/utils/domain'
 
 export interface ITestFixture<T extends IEntity> {
   entity: T | T[]

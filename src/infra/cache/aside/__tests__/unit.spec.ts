@@ -3,8 +3,8 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
 
-import { ICacheAdapter } from '@/infra/cache'
-import { ILoggerAdapter } from '@/infra/logger'
+import type { ICacheAdapter } from '@/infra/cache'
+import type { ILoggerAdapter } from '@/infra/logger'
 import { ApiServiceUnavailableException } from '@/utils/exception'
 import { JitterUtils } from '@/utils/jitter'
 import { MockInfraUtils, TestUtils } from '@/utils/test'

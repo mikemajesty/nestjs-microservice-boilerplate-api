@@ -3,17 +3,17 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import { INestApplication } from '@nestjs/common'
+import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import Redis from 'ioredis'
+import type Redis from 'ioredis'
 import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { IRoleRepository } from '@/core/role/repository/role'
-import { RoleCreateInput, RoleCreateOutput } from '@/core/role/use-cases/role-create'
-import { RoleGetByIdOutput } from '@/core/role/use-cases/role-get-by-id'
-import { RoleListOutput } from '@/core/role/use-cases/role-list'
-import { RoleUpdateOutput } from '@/core/role/use-cases/role-update'
+import type { RoleCreateInput, RoleCreateOutput } from '@/core/role/use-cases/role-create'
+import type { RoleGetByIdOutput } from '@/core/role/use-cases/role-get-by-id'
+import type { RoleListOutput } from '@/core/role/use-cases/role-list'
+import type { RoleUpdateOutput } from '@/core/role/use-cases/role-update'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
@@ -21,7 +21,7 @@ import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token/adapter'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiBadRequestException, ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { UserRequest } from '@/utils/request'
+import type { UserRequest } from '@/utils/request'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,

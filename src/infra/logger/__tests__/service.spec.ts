@@ -7,7 +7,7 @@ import { RequestContextStore } from '@/utils/request/context'
 import { TestUtils } from '@/utils/test/utils'
 
 import { LoggerService } from '../service'
-import { AppHttpLogger } from '../types'
+import type { AppHttpLogger } from '../types'
 
 describe(LoggerService.name, () => {
   test('when requests log concurrently, should keep each traceid isolated', async () => {
@@ -25,8 +25,11 @@ describe(LoggerService.name, () => {
     )
 
     expect(info).toHaveBeenCalledTimes(2)
-    expect(
-      info.mock.calls.map(([metadata, message]) => [message, metadata.traceid])
-    ).toEqual(expect.arrayContaining([['trace-a', 'trace-a'], ['trace-b', 'trace-b']]))
+    expect(info.mock.calls.map(([metadata, message]) => [message, metadata.traceid])).toEqual(
+      expect.arrayContaining([
+        ['trace-a', 'trace-a'],
+        ['trace-b', 'trace-b']
+      ])
+    )
   })
 })

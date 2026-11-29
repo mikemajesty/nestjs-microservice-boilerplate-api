@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/libs/session.md
  */
-import {
+import type {
   SessionIsActiveInput,
   SessionIsActiveOutput,
   SessionRevokeAllOutput,

@@ -3,13 +3,13 @@
  */
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common'
 import opentelemetry, {
-    AnyValue,
-    Attributes,
-    Context,
-    SpanStatus,
-    SpanStatusCode,
-    TimeInput,
-    Tracer
+  AnyValue,
+  Attributes,
+  Context,
+  SpanStatus,
+  SpanStatusCode,
+  TimeInput,
+  Tracer
 } from '@opentelemetry/api'
 import { Observable, tap } from 'rxjs'
 

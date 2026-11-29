@@ -1,11 +1,9 @@
 import { Module } from '@nestjs/common'
 import { APP_INTERCEPTOR, Reflector } from '@nestjs/core'
 
-import {
-  HttpLoggerInterceptor,
-  RequestTimeoutInterceptor,
-  TracingInterceptor
-} from './index'
+import { HttpLoggerInterceptor } from './http-logger.interceptor'
+import { RequestTimeoutInterceptor } from './request-timeout.interceptor'
+import { TracingInterceptor } from './tracing.interceptor'
 
 @Module({
   providers: [

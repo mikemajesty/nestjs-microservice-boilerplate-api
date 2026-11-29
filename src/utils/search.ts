@@ -1,7 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/search.md
  */
-import { InferSchema, Schema } from './schema'
+import type { InferSchema} from './schema';
+import { Schema } from './schema'
 
 export type SearchInput<T> = { search: T | Partial<T> | null }
 

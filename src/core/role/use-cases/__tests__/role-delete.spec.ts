@@ -5,12 +5,13 @@ import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { PermissionEntity } from '@/core/permission/entity/permission'
-import { RoleDeleteInput, RoleDeleteSchema, RoleDeleteUsecase } from '@/core/role/use-cases/role-delete'
+import type { RoleDeleteInput} from '@/core/role/use-cases/role-delete';
+import { RoleDeleteSchema, RoleDeleteUsecase } from '@/core/role/use-cases/role-delete'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { CreatedModel } from '@/infra/repository'
+import type { CreatedModel } from '@/infra/repository'
 import { IRoleDelete } from '@/modules/role/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 

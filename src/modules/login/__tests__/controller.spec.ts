@@ -3,18 +3,19 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import { INestApplication } from '@nestjs/common'
+import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import jwt from 'jsonwebtoken'
 import request from 'supertest'
 
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
-import { LoginOutput } from '@/core/user/use-cases/user-login'
-import { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-cases/user-refresh-token'
+import type { LoginOutput } from '@/core/user/use-cases/user-login'
+import type { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-cases/user-refresh-token'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
-import { ApiUnauthorizedException, BaseException } from '@/utils/exception'
+import type { BaseException } from '@/utils/exception';
+import { ApiUnauthorizedException } from '@/utils/exception'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
 import { RoleFixture, TestEnd2EndUtils, TestPostgresContainer, TestRedisContainer, UserFixture } from '@/utils/test/e2e'
 

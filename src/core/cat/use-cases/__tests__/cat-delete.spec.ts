@@ -4,9 +4,10 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import { CatDeleteInput, CatDeleteUsecase } from '@/core/cat/use-cases/cat-delete'
+import type { CatDeleteInput} from '@/core/cat/use-cases/cat-delete';
+import { CatDeleteUsecase } from '@/core/cat/use-cases/cat-delete'
 import { ICatDelete } from '@/modules/cat/interfaces'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 

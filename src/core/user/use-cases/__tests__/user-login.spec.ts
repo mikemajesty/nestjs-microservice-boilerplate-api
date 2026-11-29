@@ -5,14 +5,15 @@ import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { ISessionAdapter } from '@/libs/session'
 import { ILogin } from '@/modules/login/interfaces'
 import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
-import { LoginInput, LoginOutput, LoginSchema, LoginUsecase } from '../user-login'
+import type { LoginInput, LoginOutput} from '../user-login';
+import { LoginSchema, LoginUsecase } from '../user-login'
 
 describe(LoginUsecase.name, () => {
   let usecase: ILogin

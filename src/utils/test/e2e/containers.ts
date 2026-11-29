@@ -1,21 +1,26 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import { MongoDBContainer, StartedMongoDBContainer } from '@testcontainers/mongodb'
-import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql'
-import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis'
-import { Redis, RedisOptions } from 'ioredis'
+import type { StartedMongoDBContainer } from '@testcontainers/mongodb';
+import { MongoDBContainer } from '@testcontainers/mongodb'
+import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { PostgreSqlContainer } from '@testcontainers/postgresql'
+import type { StartedRedisContainer } from '@testcontainers/redis';
+import { RedisContainer } from '@testcontainers/redis'
+import type { RedisOptions } from 'ioredis';
+import { Redis } from 'ioredis'
 import mongoose from 'mongoose'
 import path from 'path'
-import { BaseEntity, DataSource, DataSourceOptions, EntityTarget, Repository } from 'typeorm'
+import type { BaseEntity, DataSourceOptions, EntityTarget, Repository } from 'typeorm';
+import { DataSource } from 'typeorm'
 
-import { ICacheAdapter } from '@/infra/cache'
+import type { ICacheAdapter } from '@/infra/cache'
 import { CacheRedisService } from '@/infra/cache/redis'
 import { MongoConnectionName } from '@/infra/database'
 import { PostgresService } from '@/infra/database/postgres/service'
-import { EntityConstructor } from '@/infra/repository'
+import type { EntityConstructor } from '@/infra/repository'
 import { SnakeNamingStrategy } from '@/infra/repository/utils'
-import { IEntity } from '@/utils/domain'
+import type { IEntity } from '@/utils/domain'
 
 import { ApiInternalServerException, ApiUnprocessableEntityException } from '../../exception'
 import { MockInfraUtils } from '../mock'

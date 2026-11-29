@@ -6,12 +6,13 @@ import { Test } from '@nestjs/testing'
 
 import { IPermissionGetById } from '@/modules/permission/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
-import { PermissionGetByIdInput, PermissionGetByIdSchema, PermissionGetByIdUsecase } from '../permission-get-by-id'
+import type { PermissionGetByIdInput} from '../permission-get-by-id';
+import { PermissionGetByIdSchema, PermissionGetByIdUsecase } from '../permission-get-by-id'
 import { PermissionEntity, PermissionEntitySchema } from './../../entity/permission'
 
 describe(PermissionGetByIdUsecase.name, () => {

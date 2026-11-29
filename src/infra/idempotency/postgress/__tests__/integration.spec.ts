@@ -7,7 +7,7 @@ import { TestPostgresContainer } from '@/utils/test/e2e'
 
 import { IIdempotencyAdapter } from '../../adapter'
 import { IdempotencyEntity } from '../../entity'
-import { IIdempotencyRepository } from '../../repository'
+import type { IIdempotencyRepository } from '../../repository'
 import { IdempotencyPostgresRepository } from '../repository'
 import { IdempotencyPostgresService } from '../service'
 

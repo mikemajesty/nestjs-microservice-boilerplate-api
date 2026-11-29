@@ -8,15 +8,16 @@ import { RoleEntity, RoleEntitySchema, RoleEnum, RoleNotFoundException } from '@
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
-import { CreatedModel } from '@/infra/repository'
+import type { CreatedModel } from '@/infra/repository'
 import { IUserUpdate } from '@/modules/user/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
-import { UserUpdateInput, UserUpdateSchema, UserUpdateUsecase } from '../user-update'
+import type { UserUpdateInput} from '../user-update';
+import { UserUpdateSchema, UserUpdateUsecase } from '../user-update'
 
 describe(UserUpdateUsecase.name, () => {
   let usecase: IUserUpdate

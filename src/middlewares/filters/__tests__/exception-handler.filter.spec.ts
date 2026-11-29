@@ -2,16 +2,17 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/middlewares/exception-handler.filter.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
-import { ArgumentsHost, CallHandler, ExecutionContext } from '@nestjs/common'
-import { Reflector } from '@nestjs/core'
+import type { ArgumentsHost, CallHandler, ExecutionContext } from '@nestjs/common'
+import type { Reflector } from '@nestjs/core'
 import { SpanStatusCode } from '@opentelemetry/api'
 import { firstValueFrom, NEVER, of } from 'rxjs'
 
-import { ILoggerAdapter } from '@/infra/logger/adapter'
+import type { ILoggerAdapter } from '@/infra/logger/adapter'
 import { RequestTimeoutInterceptor } from '@/middlewares/interceptors/request-timeout.interceptor'
 import { TracingInterceptor } from '@/middlewares/interceptors/tracing.interceptor'
-import { ApiNotFoundException, ApiTimeoutException, BaseException } from '@/utils/exception'
-import { AppFastifyRequest } from '@/utils/request'
+import type { BaseException } from '@/utils/exception';
+import { ApiNotFoundException, ApiTimeoutException } from '@/utils/exception'
+import type { AppFastifyRequest } from '@/utils/request'
 import { TestUtils } from '@/utils/test/utils'
 
 import { ExceptionHandlerFilter } from '../exception-handler.filter'

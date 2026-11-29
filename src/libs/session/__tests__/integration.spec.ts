@@ -2,16 +2,17 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/libs/session.md
  */
-import { Redis } from 'ioredis'
+import type { Redis } from 'ioredis'
 
-import { ICacheAdapter } from '@/infra/cache'
+import type { ICacheAdapter } from '@/infra/cache'
 import { TokenService } from '@/libs/token'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
-import { SessionService, SessionUser } from '../service'
+import type { SessionUser } from '../service';
+import { SessionService } from '../service'
 
 describe(SessionService.name, () => {
   const redisContainer = new TestRedisContainer()

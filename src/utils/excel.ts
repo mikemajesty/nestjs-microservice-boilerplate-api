@@ -1,7 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/excel.md
  */
-import writeXlsxFile, { Cell, Row } from 'write-excel-file/node'
+import type { Cell, Row } from 'write-excel-file/node';
+import writeXlsxFile from 'write-excel-file/node'
 
 import { ApiBadRequestException } from './exception'
 

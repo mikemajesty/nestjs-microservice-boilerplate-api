@@ -1,9 +1,9 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/secrets.md
  */
-import { ConfigService } from '@nestjs/config'
+import type { ConfigService } from '@nestjs/config'
 
-import { ISecretsAdapter } from './adapter'
+import type { ISecretsAdapter } from './adapter'
 import { EnvEnum } from './types'
 
 export class SecretsService {

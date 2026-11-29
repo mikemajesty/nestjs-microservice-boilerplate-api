@@ -55,11 +55,14 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
 
     await this.session.revokeAll(user.id)
 
-    this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
-      email: user.email,
-      subject: 'Password has been changed successfully',
-      template: 'reset-password',
-      payload: { name: user.name }
+    this.event.emit<SendEmailInput>({
+      event: EventNameEnum.SEND_EMAIL,
+      payload: {
+        email: user.email,
+        subject: 'Password has been changed successfully',
+        template: 'reset-password',
+        payload: { name: user.name }
+      }
     })
 
     await this.resetPasswordTokenRepository.remove({ userId: user.id })

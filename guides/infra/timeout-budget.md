@@ -17,7 +17,7 @@ Without this, each database connection config could set its own hardcoded timeou
 Import the constant wherever an outbound dependency or connection pool config needs a timeout:
 
 ```typescript
-import { TimeoutBudget } from '@/utils/request/timeout-budget'
+import { TimeoutBudget } from '@/utils/request'
 
 // Postgres (src/infra/database/postgres/pool-options.ts)
 extra: {

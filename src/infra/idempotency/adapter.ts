@@ -1,7 +1,8 @@
-import { ClientSession } from 'mongoose'
-import { EntityManager } from 'typeorm'
+import type { ClientSession } from 'mongoose'
+import type { EntityManager } from 'typeorm'
 
-import { InferSchema, Schema } from '@/utils/schema'
+import type { InferSchema} from '@/utils/schema';
+import { Schema } from '@/utils/schema'
 
 import { IdempotencyEntitySchema, IdempotencyStatusEnum } from './entity'
 

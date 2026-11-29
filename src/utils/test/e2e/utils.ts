@@ -1,13 +1,14 @@
-import { INestApplication, Type } from '@nestjs/common'
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
-import { TestingModule } from '@nestjs/testing'
+import type { INestApplication, Type } from '@nestjs/common'
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { FastifyAdapter } from '@nestjs/platform-fastify'
+import type { TestingModule } from '@nestjs/testing'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { FastifyRequest } from 'fastify'
-import { DataSourceOptions } from 'typeorm'
+import type { FastifyRequest } from 'fastify'
+import type { DataSourceOptions } from 'typeorm'
 
-import { UserEntity } from '@/core/user/entity/user'
+import type { UserEntity } from '@/core/user/entity/user'
 import { PostgresConnectionName } from '@/infra/database'
-import { ISessionAdapter } from '@/libs/session'
+import type { ISessionAdapter } from '@/libs/session'
 import { AlertController } from '@/modules/alert/controller'
 import { CatController } from '@/modules/cat/controller'
 import { HealthController } from '@/modules/health/controller'
@@ -18,10 +19,10 @@ import { ResetPasswordController } from '@/modules/reset-password/controller'
 import { RoleController } from '@/modules/role/controller'
 import { UserController } from '@/modules/user/controller'
 import { PERMISSION_GUARD } from '@/utils/decorators'
-import { ApiRequest } from '@/utils/request'
+import type { ApiRequest } from '@/utils/request'
 
 import { MockUtils } from '../mock'
-import { TestPostgresContainer } from './containers'
+import type { TestPostgresContainer } from './containers'
 
 export class TestEnd2EndUtils {
   static readonly CONTROLLERS: Type[] = [

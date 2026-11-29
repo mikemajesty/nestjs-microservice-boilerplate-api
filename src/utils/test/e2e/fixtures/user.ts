@@ -1,17 +1,17 @@
-import { EntityManager } from 'typeorm'
+import type { EntityManager } from 'typeorm'
 
-import { RoleEntity } from '@/core/role/entity/role'
+import type { RoleEntity } from '@/core/role/entity/role'
 import { UserEntity } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
-import { IUserRepository } from '@/core/user/repository/user'
+import type { IUserRepository } from '@/core/user/repository/user'
 import { UserSchema } from '@/infra/database/postgres/schemas/user'
-import { IRepository, RunInTransactionType } from '@/infra/repository'
+import type { IRepository, RunInTransactionType } from '@/infra/repository'
 import { createRelations } from '@/infra/repository/utils'
-import { UserModel } from '@/modules/user/repository'
+import type { UserModel } from '@/modules/user/repository'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { MockUtils } from '../../mock'
-import { ITestFixture } from './adpater'
+import type { ITestFixture } from './adpater'
 import { DatabaseFixture } from './database-fixture'
 import { PasswordFixture } from './password'
 

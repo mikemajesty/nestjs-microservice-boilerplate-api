@@ -11,7 +11,8 @@ import { ITokenAdapter, TokenLibModule } from '@/libs/token'
 import { RoleModule } from '@/modules/role/module'
 import { UserModule } from '@/modules/user/module'
 
-import { AuthenticationGuard, AuthorizationGuard } from './index'
+import { AuthenticationGuard } from './authentication.guard'
+import { AuthorizationGuard } from './authorization.guard'
 
 @Module({
   imports: [CacheRedisModule, TokenLibModule, SessionLibModule, LoggerModule, UserModule, CacheAsideModule, RoleModule],

@@ -1,7 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/decorators/request-timeout.md
  */
-import { CustomDecorator, SetMetadata } from '@nestjs/common'
+import type { CustomDecorator} from '@nestjs/common';
+import { SetMetadata } from '@nestjs/common'
 
 import { ApiUnprocessableEntityException } from '../exception'
 

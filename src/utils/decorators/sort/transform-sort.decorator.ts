@@ -3,9 +3,11 @@
  */
 import { ApiBadRequestException } from '@/utils/exception'
 import { PaginationSchema } from '@/utils/pagination'
-import { InferSchema, Schema } from '@/utils/schema'
+import type { InferSchema} from '@/utils/schema';
+import { Schema } from '@/utils/schema'
 import { SearchSchema } from '@/utils/search'
-import { SortEnum, SortSchema } from '@/utils/sort'
+import type { SortEnum} from '@/utils/sort';
+import { SortSchema } from '@/utils/sort'
 
 export const ListSchema = Schema.intersection(PaginationSchema, SortSchema.and(SearchSchema))
 

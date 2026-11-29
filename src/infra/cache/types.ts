@@ -1,7 +1,7 @@
-import { InferSchema } from '@/utils/schema'
+import type { InferSchema } from '@/utils/schema'
 
-import { CacheMemorySetConfigInput } from './memory'
-import { CacheRedisSetConfigInput, CacheSetNXInputSchema } from './redis'
+import type { CacheMemorySetConfigInput } from './memory'
+import type { CacheRedisSetConfigInput, CacheSetNXInputSchema } from './redis'
 
 export type CacheKeyArgument = string | Buffer
 export type CacheValueArgument = string | Buffer

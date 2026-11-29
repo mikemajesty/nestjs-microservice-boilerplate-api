@@ -61,11 +61,14 @@ export class UserCreateUsecase implements IUsecase {
 
     this.loggerService.info({ message: 'user created successfully', metadata: { user, createdBy: userData.id } })
 
-    this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
-      email: input.email,
-      subject: 'Welcome',
-      template: 'welcome',
-      payload: { name: input.name }
+    this.event.emit<SendEmailInput>({
+      event: EventNameEnum.SEND_EMAIL,
+      payload: {
+        email: input.email,
+        subject: 'Welcome',
+        template: 'welcome',
+        payload: { name: input.name }
+      }
     })
 
     tracing.logEvent('user-created', { action: 'created', by: userData.id, entity: entity.id })

@@ -3,8 +3,8 @@
  */
 import { IRepository } from '@/infra/repository'
 
-import { PermissionEntity } from '../entity/permission'
-import { PermissionListInput, PermissionListOutput } from '../use-cases/permission-list'
+import type { PermissionEntity } from '../entity/permission'
+import type { PermissionListInput, PermissionListOutput } from '../use-cases/permission-list'
 
 export type ExistsOnUpdateInput = {
   idNotEquals: string

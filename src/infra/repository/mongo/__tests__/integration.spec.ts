@@ -3,9 +3,11 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  */
 import { CatEntity } from '@/core/cat/entity/cat'
-import { Cat, CatDocument } from '@/infra/database/mongo/schemas/cat'
+import type { CatDocument } from '@/infra/database/mongo/schemas/cat';
+import { Cat } from '@/infra/database/mongo/schemas/cat'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
-import { DatabaseOperationCommand, DatabaseOperationEnum } from '@/infra/repository/types'
+import type { DatabaseOperationCommand} from '@/infra/repository/types';
+import { DatabaseOperationEnum } from '@/infra/repository/types'
 import { ApiBadRequestException } from '@/utils/exception'
 import { MockUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'

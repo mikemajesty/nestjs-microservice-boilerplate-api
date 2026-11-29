@@ -3,7 +3,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
 
-import { ISecretsAdapter } from '@/infra/secrets/adapter'
+import type { ISecretsAdapter } from '@/infra/secrets/adapter'
 
 import { ObjectUtils } from '../object'
 

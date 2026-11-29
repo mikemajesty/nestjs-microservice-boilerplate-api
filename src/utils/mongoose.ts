@@ -1,9 +1,10 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/mongoose.md
  */
-import { Connection, Types } from 'mongoose'
+import type { Connection} from 'mongoose';
+import { Types } from 'mongoose'
 
-import { AnyType } from './types'
+import type { AnyType } from './types'
 
 export class MongoUtils {
   static createObjectId = (id?: string): Types.ObjectId => {

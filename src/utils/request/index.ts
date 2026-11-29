@@ -3,31 +3,13 @@
  */
 import 'fastify'
 
-import { AnyValue, Context, Span, SpanStatus, Tracer } from '@opentelemetry/api'
-import { FastifyRequest } from 'fastify'
+import type { AnyValue, Context, Span, SpanStatus, Tracer } from '@opentelemetry/api'
+import type { FastifyRequest } from 'fastify'
 
-import { UserEntity } from '@/core/user/entity/user'
+import type { UserEntity } from '@/core/user/entity/user'
 
-import { AnyType } from '../types'
+import type { AnyType } from '../types'
 import { UUIDUtils } from '../uuid'
-
-/**
- * Canonical key used everywhere a traceid is read/written: HTTP headers, span attributes,
- * logger metadata and exception fields. Centralized here so the name never drifts between
- * call sites (HTTP header names are normalized to lowercase by Node/Fastify, so this must
- * stay lowercase — see guides/utils/request.md).
- */
-export const TRACEID_HEADER = 'traceid' as const
-
-/**
- * Shared shape for any type that carries a traceid field. Centralizes the computed-key
- * declaration (`[TRACEID_HEADER]`) in one place — consumers compose it via intersection
- * (`& TraceIdField`) instead of repeating `[TRACEID_HEADER]: string` inline. Use
- * `Partial<TraceIdField>` when the field is optional.
- */
-export type TraceIdField = {
-  [TRACEID_HEADER]: string
-}
 
 export type TracingType = {
   span: Span
@@ -88,6 +70,29 @@ export const generalizePath = (path: string): string => {
     .replace(NUMBER_PATH_SEGMENT, '$1:number')
 }
 
+/**
+ * Canonical key used everywhere a traceid is read/written: HTTP headers, span attributes,
+ * logger metadata and exception fields. Centralized here so the name never drifts between
+ * call sites (HTTP header names are normalized to lowercase by Node/Fastify, so this must
+ * stay lowercase — see guides/utils/request.md).
+ */
+export const TRACEID_HEADER = 'traceid' as const
+
+/**
+ * Shared shape for any type that carries a traceid field. Centralizes the computed-key
+ * declaration (`[TRACEID_HEADER]`) in one place — consumers compose it via intersection
+ * (`& TraceIdField`) instead of repeating `[TRACEID_HEADER]: string` inline. Use
+ * `Partial<TraceIdField>` when the field is optional.
+ */
+export type TraceIdField = {
+  [TRACEID_HEADER]: string
+}
+
+/**
+ * Returns the request's traceid, creating one when the caller sent none, and stores it on
+ * both the `traceid` header and `request.id`. Uses `randomUUID()` (what `UUIDUtils.v4()`
+ * returns) to keep this module free of imports that lead back to `exception.ts`.
+ */
 export const ensureTraceId = (request: AppFastifyRequest): string => {
   const traceid = (request.headers?.[TRACEID_HEADER] || request.id || UUIDUtils.v4()) as string
 

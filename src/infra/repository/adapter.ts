@@ -1,10 +1,10 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  */
-import { PaginationInput, PaginationOutput } from '@/utils/pagination'
-import { MakePartial } from '@/utils/types'
+import type { PaginationInput, PaginationOutput } from '@/utils/pagination'
+import type { MakePartial } from '@/utils/types'
 
-import {
+import type {
   CreatedModel,
   CreatedOrUpdateModel,
   DatabaseOperationCommand,

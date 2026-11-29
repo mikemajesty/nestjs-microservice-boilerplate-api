@@ -1,11 +1,14 @@
 import { HttpStatus } from '@nestjs/common'
-import { DefaultNamingStrategy, FindOptionsRelations, NamingStrategyInterface, Table } from 'typeorm'
+import type { FindOptionsRelations, NamingStrategyInterface, Table } from 'typeorm';
+import { DefaultNamingStrategy } from 'typeorm'
 
 import { CollectionUtil } from '@/utils/collection'
 import { WithErrorContext } from '@/utils/decorators/with-error-context.decorator'
-import { ApiBadRequestException, BaseException, MessageType, ParametersType, toError } from '@/utils/exception'
+import type { MessageType, ParametersType} from '@/utils/exception';
+import { ApiBadRequestException, BaseException, toError } from '@/utils/exception'
 
-import { DatabaseOperationCommand, DatabaseOperationEnum, JoinType } from './types'
+import type { DatabaseOperationCommand, JoinType } from './types';
+import { DatabaseOperationEnum } from './types'
 
 export const validateFindByCommandsFilter = <T>(filterList: DatabaseOperationCommand<T>[]) => {
   const groupList = CollectionUtil.groupBy<DatabaseOperationCommand<T>>(filterList, 'property')

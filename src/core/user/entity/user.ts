@@ -1,12 +1,16 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
-import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
+import type { RoleEntity} from '@/core/role/entity/role';
+import { RoleEntitySchema } from '@/core/role/entity/role'
 import { BaseEntity } from '@/utils/domain'
-import { ApiConflictException, ApiNotFoundException, MetadataDomainException } from '@/utils/exception'
-import { InferSchema, Schema } from '@/utils/schema'
+import type { MetadataDomainException } from '@/utils/exception';
+import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
+import type { InferSchema} from '@/utils/schema';
+import { Schema } from '@/utils/schema'
 
-import { UserPasswordEntity, UserPasswordEntitySchema } from './user-password'
+import type { UserPasswordEntity} from './user-password';
+import { UserPasswordEntitySchema } from './user-password'
 
 const ID = Schema.uuid()
 const Email = Schema.email()

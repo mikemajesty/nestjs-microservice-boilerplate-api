@@ -5,15 +5,16 @@ import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter } from '@/infra/logger'
-import { CreatedModel } from '@/infra/repository'
+import type { CreatedModel } from '@/infra/repository'
 import { IPermissionCreate } from '@/modules/permission/interfaces'
 import { ApiConflictException } from '@/utils/exception'
-import { ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { PermissionEntity, PermissionEntitySchema } from '../../entity/permission'
 import { IPermissionRepository } from '../../repository/permission'
-import { PermissionCreateInput, PermissionCreateSchema, PermissionCreateUsecase } from '../permission-create'
+import type { PermissionCreateInput} from '../permission-create';
+import { PermissionCreateSchema, PermissionCreateUsecase } from '../permission-create'
 
 describe(PermissionCreateUsecase.name, () => {
   let usecase: IPermissionCreate

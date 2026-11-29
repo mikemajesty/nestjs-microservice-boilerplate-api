@@ -1,11 +1,13 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/axios.md
  */
-import { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios'
-import axiosRetry, { IAxiosRetryConfigExtended } from 'axios-retry'
+import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
+import { AxiosError } from 'axios'
+import type { IAxiosRetryConfigExtended } from 'axios-retry';
+import axiosRetry from 'axios-retry'
 import { AxiosConverter } from 'nestjs-convert-to-curl'
 
-import { ILoggerAdapter } from '@/infra/logger'
+import type { ILoggerAdapter } from '@/infra/logger'
 
 import { ApiInternalServerException } from './exception'
 import { DEFAULT_RETRY_STATUS, DefaultErrorMessage, NETWORK_RETRY_CODES } from './http-status'
@@ -59,7 +61,9 @@ export class AxiosUtils {
     return undefined
   }
 
-  private static extractErrorStatus(error: CustomAxiosError): number {
+  // Public so `HttpResilienceService` can reuse the same fallback chain
+  // (`response.data.code`, `response.data.error.code`, 100–599 validation).
+  static extractErrorStatus(error: CustomAxiosError): number {
     const statusCandidates = [
       ObjectUtils.reach(error, (e) => e.response.status),
       ObjectUtils.reach(error, (e) => e.status),
@@ -221,7 +225,8 @@ export class AxiosUtils {
   // Never log the AxiosError itself: its toJSON includes `config`, with request headers
   // (the propagated `authorization`, cookies, API keys) and the body. `code` explains
   // network failures (ECONNRESET, ETIMEDOUT, ...) that have no HTTP status.
-  private static toLogCause = (error: AxiosError): Pick<AxiosError, 'name' | 'message' | 'code' | 'stack'> => ({
+  // Public so `HttpResilienceService` shares the same redaction rule.
+  static toLogCause = (error: AxiosError): Pick<AxiosError, 'name' | 'message' | 'code' | 'stack'> => ({
     name: error.name,
     message: error.message,
     code: error.code,

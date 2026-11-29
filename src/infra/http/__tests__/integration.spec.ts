@@ -3,8 +3,9 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
 
-import http, { createServer, IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http'
-import { AddressInfo } from 'node:net'
+import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http'
+import http, { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { gzipSync } from 'node:zlib'
 
 import { ByteSize } from '@/utils/byte-size'
@@ -28,7 +29,7 @@ import { Schema } from '@/utils/schema'
 import { MockInfraUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
-import { HttpService } from '../service'
+import { HttpResilienceService } from '../service'
 
 /**
  * Local HTTP server with scripted replies. Every request consumes the next reply in the
@@ -135,11 +136,11 @@ const measure = async <T>(callback: () => Promise<T>): Promise<{ result: T; elap
 // Network/timer scheduling noise allowed on top of time assertions.
 const TIMING_TOLERANCE_MS = 250
 
-describe(HttpService.name, () => {
+describe(HttpResilienceService.name, () => {
   const server = new ScriptedHttpServer()
   const logger = MockInfraUtils.Logger()
 
-  let http: HttpService
+  let http: HttpResilienceService
 
   beforeAll(async () => {
     await server.start()
@@ -147,7 +148,7 @@ describe(HttpService.name, () => {
 
   beforeEach(() => {
     TestUtils.clearMocks()
-    http = new HttpService(logger)
+    http = new HttpResilienceService(logger)
     TestUtils.spyOn(Math, 'random').mockReturnValue(0)
   })
 
@@ -392,7 +393,7 @@ describe(HttpService.name, () => {
       const startLater = setTimeout(() => restarted.listen(port, '127.0.0.1'), 300)
 
       try {
-        const result = await new HttpService(logger)
+        const result = await new HttpResilienceService(logger)
           .request()
           .get(`http://127.0.0.1:${port}`)
           .retry({ retries: 2 })
@@ -410,7 +411,7 @@ describe(HttpService.name, () => {
       const port = await getFreePort()
 
       const error = await captureError(
-        new HttpService(logger).request().get(`http://127.0.0.1:${port}`).retry({ retries: 2 }).execute()
+        new HttpResilienceService(logger).request().get(`http://127.0.0.1:${port}`).retry({ retries: 2 }).execute()
       )
 
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
@@ -566,8 +567,8 @@ describe(HttpService.name, () => {
   })
 
   describe('timeout', () => {
-    test('when a timeout is configured on the HttpService instance, should respect it', async () => {
-      const service = new HttpService(logger, { timeout: 300 })
+    test('when a timeout is configured on the HttpResilienceService instance, should respect it', async () => {
+      const service = new HttpResilienceService(logger, { timeout: 300 })
       server.alwaysReply({ status: 200, delayMs: 1000 })
 
       const { elapsedMs } = await measure(() => captureError(service.request().get(server.url).execute()))
@@ -780,13 +781,13 @@ describe(HttpService.name, () => {
   describe('payload size limits', () => {
     const bodyOfSize = (size: number) => ({ data: 'x'.repeat(size) })
 
-    test('when a default response limit is configured, should apply it to the HttpService instance', () => {
-      const service = new HttpService(logger)
+    test('when a default response limit is configured, should apply it to the HttpResilienceService instance', () => {
+      const service = new HttpResilienceService(logger)
 
-      expect(HttpService.DEFAULT_MAX_RESPONSE_SIZE_BYTES).toBe(ByteSize.fromMegabytes(10))
-      expect(HttpService.DEFAULT_MAX_REQUEST_SIZE_BYTES).toBe(ByteSize.fromMegabytes(10))
-      expect(service['axios'].defaults.maxContentLength).toBe(HttpService.DEFAULT_MAX_RESPONSE_SIZE_BYTES)
-      expect(service['axios'].defaults.maxBodyLength).toBe(HttpService.DEFAULT_MAX_REQUEST_SIZE_BYTES)
+      expect(HttpResilienceService.DEFAULT_MAX_RESPONSE_SIZE_BYTES).toBe(ByteSize.fromMegabytes(10))
+      expect(HttpResilienceService.DEFAULT_MAX_REQUEST_SIZE_BYTES).toBe(ByteSize.fromMegabytes(10))
+      expect(service['axios'].defaults.maxContentLength).toBe(HttpResilienceService.DEFAULT_MAX_RESPONSE_SIZE_BYTES)
+      expect(service['axios'].defaults.maxBodyLength).toBe(HttpResilienceService.DEFAULT_MAX_REQUEST_SIZE_BYTES)
     })
 
     test('when the response is below the limit, should accept it', async () => {
@@ -836,7 +837,7 @@ describe(HttpService.name, () => {
     })
 
     test('when the request overrides the response limit, should allow a larger limit than the instance default', async () => {
-      const service = new HttpService(logger, { maxContentLength: ByteSize.fromKilobytes(1) })
+      const service = new HttpResilienceService(logger, { maxContentLength: ByteSize.fromKilobytes(1) })
       server.alwaysReply({ status: 200, body: bodyOfSize(ByteSize.fromKilobytes(4)) })
 
       const instanceError = await captureError(service.request().get(server.url).execute())
@@ -880,7 +881,7 @@ describe(HttpService.name, () => {
     })
 
     it.each([Infinity, -1])('should allow an unlimited size with %p and log a warning', async (unlimited) => {
-      const service = new HttpService(logger, { maxContentLength: ByteSize.fromKilobytes(1) })
+      const service = new HttpResilienceService(logger, { maxContentLength: ByteSize.fromKilobytes(1) })
       server.alwaysReply({ status: 200, body: bodyOfSize(ByteSize.fromKilobytes(4)) })
 
       const result = await service

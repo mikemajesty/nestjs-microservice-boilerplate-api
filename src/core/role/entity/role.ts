@@ -1,15 +1,18 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
+import type {
+  PermissionEntity} from '@/core/permission/entity/permission';
 import {
-  PermissionEntity,
   PermissionEntitySchema,
   PermissionHasAssociationException
 } from '@/core/permission/entity/permission'
 import { BaseEntity } from '@/utils/domain'
-import { ApiConflictException, ApiNotFoundException, MetadataDomainException } from '@/utils/exception'
-import { InferSchema, Schema } from '@/utils/schema'
-import { PredicateType } from '@/utils/types'
+import type { MetadataDomainException } from '@/utils/exception';
+import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
+import type { InferSchema} from '@/utils/schema';
+import { Schema } from '@/utils/schema'
+import type { PredicateType } from '@/utils/types'
 
 export enum RoleEnum {
   USER = 'USER',

@@ -1,6 +1,6 @@
-import { PermissionFixture } from './permission'
-import { RoleFixture } from './role'
-import { UserFixture } from './user'
+import type { PermissionFixture } from './permission'
+import type { RoleFixture } from './role'
+import type { UserFixture } from './user'
 
 export class FixtureUtils {
   static addBaseSeeds = (permissionFixture: PermissionFixture, roleFixture: RoleFixture, userFixture: UserFixture) => {
