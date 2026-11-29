@@ -4,7 +4,7 @@
 import { HttpException, HttpStatus } from '@nestjs/common'
 
 import { ObjectUtils } from './object'
-import { TRACEID_HEADER,type TraceIdField } from './request'
+import { TRACEID_HEADER, type TraceIdField } from './request'
 import type { ZodExceptionIssue } from './schema'
 import type { AnyType } from './types'
 
@@ -151,6 +151,13 @@ export class ApiBadGatewayException extends BaseException {
   static STATUS = HttpStatus.BAD_GATEWAY
   constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiBadGatewayException.name, ApiBadGatewayException.STATUS, error?.metadata)
+  }
+}
+
+export class ApiNotImplementedException extends BaseException {
+  static STATUS = HttpStatus.NOT_IMPLEMENTED
+  constructor(error?: ApiExceptionOptions) {
+    super(error?.message ?? ApiNotImplementedException.name, ApiNotImplementedException.STATUS, error?.metadata)
   }
 }
 

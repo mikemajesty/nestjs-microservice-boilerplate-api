@@ -10,7 +10,7 @@ import type { CacheEvalInput, CacheSetConfigInput, CacheSetNXInput } from './typ
 export abstract class ICacheAdapter<T = AnyType> {
   client!: T
 
-  abstract ping(): Promise<string>
+  abstract ping(): Promise<string> | string
 
   abstract connect(): Promise<T> | T
 
