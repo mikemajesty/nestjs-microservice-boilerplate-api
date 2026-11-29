@@ -15,6 +15,7 @@ export default tseslint.config(
       'src/infra/database/mongo/migrations',
       'src/utils/collection.ts',
       '**/test/*.ts',
+      'scripts/*',
       '**/commitlint.config.js',
       '**/ecosystem.config.js',
       '**/*.md'

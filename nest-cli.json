@@ -5,6 +5,14 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "typeCheck": true,
+    "assets": [
+      {
+        "include": "libs/i18n/languages/**/*",
+        "outDir": "dist",
+        "watchAssets": true
+      }
+    ],
+    "watchAssets": true,
     "builder": {
       "type": "swc",
       "options": {

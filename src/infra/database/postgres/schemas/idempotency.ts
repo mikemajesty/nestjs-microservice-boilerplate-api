@@ -1,6 +1,7 @@
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { BaseEntity, Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from 'typeorm'
 
+import { IdempotencyStatusEnum } from '@/infra/idempotency/entity'
 import { AnyFunction, IPostgresSchema } from '@/utils/types'
 
 import { PostgresConnectionName } from '../../enum'
@@ -28,7 +29,7 @@ export class IdempotencySchema extends BaseEntity implements IPostgresSchema {
   fingerprint!: string
 
   @Column({ type: 'varchar', length: 20 })
-  status!: 'PROCESSING' | 'COMPLETED' | 'FAILED'
+  status!: IdempotencyStatusEnum
 
   @Column({ type: 'integer', nullable: true })
   responseStatus!: number | null

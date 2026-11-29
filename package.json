@@ -40,7 +40,11 @@
     "check-newest:deps": "npx npm-check-updates",
     "renew:deps": "concurrently \"rm -rf node_modules package-lock.json\" \"rm -rf dist\" && npm install",
     "audit": "npm audit --omit=dev --audit-level=high",
-    "circular": "npx madge --circular --extensions ts src/"
+    "i18n:check": "node scripts/check-i18n.mjs",
+    "circular:deps": "npx madge --circular --extensions ts src/"
+  },
+  "overrides": {
+    "ioredis": "^6.1.0"
   },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
@@ -77,7 +81,7 @@
     "convert-pino-request-to-curl": "^1.0.11",
     "handlebars": "^4.7.10",
     "i18next": "^27.2.10",
-    "ioredis": "^5.11.1",
+    "ioredis": "^6.1.0",
     "js-yaml": "^5.5.0",
     "jsonwebtoken": "^9.0.3",
     "luxon": "^3.7.2",

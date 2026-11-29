@@ -1,4 +1,6 @@
 # @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/setup/husky.md
+
 npx lint-staged
+npm run i18n:check
 
 echo '\nI Know What You Did Last Commit\n'

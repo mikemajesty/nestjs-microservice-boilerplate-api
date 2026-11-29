@@ -11,6 +11,8 @@ export const SUPPORTED_LOCALES = {
 
 export type SupportedLocale = keyof typeof SUPPORTED_LOCALES
 
+export type TranslationLanguage = (typeof SUPPORTED_LOCALES)[SupportedLocale]
+
 const LOCALE_ALIASES: Record<string, SupportedLocale> = {
   en: 'en-US',
   pt: 'pt-BR',
