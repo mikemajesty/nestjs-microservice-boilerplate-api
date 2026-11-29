@@ -4,6 +4,64 @@
 import type { IEntity } from '@/utils/domain'
 import type { FilterQuery } from '@/utils/mongoose'
 
+/**
+ * Normalizes a filter input into a MongoDB-compatible query object.
+ *
+ * This decorator prepares the filter before the decorated method
+ * is executed by applying the following transformations:
+ *
+ * - Adds `deletedAt: null` to exclude soft-deleted documents.
+ * - Converts the `id` field into MongoDB's `_id` field and removes
+ *   the original `id` property.
+ * - Flattens nested filter objects into MongoDB dot notation.
+ *
+ * Nested objects are converted into dot-separated field paths,
+ * allowing filters to target nested document properties.
+ *
+ * Arrays are preserved as values and are not recursively flattened.
+ *
+ * If the input is undefined or null, the original method is executed
+ * without applying any transformations.
+ *
+ * The normalized filter replaces the original method's first argument
+ * before the decorated method is executed.
+ *
+ * @example
+ * // Input:
+ * // {
+ * //   id: '123',
+ * //   profile: {
+ * //     firstName: 'John',
+ * //     address: {
+ * //       city: 'London'
+ * //     }
+ * //   }
+ * // }
+ *
+ * // Normalized input:
+ * // {
+ * //   _id: '123',
+ * //   'profile.firstName': 'John',
+ * //   'profile.address.city': 'London',
+ * //   deletedAt: null
+ * // }
+ *
+ * @example
+ * // Input:
+ * // {
+ * //   status: 'active',
+ * //   metadata: {
+ * //     category: 'customer'
+ * //   }
+ * // }
+ *
+ * // Normalized input:
+ * // {
+ * //   status: 'active',
+ * //   'metadata.category': 'customer',
+ * //   deletedAt: null
+ * // }
+ */
 export function NormalizeMongoFilter() {
   return (target: unknown, propertyKey: string, descriptor: PropertyDescriptor) => {
     const originalMethod = descriptor.value

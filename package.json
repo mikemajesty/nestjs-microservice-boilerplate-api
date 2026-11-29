@@ -39,7 +39,7 @@
     "test:load": "npx artillery run .artillery/config.yaml --record --key <token> ",
     "check-newest:deps": "npx npm-check-updates",
     "renew:deps": "concurrently \"rm -rf node_modules package-lock.json\" \"rm -rf dist\" && npm install",
-    "audit": "npm audit --omit=dev --audit-level=high",
+    "audit": "node scripts/npm-audit.mjs",
     "i18n:check": "node scripts/check-i18n.mjs",
     "circular:deps": "npx madge --circular --extensions ts src/"
   },

@@ -1,20 +1,98 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/decorators/transform-type-orm-search.md
  */
-import type { FindOperator} from 'typeorm';
+import type { FindOperator } from 'typeorm'
 import { In, Raw } from 'typeorm'
 
 import type { IEntity } from '@/utils/domain'
 import { ApiBadRequestException } from '@/utils/exception'
 
-import type { AllowedFilter} from '../../types';
+import type { AllowedFilter } from '../../types'
 import { SearchTypeEnum } from '../../types'
 import { convertFilterValue } from '../filter-utils'
 
-type TransformTypeOrmSearchInput = {
-  [key: string]: FindOperator<IEntity> | string | string[] | unknown
-}
-
+/**
+ * Transforms and validates the search filters of a method's input
+ * into a TypeORM-compatible where condition.
+ *
+ * This decorator restricts filtering to the fields declared in
+ * `allowedFilterList`, preventing users from filtering by fields
+ * that are not explicitly allowed.
+ *
+ * The filter field names received from the user/frontend must match
+ * the `name` property of an AllowedFilter<T> entry.
+ *
+ * If a requested filter field is not declared in the allowed list,
+ * an ApiBadRequestException is thrown with the
+ * `DATABASE_FILTER_NOT_ALLOWED` error code.
+ *
+ * For allowed fields, the decorator transforms the filter field name
+ * into its corresponding TypeORM entity field using the `map` property.
+ * If `map` is not provided, the `name` property is used as the entity
+ * field name.
+ *
+ * The decorator supports two filter types:
+ *
+ * - `SearchTypeEnum.equal`: Matches the field against the provided
+ *   value. When an array of values is provided, the TypeORM `In`
+ *   operator is used.
+ * - `SearchTypeEnum.like`: Performs a case-insensitive partial match
+ *   using PostgreSQL `ILIKE` and `unaccent`. When an array of values
+ *   is provided, the conditions are combined using `OR`.
+ *
+ * The `format` property of an AllowedFilter<T> entry is passed to
+ * `convertFilterValue` to convert values before applying the filter.
+ *
+ * For `like` filters, parameterized SQL is generated using TypeORM's
+ * `Raw` operator. Each search value receives a unique parameter name
+ * to avoid parameter collisions between filters and values.
+ *
+ * The transformed where condition replaces the original `input.search`
+ * before the decorated method is executed.
+ *
+ * @param allowedFilterList - The list of fields that users are allowed
+ * to filter by. Defaults to an empty array.
+ *
+ * @throws ApiBadRequestException When the user requests filtering
+ * by a field that is not declared in the allowed list.
+ *
+ * @example
+ * // The frontend can filter by "name", but the entity field is "fullName".
+ * @TransformTypeOrmSearch<User>([
+ *   {
+ *     name: 'name',
+ *     map: 'fullName',
+ *     type: SearchTypeEnum.like,
+ *     format: 'String'
+ *   },
+ *   {
+ *     name: 'age',
+ *     type: SearchTypeEnum.equal,
+ *     format: 'Number'
+ *   }
+ * ])
+ *
+ * // Input:
+ * // {
+ * //   search: {
+ * //     name: 'john',
+ * //     age: 30
+ * //   }
+ * // }
+ *
+ * // Transformed input:
+ * // {
+ * //   search: {
+ * //     fullName: Raw(...),
+ * //     age: 30
+ * //   }
+ * // }
+ *
+ * @example
+ * // "email" is not declared in the allowed list.
+ * // Requesting { search: { email: 'john@example.com' } } throws
+ * // ApiBadRequestException with code DATABASE_FILTER_NOT_ALLOWED.
+ */
 export function TransformTypeOrmSearch<T>(allowedFilterList: AllowedFilter<T>[] = []) {
   return (target: unknown, propertyKey: string, descriptor: PropertyDescriptor) => {
     const originalMethod = descriptor.value
@@ -101,4 +179,8 @@ export function TransformTypeOrmSearch<T>(allowedFilterList: AllowedFilter<T>[] 
       return result
     }
   }
+}
+
+type TransformTypeOrmSearchInput = {
+  [key: string]: FindOperator<IEntity> | string | string[] | unknown
 }

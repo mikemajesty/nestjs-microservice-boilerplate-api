@@ -23,7 +23,11 @@ export class CatRepository extends MongoRepository<CatDocument, CatEntity> imple
   @TransformMongooseSearch<CatEntity>([
     { name: 'name', type: SearchTypeEnum.like },
     { name: 'breed', type: SearchTypeEnum.like },
-    { name: 'age', type: SearchTypeEnum.equal, format: 'Number' }
+    {
+      name: 'age',
+      type: SearchTypeEnum.equal,
+      format: 'Number'
+    }
   ])
   async paginate(input: CatListInput): Promise<CatListOutput> {
     return this.applyPagination(input)
