@@ -14,7 +14,7 @@ import type { LoginOutput } from '@/core/user/use-cases/user-login'
 import type { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-cases/user-refresh-token'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
-import type { BaseException } from '@/utils/exception';
+import type { BaseException } from '@/utils/exception'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
 import { RoleFixture, TestEnd2EndUtils, TestPostgresContainer, TestRedisContainer, UserFixture } from '@/utils/test/e2e'
@@ -26,24 +26,25 @@ describe(LoginController.name, () => {
   let app: INestApplication
   let userRepository: IUserRepository
   let roleRepository: IRoleRepository
-  let redisService: ICacheAdapter
 
-  const userFixture = new UserFixture()
-  const roleFixture = new RoleFixture()
   const postgresContainer = new TestPostgresContainer()
   const redisContainer = new TestRedisContainer()
 
+  const userFixture = new UserFixture()
+  const roleFixture = new RoleFixture()
+
   beforeAll(async () => {
     await postgresContainer.start()
-    const postgresConfig = postgresContainer.getConfiguration()
     await redisContainer.start()
-    redisService = redisContainer.getCache()
 
     const moduleRef = await Test.createTestingModule({
-      imports: [LoginModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
+      imports: [
+        LoginModule,
+        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
+      ]
     })
       .overrideProvider(ICacheAdapter)
-      .useValue(redisService)
+      .useValue(redisContainer.getCache())
       .overrideProvider(ILoggerAdapter)
       .useValue(MockInfraUtils.Logger())
       .compile()

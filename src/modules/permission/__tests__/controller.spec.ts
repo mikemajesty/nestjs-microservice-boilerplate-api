@@ -39,21 +39,25 @@ describe(PermissionController.name, () => {
   let permissionRepository: IPermissionRepository
   let roleRepository: IRoleRepository
   let userRepository: IUserRepository
+
+  const redisContainer = new TestRedisContainer()
+  const postgresContainer = new TestPostgresContainer()
+
   const permissionFixture = new PermissionFixture()
   const roleFixture = new RoleFixture()
   const userFixture = new UserFixture()
   const sessionAdapter = TestEnd2EndUtils.sessionMock()
-  const redisContainer = new TestRedisContainer()
-  const postgresContainer = new TestPostgresContainer()
 
   beforeAll(async () => {
     await postgresContainer.start()
-    const postgresConfig = postgresContainer.getConfiguration()
-
     await redisContainer.start()
 
     const moduleRef = await Test.createTestingModule({
-      imports: [PermissionModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
+      imports: [
+        PermissionModule,
+        GuardsModule,
+        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
+      ]
     })
       .overrideProvider(ITokenAdapter)
       .useValue({

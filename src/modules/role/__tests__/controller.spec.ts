@@ -55,12 +55,15 @@ describe(RoleController.name, () => {
 
   beforeAll(async () => {
     await postgresContainer.start()
-    const postgresConfig = postgresContainer.getConfiguration()
     await redisContainer.start()
-    redisService = redisContainer.getCache()
 
+    redisService = redisContainer.getCache()
     const moduleRef = await Test.createTestingModule({
-      imports: [RoleModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
+      imports: [
+        RoleModule,
+        GuardsModule,
+        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
+      ]
     })
       .overrideProvider(ITokenAdapter)
       .useValue({

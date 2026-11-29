@@ -5,7 +5,6 @@
  */
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import type { Redis } from 'ioredis'
 import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
@@ -41,13 +40,13 @@ import { UserModule } from '../module'
 
 describe(UserController.name, () => {
   let app: INestApplication
-  let redisService: ICacheAdapter<Redis>
   let userRepository: IUserRepository
   let permissionRepository: IPermissionRepository
   let roleRepository: IRoleRepository
 
   const redisContainer = new TestRedisContainer()
   const postgresContainer = new TestPostgresContainer()
+
   const userFixture = new UserFixture()
   const sessionAdapter = TestEnd2EndUtils.sessionMock()
   const permissionFixture = new PermissionFixture()
@@ -58,8 +57,6 @@ describe(UserController.name, () => {
     const postgresConfig = postgresContainer.getConfiguration()
 
     await redisContainer.start()
-
-    redisService = redisContainer.getCache()
 
     const moduleRef = await Test.createTestingModule({
       imports: [UserModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
@@ -76,7 +73,7 @@ describe(UserController.name, () => {
       .overrideProvider(ISessionAdapter)
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
-      .useValue(redisService)
+      .useValue(redisContainer.getCache())
       .overrideProvider(ILoggerAdapter)
       .useValue(MockInfraUtils.Logger())
       .compile()
@@ -98,7 +95,7 @@ describe(UserController.name, () => {
     await userFixture.down(userRepository)
     await permissionFixture.down(permissionRepository)
     await roleFixture.down(roleRepository)
-    await redisService.del(Namespaces.userById(userFixture.entity.id))
+    await redisContainer.getCache().del(Namespaces.userById(userFixture.entity.id))
   })
 
   beforeEach(async () => {
@@ -111,7 +108,7 @@ describe(UserController.name, () => {
     await userFixture.down(userRepository)
     await permissionFixture.down(permissionRepository)
     await roleFixture.down(roleRepository)
-    await redisService.client.flushall()
+    await redisContainer.getCache().client.flushall()
     await postgresContainer.close()
     await redisContainer.close()
     await app.close()

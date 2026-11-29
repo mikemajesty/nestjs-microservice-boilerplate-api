@@ -43,12 +43,13 @@ describe(ResetPasswordController.name, () => {
 
   beforeAll(async () => {
     await postgresContainer.start()
-    const postgresConfig = postgresContainer.getConfiguration()
-
     await redisContainer.start()
 
     const moduleRef = await Test.createTestingModule({
-      imports: [ResetPasswordModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
+      imports: [
+        ResetPasswordModule,
+        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
+      ]
     })
       .overrideProvider(ITokenAdapter)
       .useValue({

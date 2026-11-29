@@ -9,7 +9,7 @@ import { Test } from '@nestjs/testing'
 import request from 'supertest'
 
 import { ICatRepository } from '@/core/cat/repository/cat'
-import type { CatCreateOutput} from '@/core/cat/use-cases/cat-create';
+import type { CatCreateOutput } from '@/core/cat/use-cases/cat-create'
 import { CatCreateSchema } from '@/core/cat/use-cases/cat-create'
 import type { CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
 import type { CatListOutput } from '@/core/cat/use-cases/cat-list'
@@ -42,7 +42,6 @@ import { CatRepository } from '../repository'
 
 describe(CatController.name, () => {
   let app: INestApplication
-  let redisService: ICacheAdapter
 
   let roleRepository: IRoleRepository
   let permissionRepository: IPermissionRepository
@@ -59,17 +58,18 @@ describe(CatController.name, () => {
 
   beforeAll(async () => {
     await mongoContainer.start()
-    const mongoConnection = mongoContainer.getConnection()
     await postgresContainer.start()
-    const postgresConfig = postgresContainer.getConfiguration()
     await redisContainer.start()
-    redisService = redisContainer.getCache()
 
     const moduleRef = await Test.createTestingModule({
-      imports: [CatModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
+      imports: [
+        CatModule,
+        GuardsModule,
+        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
+      ]
     })
       .overrideProvider(ICatRepository)
-      .useValue(new CatRepository(new Cat().repository(mongoConnection)))
+      .useValue(new CatRepository(new Cat().repository(mongoContainer.getConnection())))
       .overrideProvider(ITokenAdapter)
       .useValue({
         verify: TestUtils.mockResolvedValue<UserRequest>({
@@ -82,7 +82,7 @@ describe(CatController.name, () => {
       .overrideProvider(ISessionAdapter)
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
-      .useValue(redisService)
+      .useValue(redisContainer.getCache())
       .overrideProvider(ILoggerAdapter)
       .useValue(MockInfraUtils.Logger())
       .compile()

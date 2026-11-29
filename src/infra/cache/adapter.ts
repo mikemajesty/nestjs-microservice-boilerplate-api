@@ -50,7 +50,7 @@ export abstract class ICacheAdapter<T = AnyType> {
     key: TKey
   ): Promise<unknown | unknown[]> | void
 
-  abstract mSet<TSet extends CacheMemorySetType = CacheMemorySetType>(model?: TSet[]): boolean
+  abstract mSet<TSet extends CacheMemorySetType = CacheMemorySetType>(model?: TSet[]): boolean | Promise<boolean>
 
   abstract mGet(keys: CacheRedisKeyArgument[]): Promise<(string | null)[]> | (string | null)[]
 

@@ -1,17 +1,17 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import type { StartedMongoDBContainer } from '@testcontainers/mongodb';
+import type { StartedMongoDBContainer } from '@testcontainers/mongodb'
 import { MongoDBContainer } from '@testcontainers/mongodb'
-import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
-import type { StartedRedisContainer } from '@testcontainers/redis';
+import type { StartedRedisContainer } from '@testcontainers/redis'
 import { RedisContainer } from '@testcontainers/redis'
-import type { RedisOptions } from 'ioredis';
+import type { RedisOptions } from 'ioredis'
 import { Redis } from 'ioredis'
 import mongoose from 'mongoose'
 import path from 'path'
-import type { BaseEntity, DataSourceOptions, EntityTarget, Repository } from 'typeorm';
+import type { BaseEntity, DataSourceOptions, EntityTarget, Repository } from 'typeorm'
 import { DataSource } from 'typeorm'
 
 import type { ICacheAdapter } from '@/infra/cache'
@@ -295,7 +295,7 @@ export class TestRedisContainer {
   }
 
   getCache(): ICacheAdapter {
-    return new CacheRedisService(MockInfraUtils.Logger(), this.getStartedClient()) as Partial<ICacheAdapter> as ICacheAdapter
+    return new CacheRedisService(MockInfraUtils.Logger(), this.getStartedClient())
   }
 
   async close(): Promise<void> {

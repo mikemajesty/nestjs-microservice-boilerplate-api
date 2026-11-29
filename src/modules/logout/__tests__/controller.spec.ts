@@ -15,7 +15,7 @@ import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { LoginModule } from '@/modules/login/module'
-import type { BaseException } from '@/utils/exception';
+import type { BaseException } from '@/utils/exception'
 import { ApiForbiddenException, ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
@@ -38,29 +38,27 @@ describe(LogoutController.name, () => {
   let permissionRepository: IPermissionRepository
   let userRepository: IUserRepository
 
+  const postgresContainer = new TestPostgresContainer()
+  const redisContainer = new TestRedisContainer()
+
   const userFixture = new UserFixture()
   const roleFixture = new RoleFixture()
   const permissionFixture = new PermissionFixture()
 
-  const postgresContainer = new TestPostgresContainer()
-  const redisContainer = new TestRedisContainer()
-  let redisService: ICacheAdapter
-
   beforeAll(async () => {
     await postgresContainer.start()
-    const postgresConfig = postgresContainer.getConfiguration()
     await redisContainer.start()
-    redisService = redisContainer.getCache()
+
     const moduleRef = await Test.createTestingModule({
       imports: [
         LoginModule,
         LogoutModule,
         GuardsModule,
-        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)
+        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
       ]
     })
       .overrideProvider(ICacheAdapter)
-      .useValue(redisService)
+      .useValue(redisContainer.getCache())
       .overrideProvider(ILoggerAdapter)
       .useValue(MockInfraUtils.Logger())
       .compile()
@@ -95,6 +93,7 @@ describe(LogoutController.name, () => {
     await permissionFixture.down(permissionRepository)
     await roleFixture.down(roleRepository)
     await postgresContainer.close()
+    await redisContainer.close()
     await app.close()
   })
 
@@ -155,7 +154,7 @@ describe(LogoutController.name, () => {
       const logoutPermission = permissionFixture.entity.find((p) => p.name === 'user:logout')
       expect(logoutPermission).toBeDefined()
       await permissionFixture.removeRole(logoutPermission!, roleFixture.entity, roleRepository)
-      await redisService.del(roleFixture.entity.map((role) => Namespaces.roleById(role.id)))
+      await redisContainer.getCache().del(roleFixture.entity.map((role) => Namespaces.roleById(role.id)))
 
       const tokens = await login()
       const res = await logout(tokens.accessToken)

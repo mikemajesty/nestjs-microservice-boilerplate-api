@@ -5,7 +5,6 @@
  */
 import { getConnectionToken } from '@nestjs/mongoose'
 import { Test } from '@nestjs/testing'
-import type { Redis } from 'ioredis'
 import request from 'supertest'
 
 import { ICacheAdapter } from '@/infra/cache'
@@ -27,7 +26,6 @@ import { HealthStatus } from '../types'
 
 describe(HealthController.name, () => {
   let app: Awaited<ReturnType<typeof TestEnd2EndUtils.createApp>>
-  let redisService: ICacheAdapter<Redis>
   let service: HealthService
   let healthCache: CacheMemoryService
 
@@ -37,18 +35,16 @@ describe(HealthController.name, () => {
 
   beforeAll(async () => {
     await mongoContainer.start()
-    const mongoConnection = mongoContainer.getConnection()
     await redisContainer.start()
-    redisService = redisContainer.getCache()
     await postgresContainer.start()
 
     const moduleRef = await Test.createTestingModule({
       imports: [HealthModule, MongoDatabaseModule, GuardsModule]
     })
       .overrideProvider(getConnectionToken(MongoConnectionName.MONGO))
-      .useValue(mongoConnection)
+      .useValue(mongoContainer.getConnection())
       .overrideProvider(ICacheAdapter)
-      .useValue(redisService)
+      .useValue(redisContainer.getCache())
       .overrideProvider(ISecretsAdapter)
       .useValue({
         ENV: EnvEnum.TEST,

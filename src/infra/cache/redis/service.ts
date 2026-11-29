@@ -8,6 +8,7 @@ import { Schema } from '@/utils/schema'
 import { AnyType } from '@/utils/types'
 
 import { ICacheAdapter } from '../adapter'
+import { CacheMemorySetType } from '../memory'
 import { CacheEvalInput, CacheKeyArgument, CacheKeyValue, CacheSetConfigInput, CacheSetNXInput } from '../types'
 import { CacheRedisKeyArgument, CacheRedisSetConfigInput, CacheRedisValueArgument } from './types'
 
@@ -18,7 +19,7 @@ export const CacheSetNXInputSchema = Schema.object({
 })
 
 @Injectable()
-export class CacheRedisService implements Omit<ICacheAdapter<Redis>, 'mSet'> {
+export class CacheRedisService implements ICacheAdapter<Redis> {
   client!: Redis
 
   constructor(
@@ -26,6 +27,25 @@ export class CacheRedisService implements Omit<ICacheAdapter<Redis>, 'mSet'> {
     client: Redis
   ) {
     this.client = client
+  }
+
+  async mSet<TSet extends CacheMemorySetType = CacheMemorySetType>(model: TSet[] = []): Promise<boolean> {
+    if (model.length === 0) return true
+
+    const pipeline = this.client.pipeline()
+
+    for (const { key, val, ttl } of model) {
+      const serialized = typeof val === 'string' ? val : JSON.stringify(val)
+
+      if (ttl && ttl > 0) {
+        pipeline.set(key, serialized, 'EX', ttl)
+      } else {
+        pipeline.set(key, serialized)
+      }
+    }
+
+    const results = await pipeline.exec()
+    return results !== null && results.every(([err]) => err === null)
   }
 
   async set<
