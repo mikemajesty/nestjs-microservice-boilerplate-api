@@ -1,7 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEnum } from '@/core/role/entity/role'
@@ -9,18 +8,18 @@ import { UserEntity, UserEntitySchema } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import type { CreatedModel } from '@/infra/repository'
 import { ISecretsAdapter } from '@/infra/secrets'
-import type { EmitEventOutput} from '@/libs/event';
+import type { EmitEventOutput } from '@/libs/event'
 import { IEventAdapter } from '@/libs/event'
-import type { TokenSignOutput } from '@/libs/token';
+import type { TokenSignOutput } from '@/libs/token'
 import { ITokenAdapter } from '@/libs/token'
 import { ISendEmailResetPassword } from '@/modules/reset-password/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { ResetPasswordEntity, ResetPasswordEntitySchema } from '../../entity/reset-password'
 import { IResetPasswordRepository } from '../../repository/reset-password'
-import type { ResetPasswordSendEmailInput} from '../reset-password-send-email';
+import type { ResetPasswordSendEmailInput } from '../reset-password-send-email'
 import { ResetPasswordSendEmailUsecase } from '../reset-password-send-email'
 
 describe(ResetPasswordSendEmailUsecase.name, () => {
@@ -86,16 +85,14 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const userMock = new ZodMockSchema(UserEntitySchema)
-  const user = userMock.generate({
+  const user = Schema.mock(UserEntitySchema).generate({
     overrides: {
       roles: [new RoleEntity({ id: MockUtils.UUID(), name: RoleEnum.USER })]
     },
     factory: (data) => new UserEntity(data)
   })
 
-  const resetPasswordMock = new ZodMockSchema(ResetPasswordEntitySchema)
-  const resetPassword = resetPasswordMock.generate({
+  const resetPassword = Schema.mock(ResetPasswordEntitySchema).generate({
     overrides: {
       user
     },

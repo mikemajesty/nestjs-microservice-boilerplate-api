@@ -14,13 +14,12 @@ import type { PermissionUpdateInput } from '@/core/permission/use-cases/permissi
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
-import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import type { UserRequest } from '@/utils/request'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
   PermissionFixture,
@@ -72,8 +71,6 @@ describe(PermissionController.name, () => {
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
       .useValue(redisContainer.getCache())
-      .overrideProvider(ILoggerAdapter)
-      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)
@@ -113,7 +110,7 @@ describe(PermissionController.name, () => {
   const basePermission = permissionFixture.entity[0]
 
   it('/POST /permissions should create a permission', async () => {
-    const name = 'permission:create:unique'
+    const name = 'permission:unique'
     const response = await request(app.getHttpServer())
       .post('/permissions')
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)

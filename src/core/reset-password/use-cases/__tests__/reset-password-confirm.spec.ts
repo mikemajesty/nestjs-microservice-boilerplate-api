@@ -1,7 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
@@ -17,7 +16,7 @@ import { IConfirmResetPassword } from '@/modules/reset-password/interfaces'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { PasswordUtils } from '@/utils/password'
 import type { UserRequest } from '@/utils/request'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
@@ -103,12 +102,10 @@ describe(ResetPasswordConfirmUsecase.name, () => {
 
   const input: ResetPasswordConfirmInput = { confirmPassword: '123456', password: '123456', token: 'token' }
 
-  const resetPasswordMock = new ZodMockSchema(UserEntitySchema)
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
-  const user = resetPasswordMock.generate({
+  const user = Schema.mock(UserEntitySchema).generate({
     overrides: {
       roles: [
-        roleMock.generate({
+        Schema.mock(RoleEntitySchema).generate({
           overrides: {
             permissions: []
           },

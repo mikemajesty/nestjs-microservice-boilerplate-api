@@ -1,22 +1,21 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEntitySchema, RoleNotFoundException } from '@/core/role/entity/role'
-import type { SessionRotateInput } from '@/libs/session';
+import type { SessionRotateInput } from '@/libs/session'
 import { ISessionAdapter } from '@/libs/session'
 import { IRefreshToken } from '@/modules/login/interfaces'
 import { ApiUnauthorizedException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
 import { UserEntity, UserEntitySchema, UserNotFoundException } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
-import type { RefreshTokenInput, RefreshTokenOutput} from '../user-refresh-token';
+import type { RefreshTokenInput, RefreshTokenOutput } from '../user-refresh-token'
 import { RefreshTokenUsecase } from '../user-refresh-token'
 
 describe(RefreshTokenUsecase.name, () => {
@@ -80,18 +79,16 @@ describe(RefreshTokenUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(new UserNotFoundException())
   })
 
-  const passwordMock = new ZodMockSchema(UserPasswordEntitySchema)
-  const password = passwordMock.generate({
+  const password = Schema.mock(UserPasswordEntitySchema).generate({
     overrides: { password: PasswordFixture.MASKED.hash },
     factory: (data) => new UserPasswordEntity(data)
   })
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
-  const userMock = new ZodMockSchema(UserEntitySchema)
-  const user = userMock.generate({
+
+  const user = Schema.mock(UserEntitySchema).generate({
     overrides: {
       id: userId,
       password,
-      roles: roleMock.generateMany(2, {
+      roles: Schema.mock(RoleEntitySchema).generateMany(2, {
         overrides: { permissions: [] },
         factory: (data) => new RoleEntity(data)
       })

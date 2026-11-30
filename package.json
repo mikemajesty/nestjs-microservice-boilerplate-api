@@ -54,7 +54,7 @@
     "@fastify/swagger-ui": "^6.1.5",
     "@mikemajesty/axios-circuit-breaker": "^0.1.6",
     "@mikemajesty/mongo-migration": "^0.0.17",
-    "@mikemajesty/zod-mock-schema": "^1.0.36",
+    "@mikemajesty/zod-mock-schema": "^1.0.38",
     "@nestjs/common": "^12.6.3",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.3",

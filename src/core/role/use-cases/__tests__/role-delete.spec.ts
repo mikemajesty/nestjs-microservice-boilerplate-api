@@ -1,17 +1,16 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { PermissionEntity } from '@/core/permission/entity/permission'
-import type { RoleDeleteInput} from '@/core/role/use-cases/role-delete';
+import type { RoleDeleteInput } from '@/core/role/use-cases/role-delete'
 import { RoleDeleteSchema, RoleDeleteUsecase } from '@/core/role/use-cases/role-delete'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import type { CreatedModel } from '@/infra/repository'
 import { IRoleDelete } from '@/modules/role/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
@@ -57,8 +56,7 @@ describe(RoleDeleteUsecase.name, () => {
     )
   })
 
-  const roleDeleteInputMock = new ZodMockSchema(RoleDeleteSchema)
-  const input: RoleDeleteInput = roleDeleteInputMock.generate()
+  const input: RoleDeleteInput = Schema.mock(RoleDeleteSchema).generate()
 
   test('when role not found, should expect an error', async () => {
     repository.findById = TestUtils.mockResolvedValue<RoleEntity>(null)
@@ -67,10 +65,8 @@ describe(RoleDeleteUsecase.name, () => {
   })
 
   test('when role has association with permission, should expect an error', async () => {
-    const roleSchema = new ZodMockSchema(RoleEntitySchema)
-
     repository.findById = TestUtils.mockResolvedValue<RoleEntity>(
-      roleSchema.generate({
+      Schema.mock(RoleEntitySchema).generate({
         overrides: {
           permissions: [new PermissionEntity({ name: MockUtils.PermissionName(), id: MockUtils.UUID() })]
         },
@@ -81,8 +77,7 @@ describe(RoleDeleteUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiConflictException)
   })
 
-  const roleEntityMock = new ZodMockSchema(RoleEntitySchema)
-  const role: RoleEntity = roleEntityMock.generate({
+  const role: RoleEntity = Schema.mock(RoleEntitySchema).generate({
     overrides: {
       deletedAt: null,
       permissions: []

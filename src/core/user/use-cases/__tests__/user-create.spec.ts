@@ -1,25 +1,24 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEntitySchema, RoleEnum, RoleNotFoundException } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import type { CreatedModel } from '@/infra/repository'
-import type { EmitEventOutput} from '@/libs/event';
+import type { EmitEventOutput } from '@/libs/event'
 import { IEventAdapter } from '@/libs/event'
 import { IUserCreate } from '@/modules/user/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
-import type { UserCreateInput} from '../user-create';
+import type { UserCreateInput } from '../user-create'
 import { UserCreateSchema, UserCreateUsecase } from '../user-create'
 
 describe(UserCreateUsecase.name, () => {
@@ -82,8 +81,7 @@ describe(UserCreateUsecase.name, () => {
     )
   })
 
-  const userCreateMock = new ZodMockSchema(UserCreateSchema)
-  const input = userCreateMock.generate()
+  const input = Schema.mock(UserCreateSchema).generate()
 
   test('when role not found, should expect an error', async () => {
     roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([])
@@ -91,24 +89,21 @@ describe(UserCreateUsecase.name, () => {
     await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiNotFoundException)
   })
 
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
-  const roles = roleMock.generateMany(2, {
+  const roles = Schema.mock(RoleEntitySchema).generateMany(2, {
     overrides: {
       permissions: []
     },
     factory: (data) => new RoleEntity(data)
   })
 
-  const userPasswordMock = new ZodMockSchema(UserPasswordEntitySchema)
-  const password = userPasswordMock.generate({
+  const password = Schema.mock(UserPasswordEntitySchema).generate({
     overrides: {
       password: `8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918`
     },
     factory: (data) => new UserPasswordEntity(data)
   })
 
-  const userMock = new ZodMockSchema(UserEntitySchema)
-  const user = userMock.generate({
+  const user = Schema.mock(UserEntitySchema).generate({
     overrides: {
       roles,
       password

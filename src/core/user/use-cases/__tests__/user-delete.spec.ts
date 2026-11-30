@@ -1,19 +1,18 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { IUserDelete } from '@/modules/user/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
-import type { UserDeleteInput} from '../user-delete';
+import type { UserDeleteInput } from '../user-delete'
 import { UserDeleteUsecase } from '../user-delete'
 
 describe(UserDeleteUsecase.name, () => {
@@ -57,16 +56,14 @@ describe(UserDeleteUsecase.name, () => {
     await expect(usecase.execute({ id: MockUtils.UUID() }, MockUtils.Tracing())).rejects.toThrow(ApiNotFoundException)
   })
 
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
-  const roles = roleMock.generateMany(2, {
+  const roles = Schema.mock(RoleEntitySchema).generateMany(2, {
     overrides: {
       permissions: []
     },
     factory: (data) => new RoleEntity(data)
   })
 
-  const userMock = new ZodMockSchema(UserEntitySchema)
-  const user = userMock.generate({
+  const user = Schema.mock(UserEntitySchema).generate({
     overrides: {
       roles
     },

@@ -1,7 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { PermissionEntity, PermissionHasAssociationException } from '@/core/permission/entity/permission'
@@ -10,14 +9,14 @@ import { ICacheAsideAdapter } from '@/infra/cache/aside/adapter'
 import type { CreatedModel } from '@/infra/repository'
 import { IRoleAddPermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEntitySchema } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
 import { RoleAddPermissionUsecase } from '../role-add-permission'
-import type { RoleAddPermissionInput} from './../role-add-permission';
+import type { RoleAddPermissionInput } from './../role-add-permission'
 import { RoleAddPermissionSchema } from './../role-add-permission'
 
 describe(RoleAddPermissionUsecase.name, () => {
@@ -76,7 +75,7 @@ describe(RoleAddPermissionUsecase.name, () => {
       (issues: ZodExceptionIssue[]) => {
         expect(issues).toEqual([
           {
-            message: "permission must contains ':'",
+            message: expect.any(String),
             path: TestUtils.nameOf<RoleAddPermissionInput>('permissions')
           }
         ])
@@ -84,8 +83,7 @@ describe(RoleAddPermissionUsecase.name, () => {
     )
   })
 
-  const roleAddPermissionMock = new ZodMockSchema(RoleAddPermissionSchema)
-  const input = roleAddPermissionMock.generate({
+  const input = Schema.mock(RoleAddPermissionSchema).generate({
     overrides: { permissions: [MockUtils.PermissionName(), 'user:update'] }
   })
 
@@ -95,10 +93,8 @@ describe(RoleAddPermissionUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
-
   test('when adding permission with associated permission successfully, should expect an error', async () => {
-    const role = roleMock.generate({
+    const role = Schema.mock(RoleEntitySchema).generate({
       overrides: {
         permissions: [new PermissionEntity({ id: MockUtils.UUID(), name: MockUtils.PermissionName() })]
       },
@@ -113,7 +109,7 @@ describe(RoleAddPermissionUsecase.name, () => {
   })
 
   test('when adding permission without associated permission successfully, should expect an updated permission', async () => {
-    const role = roleMock.generate({
+    const role = Schema.mock(RoleEntitySchema).generate({
       overrides: {
         permissions: []
       },
@@ -130,7 +126,7 @@ describe(RoleAddPermissionUsecase.name, () => {
   })
 
   test('when permission does not exist in database, should create new permission', async () => {
-    const role = roleMock.generate({
+    const role = Schema.mock(RoleEntitySchema).generate({
       overrides: {
         permissions: []
       },

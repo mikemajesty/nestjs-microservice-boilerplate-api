@@ -1,13 +1,12 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import type { CatDeleteInput} from '@/core/cat/use-cases/cat-delete';
+import type { CatDeleteInput } from '@/core/cat/use-cases/cat-delete'
 import { CatDeleteUsecase } from '@/core/cat/use-cases/cat-delete'
 import { ICatDelete } from '@/modules/cat/interfaces'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
@@ -57,7 +56,7 @@ describe(CatDeleteUsecase.name, () => {
     await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(CatNotFoundException)
   })
 
-  const mock = new ZodMockSchema(CatEntitySchema)
+  const mock = Schema.mock(CatEntitySchema)
   const input = mock.generate({ factory: (data) => new CatEntity(data) })
 
   test('when cat deleted successfully, should expect a cat deleted', async () => {

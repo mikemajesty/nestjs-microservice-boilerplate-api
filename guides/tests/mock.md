@@ -97,14 +97,14 @@ requiring a manually maintained object literal. This is the standard for valid
 input of use cases validated by `@ValidateSchema`.
 
 ```typescript
-const input = new ZodMockSchema(UserCreateSchema).generate()
+const input = Schema.mock(UserCreateSchema).generate()
 ```
 
 Use `overrides` for values relevant to the scenario, and `factory` when the
 test needs a real class instance with entity behavior:
 
 ```typescript
-const roles = new ZodMockSchema(RoleEntitySchema).generateMany(2, {
+const roles = Schema.mock(RoleEntitySchema).generateMany(2, {
   overrides: {
     permissions: []
   },
@@ -130,7 +130,7 @@ keep significant fields explicit through `overrides`, so the test shows why
 that value matters:
 
 ```typescript
-const order = new ZodMockSchema(OrderCreateSchema).generate({
+const order = Schema.mock(OrderCreateSchema).generate({
   overrides: {
     total: 50_000,
     currency: 'USD'

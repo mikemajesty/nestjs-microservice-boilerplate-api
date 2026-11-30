@@ -99,12 +99,12 @@ End-to-end tests use the route-oriented variant described in
 
 ### Generated data
 
-- **Any type inferred from a Zod schema is generated with `ZodMockSchema`**,
+- **Any type inferred from a Zod schema is generated with `Schema.mock`**,
   not written by hand. It builds every field automatically; only custom types
   the schema cannot describe need manual values:
 
   ```typescript
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
+  const roleMock = Schema.mock(RoleEntitySchema)
   const roles = roleMock.generateMany(2, {
     overrides: {
       permissions: []
@@ -273,7 +273,7 @@ test('when no input is specified, should expect an error', async () => {
 - Valid inputs for the remaining tests are generated from the same schema:
 
   ```typescript
-  const input = new ZodMockSchema(UserCreateSchema).generate()
+  const input = Schema.mock(UserCreateSchema).generate()
   ```
 
 ### Scenarios

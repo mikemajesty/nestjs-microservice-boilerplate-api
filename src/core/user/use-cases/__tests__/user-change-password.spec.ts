@@ -1,7 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
@@ -10,14 +9,14 @@ import type { CreatedModel } from '@/infra/repository'
 import { ISessionAdapter } from '@/libs/session'
 import { IUserChangePassword } from '@/modules/user/interfaces'
 import { ApiBadRequestException, ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { PasswordFixture } from '@/utils/test/e2e'
 import { TestUtils } from '@/utils/test/utils'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
-import type { UserChangePasswordInput} from '../user-change-password';
+import type { UserChangePasswordInput } from '../user-change-password'
 import { UserChangePasswordSchema, UserChangePasswordUsecase } from '../user-change-password'
 
 describe(UserChangePasswordUsecase.name, () => {
@@ -72,8 +71,7 @@ describe(UserChangePasswordUsecase.name, () => {
     )
   })
 
-  const userChangePasswordSchemaMock = new ZodMockSchema(UserChangePasswordSchema)
-  const input = userChangePasswordSchemaMock.generate({
+  const input = Schema.mock(UserChangePasswordSchema).generate({
     overrides: {
       password: '****',
       newPassword: '****',
@@ -86,22 +84,21 @@ describe(UserChangePasswordUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const passwordMock = new ZodMockSchema(UserPasswordEntitySchema)
-  const password = passwordMock.generate({
+  const password = Schema.mock(UserPasswordEntitySchema).generate({
     overrides: {
       password: PasswordFixture.MASKED.hash
     },
     factory: (data) => new UserPasswordEntity(data)
   })
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
-  const role = roleMock.generate({
+
+  const role = Schema.mock(RoleEntitySchema).generate({
     overrides: {
       permissions: []
     },
     factory: (data) => new RoleEntity(data)
   })
-  const userMock = new ZodMockSchema(UserEntitySchema)
-  const user = userMock.generate({
+
+  const user = Schema.mock(UserEntitySchema).generate({
     overrides: {
       password,
       roles: [role]

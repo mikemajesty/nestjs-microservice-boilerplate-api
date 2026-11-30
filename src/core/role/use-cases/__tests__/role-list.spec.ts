@@ -1,12 +1,12 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import type { RoleListOutput} from '@/core/role/use-cases/role-list';
+import type { RoleListOutput } from '@/core/role/use-cases/role-list'
 import { RoleListSchema, RoleListUsecase } from '@/core/role/use-cases/role-list'
 import { IRoleList } from '@/modules/role/interfaces'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IRoleRepository } from '../../repository/role'
@@ -34,9 +34,9 @@ describe(RoleListUsecase.name, () => {
     repository = app.get(IRoleRepository)
   })
 
-  const input = new ZodMockSchema(RoleListSchema).generate()
-  const roleEntityMock = new ZodMockSchema(RoleEntitySchema)
-  const roles: RoleEntity[] = roleEntityMock.generateMany(10, {
+  const input = Schema.mock(RoleListSchema).generate()
+
+  const roles = Schema.mock(RoleEntitySchema).generateMany(10, {
     overrides: {
       permissions: []
     },

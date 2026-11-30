@@ -1,18 +1,17 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import type { UpdatedModel } from '@/infra/repository'
 import { ICatUpdate } from '@/modules/cat/interfaces'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
-import type { CatUpdateInput} from '../cat-update';
+import type { CatUpdateInput } from '../cat-update'
 import { CatUpdateUsecase } from '../cat-update'
 
 describe(CatUpdateUsecase.name, () => {
@@ -58,8 +57,7 @@ describe(CatUpdateUsecase.name, () => {
     await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(CatNotFoundException)
   })
 
-  const mock = new ZodMockSchema(CatEntitySchema)
-  const input = mock.generate({
+  const input = Schema.mock(CatEntitySchema).generate({
     overrides: {
       updatedAt: null,
       createdAt: null,

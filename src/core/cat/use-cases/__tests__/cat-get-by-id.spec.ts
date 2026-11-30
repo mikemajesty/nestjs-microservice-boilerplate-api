@@ -1,16 +1,15 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ICatGetById } from '@/modules/cat/interfaces'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
-import type { CatGetByIdInput} from '../cat-get-by-id';
+import type { CatGetByIdInput } from '../cat-get-by-id'
 import { CatGetByIdUsecase } from '../cat-get-by-id'
 
 describe(CatGetByIdUsecase.name, () => {
@@ -56,8 +55,7 @@ describe(CatGetByIdUsecase.name, () => {
     await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(CatNotFoundException)
   })
 
-  const mock = new ZodMockSchema(CatEntitySchema)
-  const input = mock.generate({ factory: (data) => new CatEntity(data) })
+  const input = Schema.mock(CatEntitySchema).generate({ factory: (data) => new CatEntity(data) })
 
   test('when cat found, should expect a cat found', async () => {
     repository.findById = TestUtils.mockResolvedValue<CatEntity>(input.clone())

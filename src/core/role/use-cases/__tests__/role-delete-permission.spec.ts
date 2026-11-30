@@ -1,7 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { PermissionEntity, PermissionEntitySchema } from '@/core/permission/entity/permission'
@@ -10,18 +9,14 @@ import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import type { CreatedModel } from '@/infra/repository'
 import { IRoleDeletePermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEnum } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
-import type {
-  RoleDeletePermissionInput} from '../role-delete-permission';
-import {
-  RoleDeletePermissionSchema,
-  RoleDeletePermissionUsecase
-} from '../role-delete-permission'
+import type { RoleDeletePermissionInput } from '../role-delete-permission'
+import { RoleDeletePermissionSchema, RoleDeletePermissionUsecase } from '../role-delete-permission'
 
 describe(RoleDeletePermissionUsecase.name, () => {
   let usecase: IRoleDeletePermission
@@ -73,8 +68,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
     )
   })
 
-  const permissionDeleteInputMock = new ZodMockSchema(RoleDeletePermissionSchema)
-  const input = permissionDeleteInputMock.generate({
+  const input = Schema.mock(RoleDeletePermissionSchema).generate({
     overrides: {
       permissions: [MockUtils.PermissionName(), 'user:update']
     }
@@ -86,8 +80,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const permissiontMock = new ZodMockSchema(PermissionEntitySchema)
-  const permissions = permissiontMock.generateMany(10, {
+  const permissions = Schema.mock(PermissionEntitySchema).generateMany(10, {
     overrides: {
       name: MockUtils.PermissionName()
     },
@@ -108,12 +101,11 @@ describe(RoleDeletePermissionUsecase.name, () => {
   })
 
   test('when permission exists but is not associated with role, should not remove it', async () => {
-    const otherPermission = permissiontMock.generate({
+    const otherPermission = Schema.mock(PermissionEntitySchema).generate({
       overrides: { name: 'other:permission' },
       factory: (data) => new PermissionEntity(data)
     })
-    const permissionInDb = permissiontMock.generate({
-      overrides: { name: MockUtils.PermissionName() },
+    const permissionInDb = Schema.mock(PermissionEntitySchema).generate({
       factory: (data) => new PermissionEntity(data)
     })
 

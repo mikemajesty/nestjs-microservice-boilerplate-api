@@ -14,13 +14,10 @@ import { IRepository } from '@/infra/repository'
 import { ISecretsAdapter } from '@/infra/secrets'
 import { EnvEnum } from '@/infra/secrets/types'
 import { faker } from '@faker-js/faker'
-import { MockOptions, ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { SpanStatus } from '@opentelemetry/api'
 import { IEntity } from '../domain'
 import { ApiTracingInput, TracingType, UserRequest } from '../request'
 import { TestUtils } from './utils'
-
-export { MockOptions, ZodMockSchema }
 
 export class MockUtils {
   static faker: typeof faker = faker
@@ -98,6 +95,7 @@ export class MockInfraUtils {
       warn: TestUtils.mockReturnValue(),
       ...input
     }
+
     return AssumeComplete<ILoggerAdapter>(mock)
   }
 

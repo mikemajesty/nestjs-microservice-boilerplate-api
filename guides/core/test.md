@@ -93,13 +93,13 @@ issue path; see [TestUtils](../tests/utils.md).
 
 ## Valid inputs and entity fixtures
 
-Use `ZodMockSchema` from `@/utils/test` to generate valid input from the same
+Use `Schema` from `@/utils/schema` to generate valid input from the same
 schema used by `@ValidateSchema`. This is the standard for valid `core`
 use-case inputs, especially when schemas contain many fields. Use `overrides`
 for values that drive the scenario:
 
 ```typescript
-const input = new ZodMockSchema(CatCreateSchema).generate({
+const input = Schema.mock(CatCreateSchema).generate({
   overrides: { name: 'Milo' }
 })
 
@@ -114,7 +114,7 @@ needs actual entity methods; use `generateMany` for collections and `.clone()`
 when independent entity instances are needed:
 
 ```typescript
-const entity = new ZodMockSchema(CatEntitySchema).generate({
+const entity = Schema.mock(CatEntitySchema).generate({
   factory: (data) => new CatEntity(data)
 })
 ```

@@ -1,19 +1,18 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter } from '@/infra/logger'
 import type { CreatedModel } from '@/infra/repository'
 import { IPermissionCreate } from '@/modules/permission/interfaces'
 import { ApiConflictException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { PermissionEntity, PermissionEntitySchema } from '../../entity/permission'
 import { IPermissionRepository } from '../../repository/permission'
-import type { PermissionCreateInput} from '../permission-create';
+import type { PermissionCreateInput } from '../permission-create'
 import { PermissionCreateSchema, PermissionCreateUsecase } from '../permission-create'
 
 describe(PermissionCreateUsecase.name, () => {
@@ -55,18 +54,9 @@ describe(PermissionCreateUsecase.name, () => {
     )
   })
 
-  const permissionCreateSchemaMock = new ZodMockSchema(PermissionCreateSchema)
-  const input = permissionCreateSchemaMock.generate<PermissionCreateInput>({
-    overrides: {
-      name: MockUtils.PermissionName()
-    }
-  })
+  const input = Schema.mock(PermissionCreateSchema).generate()
 
-  const mock = new ZodMockSchema(PermissionEntitySchema)
-  const output = mock.generate({
-    overrides: {
-      name: MockUtils.PermissionName()
-    },
+  const output = Schema.mock(PermissionEntitySchema).generate({
     factory: (data) => new PermissionEntity(data)
   })
 

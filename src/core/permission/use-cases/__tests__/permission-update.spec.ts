@@ -1,7 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity } from '@/core/role/entity/role'
@@ -10,12 +9,12 @@ import { ILoggerAdapter } from '@/infra/logger'
 import type { UpdatedModel } from '@/infra/repository'
 import { IPermissionUpdate } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
-import type { PermissionUpdateInput} from '../permission-update';
+import type { PermissionUpdateInput } from '../permission-update'
 import { PermissionUpdateSchema, PermissionUpdateUsecase } from '../permission-update'
 import { PermissionEntity, PermissionEntitySchema } from './../../entity/permission'
 
@@ -65,12 +64,7 @@ describe(PermissionUpdateUsecase.name, () => {
     )
   })
 
-  const permissionUpdateSchemaMock = new ZodMockSchema(PermissionUpdateSchema)
-  const input: PermissionUpdateInput = permissionUpdateSchemaMock.generate({
-    overrides: {
-      name: MockUtils.PermissionName()
-    }
-  })
+  const input: PermissionUpdateInput = Schema.mock(PermissionUpdateSchema).generate()
 
   test('when permission not found, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(null)
@@ -78,10 +72,8 @@ describe(PermissionUpdateUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const mock = new ZodMockSchema(PermissionEntitySchema)
-  const permission = mock.generate({
+  const permission = Schema.mock(PermissionEntitySchema).generate({
     overrides: {
-      name: MockUtils.PermissionName(),
       roles: [new RoleEntity({ id: MockUtils.UUID(), name: 'role:name' })]
     },
     factory: (data) => new PermissionEntity(data)
@@ -102,7 +94,7 @@ describe(PermissionUpdateUsecase.name, () => {
   })
 
   test('when name is not provided, should update without checking for duplicates', async () => {
-    const inputWithoutName = permissionUpdateSchemaMock.generate({
+    const inputWithoutName = Schema.mock(PermissionUpdateSchema).generate({
       overrides: {
         name: undefined
       }
