@@ -9,6 +9,8 @@ import jwt from 'jsonwebtoken'
 import request from 'supertest'
 
 import { IResetPasswordRepository } from '@/core/reset-password/repository/reset-password'
+import { ResetPasswordConfirmSchema } from '@/core/reset-password/use-cases/reset-password-confirm'
+import { ResetPasswordSendEmailSchema } from '@/core/reset-password/use-cases/reset-password-send-email'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
@@ -17,6 +19,7 @@ import type { TokenSignOutput } from '@/libs/token'
 import { ITokenAdapter } from '@/libs/token/adapter'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import type { UserRequest } from '@/utils/request'
+import { Schema } from '@/utils/schema'
 import { MockInfraUtils } from '@/utils/test'
 import {
   ResetPasswordFixture,
@@ -102,9 +105,10 @@ describe(ResetPasswordController.name, () => {
   })
 
   it('/POST /reset-password/send-email should fail for non-existent user', async () => {
+    const input = Schema.mock(ResetPasswordSendEmailSchema).generate()
     await request(app.getHttpServer())
       .post('/reset-password/send-email')
-      .send({ email: 'notfound@example.com' })
+      .send(input)
       .expect(ApiNotFoundException.STATUS)
   })
 
@@ -116,9 +120,10 @@ describe(ResetPasswordController.name, () => {
   })
 
   it('/PUT /reset-password/:token should fail with different passwords', async () => {
+    const input = Schema.mock(ResetPasswordConfirmSchema).generate()
     await request(app.getHttpServer())
       .put('/reset-password/faketoken')
-      .send({ password: '123456', confirmPassword: 'wrong' })
+      .send(input)
       .expect(ApiBadRequestException.STATUS)
   })
 })

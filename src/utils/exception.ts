@@ -147,6 +147,13 @@ export class ApiServiceUnavailableException extends BaseException {
   }
 }
 
+export class ApiPayloadTooLargeException extends BaseException {
+  static STATUS = HttpStatus.PAYLOAD_TOO_LARGE
+  constructor(error?: ApiExceptionOptions) {
+    super(error?.message ?? ApiPayloadTooLargeException.name, ApiPayloadTooLargeException.STATUS, error?.metadata)
+  }
+}
+
 export class ApiBadGatewayException extends BaseException {
   static STATUS = HttpStatus.BAD_GATEWAY
   constructor(error?: ApiExceptionOptions) {
@@ -244,7 +251,8 @@ const HTTP_STATUS_MAP: Record<number, new ({ message, metadata }: ApiExceptionOp
   [ApiUnprocessableEntityException.STATUS]: ApiUnprocessableEntityException,
   [ApiServiceUnavailableException.STATUS]: ApiServiceUnavailableException,
   [ApiBadGatewayException.STATUS]: ApiBadGatewayException,
-  [ApiInternalServerException.STATUS]: ApiInternalServerException
+  [ApiInternalServerException.STATUS]: ApiInternalServerException,
+  [ApiPayloadTooLargeException.STATUS]: ApiPayloadTooLargeException
 }
 
 export type ApiExceptionOptions = {

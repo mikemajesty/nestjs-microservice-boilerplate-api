@@ -82,7 +82,9 @@ describe(PermissionUpdateUsecase.name, () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(permission.clone())
     repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
 
-    await expect(usecase.execute({ ...input, name: 'permission:create' })).rejects.toThrow(ApiConflictException)
+    await expect(
+      usecase.execute({ ...input, name: Schema.mock(PermissionEntitySchema.pick({ name: true })).generate().name })
+    ).rejects.toThrow(ApiConflictException)
   })
 
   test('when permission updated successfully, should expect a permission updated', async () => {

@@ -3,7 +3,6 @@
  */
 import { Test } from '@nestjs/testing'
 
-import { PermissionEntity } from '@/core/permission/entity/permission'
 import type { RoleDeleteInput } from '@/core/role/use-cases/role-delete'
 import { RoleDeleteSchema, RoleDeleteUsecase } from '@/core/role/use-cases/role-delete'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
@@ -11,7 +10,6 @@ import type { CreatedModel } from '@/infra/repository'
 import { IRoleDelete } from '@/modules/role/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { Schema, type ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IRoleRepository } from '../../repository/role'
@@ -67,9 +65,6 @@ describe(RoleDeleteUsecase.name, () => {
   test('when role has association with permission, should expect an error', async () => {
     repository.findById = TestUtils.mockResolvedValue<RoleEntity>(
       Schema.mock(RoleEntitySchema).generate({
-        overrides: {
-          permissions: [new PermissionEntity({ name: MockUtils.PermissionName(), id: MockUtils.UUID() })]
-        },
         factory: (data) => new RoleEntity(data)
       })
     )

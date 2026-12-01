@@ -1,6 +1,6 @@
 import type { EntityManager } from 'typeorm'
 
-import type { RoleEntity } from '@/core/role/entity/role'
+import { RoleEntity } from '@/core/role/entity/role'
 import { UserEntity } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import type { IUserRepository } from '@/core/user/repository/user'
@@ -45,8 +45,12 @@ export class UserFixture extends DatabaseFixture<UserSchema> implements ITestFix
         relations: createRelations<UserEntity>({ roles: true })
       })
       if (user) {
-        user.roles = user.roles.filter((r) => r.id !== role.id)
-        await context.save(UserSchema, user as UserModel)
+        const userEntity = new UserEntity(user)
+        userEntity.set(
+          `roles`,
+          user.roles.map((u) => new RoleEntity(u).toData()).filter((r) => r.id !== role.id)
+        )
+        await context.save(UserSchema, userEntity.toData() as UserModel)
       }
     })
   }

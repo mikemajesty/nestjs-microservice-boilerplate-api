@@ -70,7 +70,7 @@ export class SessionService implements ISessionAdapter {
     if (!rotated) {
       throw new ApiUnauthorizedException({
         message: 'invalid refresh token',
-        metadata: { context: SessionService.name, code: 'REFRESH_TOKEN_INVALID' }
+        metadata: { context: this.constructor.name, code: 'REFRESH_TOKEN_INVALID' }
       })
     }
 

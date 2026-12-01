@@ -10,7 +10,9 @@ const config: Config.InitialOptions = {
   rootDir: '..',
   roots: ['src'],
   testRegex: '.*\\.spec\\.ts$',
-  transformIgnorePatterns: ['node_modules/(?!(@nestjs)|uuid|babel-jest|@faker-js/faker|@mikemajesty/zod-mock-schema/)'],
+  transformIgnorePatterns: [
+    'node_modules/(?!(@nestjs)|(@fastify)|uuid|babel-jest|@faker-js/faker|@mikemajesty/zod-mock-schema/|path-to-regexp/)'
+  ],
   transform: {
     '^.+\\.(t|j)s$': [
       '@swc/jest',

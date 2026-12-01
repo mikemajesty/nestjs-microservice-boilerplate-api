@@ -126,7 +126,7 @@ export class TestPostgresContainer {
       throw new ApiInternalServerException({
         message: 'Test PostgreSQL container has not been started. Call start() before accessing it.',
         metadata: {
-          context: TestPostgresContainer.name,
+          context: this.constructor.name,
           code: 'TEST_POSTGRES_CONTAINER_NOT_STARTED'
         }
       })
@@ -140,7 +140,7 @@ export class TestPostgresContainer {
       throw new ApiInternalServerException({
         message: 'Test PostgreSQL container has not been started. Call start() before accessing it.',
         metadata: {
-          context: TestPostgresContainer.name,
+          context: this.constructor.name,
           code: 'TEST_POSTGRES_CONTAINER_NOT_STARTED'
         }
       })
@@ -225,7 +225,7 @@ export class TestMongoContainer {
       throw new ApiInternalServerException({
         message: 'Test MongoDB container has not been started. Call start() before accessing it.',
         metadata: {
-          context: TestMongoContainer.name,
+          context: this.constructor.name,
           code: 'TEST_MONGO_CONTAINER_NOT_STARTED'
         }
       })
@@ -239,7 +239,7 @@ export class TestMongoContainer {
       throw new ApiInternalServerException({
         message: 'Test MongoDB container has not been started. Call start() before accessing it.',
         metadata: {
-          context: TestMongoContainer.name,
+          context: this.constructor.name,
           code: 'TEST_MONGO_CONTAINER_NOT_STARTED'
         }
       })
@@ -315,7 +315,7 @@ export class TestRedisContainer {
       throw new ApiInternalServerException({
         message: 'Test Redis container has not been started. Call start() before accessing it.',
         metadata: {
-          context: TestRedisContainer.name,
+          context: this.constructor.name,
           code: 'TEST_REDIS_CONTAINER_NOT_STARTED'
         }
       })
@@ -329,7 +329,7 @@ export class TestRedisContainer {
       throw new ApiInternalServerException({
         message: 'Test Redis container has not been started. Call start() before accessing it.',
         metadata: {
-          context: TestRedisContainer.name,
+          context: this.constructor.name,
           code: 'TEST_REDIS_CONTAINER_NOT_STARTED'
         }
       })

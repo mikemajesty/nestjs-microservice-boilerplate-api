@@ -266,7 +266,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
       throw new CacheAsideException({
         message: 'Unable to serialize cache options for single-flight coordination',
         metadata: {
-          context: `${CacheAsideService.name}.getSingleFlightOptionsKey`,
+          context: `${this.constructor.name}.getSingleFlightOptionsKey`,
           details: ['Cache options could not be serialized to coordinate concurrent requests'],
           metadata,
           cause: error,

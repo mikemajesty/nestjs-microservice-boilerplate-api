@@ -3,14 +3,17 @@
  */
 import { Test } from '@nestjs/testing'
 
-import { PermissionEntity, PermissionHasAssociationException } from '@/core/permission/entity/permission'
+import {
+  PermissionEntity,
+  PermissionEntitySchema,
+  PermissionHasAssociationException
+} from '@/core/permission/entity/permission'
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ICacheAsideAdapter } from '@/infra/cache/aside/adapter'
 import type { CreatedModel } from '@/infra/repository'
 import { IRoleAddPermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
 import { Schema, type ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEntitySchema } from '../../entity/role'
@@ -83,8 +86,9 @@ describe(RoleAddPermissionUsecase.name, () => {
     )
   })
 
+  const defaulPermissionName = Schema.mock(PermissionEntitySchema.pick({ name: true })).generate().name
   const input = Schema.mock(RoleAddPermissionSchema).generate({
-    overrides: { permissions: [MockUtils.PermissionName(), 'user:update'] }
+    overrides: { permissions: [defaulPermissionName, 'user:update'] }
   })
 
   test('when role not exists, should expect an error', async () => {
@@ -96,14 +100,21 @@ describe(RoleAddPermissionUsecase.name, () => {
   test('when adding permission with associated permission successfully, should expect an error', async () => {
     const role = Schema.mock(RoleEntitySchema).generate({
       overrides: {
-        permissions: [new PermissionEntity({ id: MockUtils.UUID(), name: MockUtils.PermissionName() })]
+        permissions: Schema.mock(PermissionEntitySchema).generateMany(1, {
+          overrides: {
+            name: defaulPermissionName
+          },
+          factory: (permission) => new PermissionEntity(permission)
+        })
       },
       factory: (data) => new RoleEntity(data)
     })
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
-    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([
-      new PermissionEntity({ id: MockUtils.UUID(), name: MockUtils.PermissionName().concat(`other`) })
-    ])
+    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>(
+      Schema.mock(PermissionEntitySchema).generateMany(1, {
+        factory: (permission) => new PermissionEntity(permission)
+      })
+    )
 
     await expect(usecase.execute(input)).rejects.toThrow(PermissionHasAssociationException)
   })
@@ -116,12 +127,14 @@ describe(RoleAddPermissionUsecase.name, () => {
       factory: (data) => new RoleEntity(data)
     })
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
-    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([
-      new PermissionEntity({ id: MockUtils.UUID(), name: MockUtils.PermissionName().concat(`other`) })
-    ])
+    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>(
+      Schema.mock(PermissionEntitySchema).generateMany(1, {
+        factory: (permission) => new PermissionEntity(permission)
+      })
+    )
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
 
-    await expect(usecase.execute({ ...input, permissions: [MockUtils.PermissionName()] })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] })).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 
@@ -137,7 +150,7 @@ describe(RoleAddPermissionUsecase.name, () => {
     permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([])
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
 
-    await expect(usecase.execute({ ...input, permissions: [MockUtils.PermissionName()] })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] })).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 })

@@ -124,7 +124,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
         metadata: {
           lockKey,
           fencingCounterKey,
-          context: `${DistributedLockService.name}.acquire`,
+          context: `${this.constructor.name}.acquire`,
           details: [`Expected a decimal string, received ${JSON.stringify(result)}`],
           code: 'INVALID_DISTRIBUTED_LOCK_FENCING_TOKEN'
         }

@@ -1,7 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/mock.md
  */
-import { PermissionEntitySchema } from '@/core/permission/entity/permission'
 import { ICacheAdapter } from '@/infra/cache'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { IDataBaseAdapter } from '@/infra/database'
@@ -26,7 +25,7 @@ export class MockUtils {
 
   static ObjectId = () => faker.string.hexadecimal({ length: 24, casing: 'lower', prefix: '' })
 
-  static Date = () => faker.date.past()
+  static Date = () => faker.date.future()
 
   static ISODate = () => faker.date.past().toISOString()
 
@@ -58,10 +57,6 @@ export class MockUtils {
       } as Partial<TracingType> as TracingType,
       user: this.User()
     }
-  }
-
-  static PermissionName(): string {
-    return PermissionEntitySchema.pick({ name: true }).parse({ name: 'name:permission' }).name
   }
 
   static User = (): UserRequest => {

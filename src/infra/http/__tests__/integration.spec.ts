@@ -3,10 +3,8 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
 
-import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http'
-import http, { createServer } from 'node:http'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { gzipSync } from 'node:zlib'
 
 import { ByteSize } from '@/utils/byte-size'
 import {
@@ -16,6 +14,7 @@ import {
   ApiForbiddenException,
   ApiInternalServerException,
   ApiNotFoundException,
+  ApiPayloadTooLargeException,
   ApiServiceUnavailableException,
   ApiUnauthorizedException,
   ApiUnprocessableEntityException,
@@ -27,6 +26,7 @@ import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import { Schema } from '@/utils/schema'
 import { MockInfraUtils } from '@/utils/test'
+import { ScriptedHttpServer } from '@/utils/test/server'
 import { TestUtils } from '@/utils/test/utils'
 
 import { HttpResilienceService } from '../service'
@@ -36,103 +36,6 @@ import { HttpResilienceService } from '../service'
  * queue and falls back to `fallback` once the queue is empty, so a test can describe
  * sequences like "503, 503, 200" and count how many attempts actually reached the server.
  */
-class ScriptedHttpServer {
-  readonly attempts: Attempt[] = []
-  private queue: Reply[] = []
-  private fallback: Reply = { status: 200, body: { ok: true } }
-  private readonly timers = new Set<NodeJS.Timeout>()
-  private server!: Server
-  url!: string
-
-  async start(): Promise<void> {
-    this.server = http.createServer((req, res) => this.handle(req, res))
-    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve))
-    const { port } = this.server.address() as AddressInfo
-    this.url = `http://127.0.0.1:${port}`
-  }
-
-  reset(): void {
-    this.attempts.length = 0
-    this.queue = []
-    this.fallback = { status: 200, body: { ok: true } }
-    this.timers.forEach(clearTimeout)
-    this.timers.clear()
-  }
-
-  replyWith(...replies: Reply[]): this {
-    this.queue.push(...replies)
-    return this
-  }
-
-  alwaysReply(reply: Reply): this {
-    this.fallback = reply
-    return this
-  }
-
-  async close(): Promise<void> {
-    this.timers.forEach(clearTimeout)
-    this.server.closeAllConnections()
-    await new Promise<void>((resolve) => this.server.close(() => resolve()))
-  }
-
-  private handle(req: IncomingMessage, res: ServerResponse): void {
-    const attempt: Attempt = { at: Date.now(), method: req.method, path: req.url, headers: req.headers, body: '' }
-    this.attempts.push(attempt)
-    const reply = this.queue.shift() ?? this.fallback
-
-    if (reply.destroySocket) {
-      req.socket.destroy()
-      return
-    }
-
-    req.setEncoding('utf8')
-    req.on('data', (chunk: string) => {
-      attempt.body += chunk
-    })
-
-    const respond = () => {
-      if (res.destroyed) return
-      const status = reply.status ?? 200
-      const payload = JSON.stringify(reply.body ?? { message: `status ${status}` })
-
-      if (reply.gzip) {
-        res.writeHead(status, { ...reply.headers, 'content-type': 'application/json', 'content-encoding': 'gzip' })
-        res.end(gzipSync(payload))
-        return
-      }
-
-      res.writeHead(status, { ...reply.headers, 'content-type': 'application/json' })
-      res.end(payload)
-    }
-
-    if (!reply.delayMs) {
-      respond()
-      return
-    }
-
-    const timer = setTimeout(() => {
-      this.timers.delete(timer)
-      respond()
-    }, reply.delayMs)
-    this.timers.add(timer)
-  }
-}
-
-const captureError = async (promise: Promise<unknown>): Promise<BaseException> => {
-  try {
-    await promise
-  } catch (error) {
-    return error as BaseException
-  }
-  TestUtils.fail('expected request to fail')
-}
-
-const measure = async <T>(callback: () => Promise<T>): Promise<{ result: T; elapsedMs: number }> => {
-  const startedAt = Date.now()
-  const result = await callback()
-  return { result, elapsedMs: Date.now() - startedAt }
-}
-
 // Network/timer scheduling noise allowed on top of time assertions.
 const TIMING_TOLERANCE_MS = 250
 
@@ -872,7 +775,7 @@ describe(HttpResilienceService.name, () => {
           .execute()
       )
 
-      expect(error).toBeInstanceOf(ApiInternalServerException)
+      expect(error).toBeInstanceOf(ApiPayloadTooLargeException)
       expect(error.message).toContain('maxBodyLength')
       expect(server.attempts).toHaveLength(0)
       expect(logger.warn).not.toHaveBeenCalledWith(
@@ -1056,21 +959,244 @@ describe(HttpResilienceService.name, () => {
       })
     })
   })
+
+  describe('retry interruption', () => {
+    it.each([
+      ['a non-retryable status', { status: 400 }],
+      ['a status outside the custom retryable list', { status: 404 }]
+    ])(
+      'when a retry fails with %s mid-sequence, should stop without exhausting the attempts',
+      async (_, finalReply) => {
+        const retryInput = finalReply.status === 404 ? { retries: 3, retryStatusCodes: [503] } : { retries: 3 }
+
+        server.replyWith({ status: 503 }, finalReply).alwaysReply({ status: 200 })
+
+        const error = await captureError(http.request().get(server.url).retry(retryInput).execute())
+
+        expect(error.statusCode).toBe(finalReply.status)
+        expect(server.attempts).toHaveLength(2)
+        expect(logger.warn).not.toHaveBeenCalledWith(
+          expect.objectContaining({ message: expect.stringContaining('All retry attempts failed') })
+        )
+      }
+    )
+
+    test('when a mid-sequence failure maps to a different status, should convert it like a first-attempt failure', async () => {
+      server.replyWith({ status: 503 }, { status: 418 }).alwaysReply({ status: 200 })
+
+      const error = await captureError(
+        http
+          .request()
+          .get(server.url)
+          .retry({ retries: 3, retryStatusCodes: [503] })
+          .execute()
+      )
+
+      expect(server.attempts).toHaveLength(2)
+      expect(error).toBeInstanceOf(ApiInternalServerException)
+      expect(error.statusCode).toBe(500)
+    })
+
+    test('when the budget aborts the last possible retry, should log the budget exhaustion without the attempts-exhausted log', async () => {
+      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      server.alwaysReply({ status: 503, delayMs: 600 })
+      const retryBudgetMs = 3000
+
+      await captureError(http.request().get(server.url).retry({ retries: 3, retryBudgetMs }).execute())
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Retry budget exhausted' }))
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('All retry attempts failed') })
+      )
+    })
+  })
+
+  describe('retry configuration chaining', () => {
+    test('when .retry() is called twice, the last retries value should win', async () => {
+      server.alwaysReply({ status: 503 })
+
+      await captureError(http.request().get(server.url).retry({ retries: 1 }).retry({ retries: 3 }).execute())
+
+      expect(server.attempts).toHaveLength(4)
+    })
+
+    test('when the second .retry() omits retryStatusCodes, should keep the previously configured list', async () => {
+      server.replyWith({ status: 418 }, { status: 503 }).alwaysReply({ status: 200 })
+
+      const error = await captureError(
+        http
+          .request()
+          .get(server.url)
+          .retry({ retries: 3, retryStatusCodes: [418] })
+          .retry({ retries: 3 })
+          .execute()
+      )
+
+      expect(server.attempts).toHaveLength(2)
+      expect(error.statusCode).toBe(503)
+    })
+
+    test('when the second .retry() omits retryBudgetMs, should keep the previously configured budget', async () => {
+      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      server.alwaysReply({ status: 503, delayMs: 600 })
+
+      const { elapsedMs } = await measure(() =>
+        captureError(
+          http.request().get(server.url).retry({ retries: 5, retryBudgetMs: 1500 }).retry({ retries: 5 }).execute()
+        )
+      )
+
+      expect(elapsedMs).toBeLessThan(1500 + TIMING_TOLERANCE_MS)
+      expect(server.attempts.length).toBeLessThan(6)
+    })
+  })
+
+  describe('same-builder concurrency', () => {
+    test('when the same builder is executed concurrently, both executions should complete independently', async () => {
+      server.alwaysReply({ status: 200, body: { ok: true } })
+      const request = http.request().get(`${server.url}/same`).header('x-shared', 'yes')
+
+      const [first, second] = await Promise.all([request.execute(), request.execute()])
+
+      expect(first).toEqual({ ok: true })
+      expect(second).toEqual({ ok: true })
+      expect(server.attempts).toHaveLength(2)
+      server.attempts.forEach((attempt) => {
+        expect(attempt.path).toBe('/same')
+        expect(attempt.headers['x-shared']).toBe('yes')
+      })
+    })
+
+    test('when headers are changed between two executions, the in-flight request should not be affected', async () => {
+      server.alwaysReply({ status: 200, body: { ok: true }, delayMs: 200 })
+      const request = http.request().get(server.url)
+
+      const [inFlight] = await Promise.all([
+        request.execute(),
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            request.header('x-late', 'late')
+            resolve()
+          }, 50)
+        )
+      ])
+      await request.execute()
+
+      expect(inFlight).toEqual({ ok: true })
+      expect(server.attempts[0].headers['x-late']).toBeUndefined()
+      expect(server.attempts[1].headers['x-late']).toBe('late')
+    })
+  })
+
+  describe('deadline header casing', () => {
+    test('when a user header sets the deadline with different casing, should replace it case-insensitively', async () => {
+      const deadline = new Deadline(Date.now() + 10_000)
+      server.alwaysReply({ status: 200 })
+
+      await deadline.run(() =>
+        http
+          .request()
+          .get(server.url)
+          .header('X-Request-DEADLINE', String(deadline.expiresAt + 60_000))
+          .execute()
+      )
+
+      const deadlineHeaders = Object.keys(server.attempts[0].headers).filter((name) =>
+        name.toLowerCase().includes('deadline')
+      )
+      expect(deadlineHeaders).toHaveLength(1)
+      expect(server.attempts[0].headers[deadlineHeaders[0]]).toBe(String(deadline.expiresAt))
+    })
+  })
+
+  describe('429 with retries', () => {
+    test('when retries are exhausted on 429, should still convert the final error to 503 keeping the upstream status', async () => {
+      server.alwaysReply({ status: 429, body: { message: 'rate limited' } })
+
+      const error = await captureError(
+        http
+          .request()
+          .get(server.url)
+          .retry({ retries: 2, retryStatusCodes: [429] })
+          .execute()
+      )
+
+      expect(server.attempts).toHaveLength(3)
+      expect(error).toBeInstanceOf(ApiServiceUnavailableException)
+      expect(error.statusCode).toBe(503)
+      expect(error.parameters.upstreamStatus).toBe(429)
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'All retry attempts failed after 2 retries' })
+      )
+    })
+  })
+
+  describe('retry scheduled logging', () => {
+    test('when multiple retries are scheduled, should log each one exactly once', async () => {
+      server.replyWith({ status: 503 }, { status: 503 }).alwaysReply({ status: 200 })
+
+      await http.request().get(server.url).retry({ retries: 2 }).execute()
+
+      const scheduledLogs = jest
+        .mocked(logger.warn)
+        .mock.calls.filter(([log]) => String(log?.message).startsWith('Retry scheduled'))
+      expect(scheduledLogs).toHaveLength(2)
+      expect(scheduledLogs.map(([log]) => log?.message)).toEqual([
+        'Retry scheduled: attempt 1',
+        'Retry scheduled: attempt 2'
+      ])
+    })
+  })
+
+  describe('payload limit on retry attempts', () => {
+    test('when a retry attempt exceeds the response limit, should fail with 502 without further retries', async () => {
+      server
+        .replyWith({ status: 503, body: { message: 'try again' } })
+        .alwaysReply({ status: 200, body: { data: 'x'.repeat(ByteSize.fromKilobytes(4)) } })
+
+      const error = await captureError(
+        http.request().get(server.url).maxResponseSize(ByteSize.fromKilobytes(1)).retry({ retries: 3 }).execute()
+      )
+
+      expect(server.attempts).toHaveLength(2)
+      expect(error).toBeInstanceOf(ApiBadGatewayException)
+      expect(error.statusCode).toBe(502)
+    })
+  })
+
+  describe('schema with compressed responses', () => {
+    const UserSchema = Schema.object({ id: Schema.number(), name: Schema.string() })
+
+    test('when a gzipped response matches the schema, should decompress and validate it', async () => {
+      server.alwaysReply({ status: 200, body: { id: 1, name: 'john' }, gzip: true })
+
+      const user = await http.request().get(server.url).schema(UserSchema).execute()
+
+      expect(user).toEqual({ id: 1, name: 'john' })
+    })
+
+    test('when a gzipped response fails schema validation, should throw 502', async () => {
+      server.alwaysReply({ status: 200, body: { id: 'oops' }, gzip: true })
+
+      const error = await captureError(http.request().get(server.url).schema(UserSchema).execute())
+
+      expect(error).toBeInstanceOf(ApiBadGatewayException)
+      expect(error.statusCode).toBe(502)
+    })
+  })
 })
 
-type Reply = {
-  status?: number
-  delayMs?: number
-  body?: unknown
-  gzip?: boolean
-  headers?: Record<string, string>
-  destroySocket?: boolean
+const captureError = async (promise: Promise<unknown>): Promise<BaseException> => {
+  try {
+    await promise
+  } catch (error) {
+    return error as BaseException
+  }
+  TestUtils.fail('expected request to fail')
 }
 
-type Attempt = {
-  at: number
-  method?: string
-  path?: string
-  headers: IncomingHttpHeaders
-  body: string
+const measure = async <T>(callback: () => Promise<T>): Promise<{ result: T; elapsedMs: number }> => {
+  const startedAt = Date.now()
+  const result = await callback()
+  return { result, elapsedMs: Date.now() - startedAt }
 }

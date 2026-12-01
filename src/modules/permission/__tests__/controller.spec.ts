@@ -8,7 +8,7 @@ import { Test } from '@nestjs/testing'
 import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
-import type { PermissionCreateOutput } from '@/core/permission/use-cases/permission-create'
+import { type PermissionCreateOutput,PermissionCreateSchema } from '@/core/permission/use-cases/permission-create'
 import type { PermissionListOutput } from '@/core/permission/use-cases/permission-list'
 import type { PermissionUpdateInput } from '@/core/permission/use-cases/permission-update'
 import { IRoleRepository } from '@/core/role/repository/role'
@@ -19,6 +19,7 @@ import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import type { UserRequest } from '@/utils/request'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
@@ -110,14 +111,14 @@ describe(PermissionController.name, () => {
   const basePermission = permissionFixture.entity[0]
 
   it('/POST /permissions should create a permission', async () => {
-    const name = 'permission:unique'
+    const input = Schema.mock(PermissionCreateSchema.pick({ name: true })).generate()
     const response = await request(app.getHttpServer())
       .post('/permissions')
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send({ name })
+      .send(input)
       .expect(201)
     expect(response.body).toHaveProperty(TestUtils.nameOf<PermissionCreateOutput>('id'))
-    expect(response.body.name).toBe(name)
+    expect(response.body.name).toBe(input.name)
   })
 
   it('/POST /permissions should fail for duplicate', async () => {

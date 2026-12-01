@@ -10,10 +10,9 @@ import type { CreatedModel } from '@/infra/repository'
 import { IRoleDeletePermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
 import { Schema, type ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
-import { RoleEntity, RoleEnum } from '../../entity/role'
+import { RoleEntity, RoleEntitySchema } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
 import type { RoleDeletePermissionInput } from '../role-delete-permission'
 import { RoleDeletePermissionSchema, RoleDeletePermissionUsecase } from '../role-delete-permission'
@@ -68,9 +67,13 @@ describe(RoleDeletePermissionUsecase.name, () => {
     )
   })
 
+  const permissionsName = Schema.mock(PermissionEntitySchema.pick({ name: true }))
+    .generateMany(2)
+    .map(({ name }) => name)
+
   const input = Schema.mock(RoleDeletePermissionSchema).generate({
     overrides: {
-      permissions: [MockUtils.PermissionName(), 'user:update']
+      permissions: permissionsName
     }
   })
 
@@ -82,12 +85,17 @@ describe(RoleDeletePermissionUsecase.name, () => {
 
   const permissions = Schema.mock(PermissionEntitySchema).generateMany(10, {
     overrides: {
-      name: MockUtils.PermissionName()
+      name: permissionsName.at(1)
     },
     factory: (data) => new PermissionEntity(data)
   })
 
-  const role = new RoleEntity({ id: MockUtils.UUID(), name: RoleEnum.USER, permissions })
+  const role = Schema.mock(RoleEntitySchema).generate({
+    overrides: {
+      permissions
+    },
+    factory: (role) => new RoleEntity(role)
+  })
 
   test('when some permission does not exist, should expect an error', async () => {
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
@@ -102,7 +110,6 @@ describe(RoleDeletePermissionUsecase.name, () => {
 
   test('when permission exists but is not associated with role, should not remove it', async () => {
     const otherPermission = Schema.mock(PermissionEntitySchema).generate({
-      overrides: { name: 'other:permission' },
       factory: (data) => new PermissionEntity(data)
     })
     const permissionInDb = Schema.mock(PermissionEntitySchema).generate({
@@ -118,7 +125,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
     permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([permissionInDb])
     repository.create = TestUtils.mockResolvedValue<CreatedModel>(null)
 
-    await expect(usecase.execute({ ...input, permissions: [MockUtils.PermissionName()] })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: permissionsName })).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 })

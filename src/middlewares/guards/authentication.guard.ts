@@ -96,7 +96,7 @@ export class AuthenticationGuard implements CanActivate {
 
   private reject({ request, message, code }: AuthenticationGuardRejectInput): never {
     finishTracingWithError(request, ApiUnauthorizedException.STATUS, code)
-    throw new ApiUnauthorizedException({ message, metadata: { context: AuthenticationGuard.name, code } })
+    throw new ApiUnauthorizedException({ message, metadata: { context: this.constructor.name, code } })
   }
 }
 

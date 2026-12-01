@@ -26,7 +26,6 @@ tests. The local barrel is the project's stable import surface.
 | `Array(item, length?)` | Array repeating the given item (default length 3)                      |
 | `User()`               | `UserRequest` with generated `id` and `sid`, and `test` name/email     |
 | `Tracing()`            | `ApiTracingInput` with a no-op tracing object and a generated `User()` |
-| `PermissionName()`     | A permission name already normalized by the permission entity schema   |
 | `faker`                | The shared Faker instance, for values not covered above                |
 
 ```typescript

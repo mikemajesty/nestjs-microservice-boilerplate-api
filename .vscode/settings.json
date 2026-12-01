@@ -28,10 +28,5 @@
       "source.organizeImports": "always"
     }
   },
-  "js/ts.tsdk.path": "./node_modules/typescript/lib",
-  "js/ts.tsdk.promptToUseWorkspaceVersion": true,
-  "jestRunIt.jestPath": "node_modules/jest/bin/jest.js",
-  "jestRunIt.jestConfigPath": "test/jest.config.ts",
-  "jestRunIt.environmentVariables": "NODE_OPTIONS=--experimental-vm-modules",
-  "js/ts.experimental.useTsgo": false
+  "jestRunIt.jestConfigPath": "./test/jest.config.ts"
 }

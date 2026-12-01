@@ -6,6 +6,7 @@ import type { BaseException } from '@/utils/exception'
 import {
   ApiBadGatewayException,
   ApiInternalServerException,
+  ApiPayloadTooLargeException,
   ApiServiceUnavailableException,
   ApiTimeoutException,
   exceptionFromStatus
@@ -13,7 +14,7 @@ import {
 import { CLIENT_TIMEOUT_CODES, CONNECTION_REFUSED_CODE } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
 import { TRACEID_HEADER } from '@/utils/request'
-import { type RequestContext,RequestContextStore } from '@/utils/request/context'
+import { type RequestContext, RequestContextStore } from '@/utils/request/context'
 import { Deadline, REQUEST_DEADLINE_HEADER, type RequestDeadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import type { BaseZodType, InferSchema } from '@/utils/schema'
@@ -128,6 +129,12 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
   }
 
   timeout(ms: number): this {
+    if (!Number.isSafeInteger(ms) || ms <= 0) {
+      throw new ApiInternalServerException({
+        message: `timeout: expected a positive integer number of milliseconds, received ${ms}`,
+        metadata: { code: `HTTP_INVALID_TIMEOUT` }
+      })
+    }
     this.requestConfig.axiosConfig.timeout = ms
     return this
   }
@@ -143,6 +150,12 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
   }
 
   retry({ retries, retryStatusCodes, retryBudgetMs }: HttpRetryInput): this {
+    if (!Number.isSafeInteger(retries) || retries < 0) {
+      throw new ApiInternalServerException({
+        message: `retry: expected a non-negative integer number of retries, received ${retries}`,
+        metadata: { retries, retryStatusCodes, retryBudgetMs, code: `HTTP_RETRY_INVALID_RETRIES` }
+      })
+    }
     const retryConfig = {
       ...this.requestConfig.axiosConfig['axios-retry'],
       retries,
@@ -255,7 +268,11 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
   private getStatusWithoutResponse(error: CustomAxiosError): number {
     if (CLIENT_TIMEOUT_CODES.includes(error.code as string)) return ApiTimeoutException.STATUS
     if (error.code === CONNECTION_REFUSED_CODE) return ApiServiceUnavailableException.STATUS
-    if (AxiosUtils.getPayloadLimitExceeded(error) === 'response') return ApiBadGatewayException.STATUS
+
+    const payloadLimit = AxiosUtils.getPayloadLimitExceeded(error)
+
+    if (payloadLimit === 'request') return ApiPayloadTooLargeException.STATUS
+    if (payloadLimit === 'response') return ApiBadGatewayException.STATUS
 
     return ApiInternalServerException.STATUS
   }
@@ -283,7 +300,11 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
 
   private convertToApiException(error: CustomAxiosError, duration: number): BaseException {
     const upstreamStatus = ObjectUtils.reach(error, (e) => e.response.status, this.getStatusWithoutResponse(error))
-    const message = ObjectUtils.reach(error, (e) => e.response.data.message, error.message)
+    const message = ObjectUtils.reach(
+      error,
+      (e) => e.message ?? e.response.data.message,
+      upstreamStatus === ApiTimeoutException.STATUS ? 'Dependency request timed out' : 'Dependency unavailable'
+    )
 
     return exceptionFromStatus({
       status: UPSTREAM_STATUS_TRANSLATION[upstreamStatus] ?? upstreamStatus,
@@ -294,8 +315,8 @@ export class HttpBuilder<Response = unknown> implements IHttpBuilder<Response> {
         url: this.requestConfig.url,
         method: this.requestConfig.method,
         upstreamStatus,
-        cause: error,
-        code: null
+        cause: { ...error, config: undefined, response: undefined, request: undefined },
+        code: error.code
       }
     })
   }
@@ -312,7 +333,8 @@ const toAxiosSizeLimit = (bytes: number, method: string): number => {
 
   if (!Number.isSafeInteger(bytes) || bytes <= 0) {
     throw new ApiInternalServerException({
-      message: `${method}: expected a positive integer number of bytes, Infinity or -1, received ${bytes}`
+      message: `${method}: expected a positive integer number of bytes, Infinity or -1, received ${bytes}`,
+      metadata: { code: `HTTP_INVALID_SIZE_LIMIT` }
     })
   }
 

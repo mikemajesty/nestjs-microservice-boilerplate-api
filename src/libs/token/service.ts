@@ -53,7 +53,7 @@ export class TokenService implements ITokenAdapter {
             return rej(
               new ApiUnauthorizedException({
                 message: error.message,
-                metadata: { context: TokenService.name, code: 'AUTH_TOKEN_INVALID' }
+                metadata: { context: this.constructor.name, code: 'AUTH_TOKEN_INVALID' }
               })
             )
 

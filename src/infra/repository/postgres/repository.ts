@@ -41,8 +41,6 @@ export class TypeORMRepository<
   TModel extends BaseEntity & IEntity = BaseEntity & IEntity,
   TEntity extends IEntity = TModel
 > implements IRepository<TEntity> {
-  private readonly context: string = TypeORMRepository.name
-
   constructor(
     readonly repository: Repository<TModel>,
     private readonly Entity: EntityConstructor<TEntity>
@@ -127,7 +125,7 @@ export class TypeORMRepository<
       throw new ApiInternalServerException({
         message: `${ObjectUtils.nameOf<IEntity>(`id`)} is required`,
         metadata: {
-          context: `${TypeORMRepository.name}.createOrUpdate`,
+          context: `${this.constructor.name}.createOrUpdate`,
           code: 'CREATE_OR_UPDATE_ID_REQUIRED'
         }
       })
@@ -434,7 +432,7 @@ export class TypeORMRepository<
       throw new ApiInternalServerException({
         message: 'entity not found',
         metadata: {
-          context: `${this.context}.softRemove`,
+          context: `${this.constructor.name}.softRemove`,
           code: 'SOFT_REMOVE_ENTITY_NOT_FOUND',
           filter: entity
         }

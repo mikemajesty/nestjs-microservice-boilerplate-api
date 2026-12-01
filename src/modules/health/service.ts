@@ -1,10 +1,10 @@
 import type { Server } from 'node:net'
-import type { PerformanceEntry} from 'node:perf_hooks';
+import type { PerformanceEntry } from 'node:perf_hooks'
 import { constants, monitorEventLoopDelay, performance, PerformanceObserver } from 'node:perf_hooks'
 
 import type { OnModuleDestroy } from '@nestjs/common'
 import type { Redis } from 'ioredis'
-import type { Connection, mongo } from 'mongoose';
+import type { Connection, mongo } from 'mongoose'
 import { ConnectionStates } from 'mongoose'
 import os from 'os'
 import systeminformation from 'systeminformation'
@@ -39,10 +39,8 @@ import type {
   PostgresConnectionOutput,
   ProcessOutput,
   RedisInfoOutput
-} from './types';
-import {
-  HealthStatus
 } from './types'
+import { HealthStatus } from './types'
 
 // Below the probes' 5s timeoutSeconds: a slow dependency answers DOWN instead of failing the probe.
 const CHECK_TIMEOUT_MS = 2000
@@ -224,7 +222,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         load: `${core.load.toFixed(2)}%` as PercentFormatted
       }))
     } catch (error) {
-      this.logError(error, `${HealthService.name}.getHostCpu`)
+      this.logError(error, `${this.constructor.name}.getHostCpu`)
     }
 
     return {
@@ -244,7 +242,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         if (error) {
           this.logger.warn({
             message: 'Unable to collect HTTP connection count',
-            metadata: { context: HealthService.name, error: error.message }
+            metadata: { context: this.constructor.name, error: error.message }
           })
           resolve(null)
           return
@@ -265,7 +263,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       const status = await this.withTimeout(db.command({ serverStatus: 1 }), 'Mongo serverStatus')
       return this.toMongoServerStatus(status)
     } catch (error) {
-      this.logError(error, `${HealthService.name}.getMongoServerStatus`)
+      this.logError(error, `${this.constructor.name}.getMongoServerStatus`)
       return MONGO_STATUS_UNAVAILABLE
     }
   }
@@ -298,7 +296,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         active: Number(connections.active)
       }
     } catch (error) {
-      this.logError(error, `${HealthService.name}.getPostgresConnections`)
+      this.logError(error, `${this.constructor.name}.getPostgresConnections`)
       return null
     }
   }
@@ -311,7 +309,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       )
       return String(result.databaseSizeBytes)
     } catch (error) {
-      this.logError(error, `${HealthService.name}.getPostgresDatabaseSize`)
+      this.logError(error, `${this.constructor.name}.getPostgresDatabaseSize`)
       return null
     }
   }
@@ -338,7 +336,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         evictedKeys: read('evicted_keys')
       }
     } catch (error) {
-      this.logError(error, `${HealthService.name}.getRedisInfo`)
+      this.logError(error, `${this.constructor.name}.getRedisInfo`)
       return null
     }
   }
@@ -373,7 +371,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
     this.logger.warn({
       message: 'WiredTiger cache not available - check MongoDB version/config',
-      metadata: { context: HealthService.name }
+      metadata: { context: this.constructor.name }
     })
   }
 
@@ -389,7 +387,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     if (status !== 'healthy 🟢') {
       this.logger.warn({
         message: `Host CPU ${status} - Load: ${load.toFixed(2)}, CPUs: ${cpus}, Usage: ${percentage.toFixed(1)}%`,
-        metadata: { context: HealthService.name }
+        metadata: { context: this.constructor.name }
       })
     }
 
@@ -403,7 +401,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       const ok = await this.withTimeout(check(), name)
       return { status: ok ? HealthStatus.UP : HealthStatus.DOWN, latencyMs: latencyMs() }
     } catch (error) {
-      this.logError(error, `${HealthService.name}.${name}`)
+      this.logError(error, `${this.constructor.name}.${name}`)
       return { status: HealthStatus.DOWN, latencyMs: latencyMs() }
     }
   }
@@ -416,7 +414,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
           reject(
             new HealthCheckException({
               message: `${label} timed out after ${CHECK_TIMEOUT_MS}ms`,
-              context: `${HealthService.name}.${label}`
+              context: `${this.constructor.name}.${label}`
             })
           ),
         CHECK_TIMEOUT_MS
