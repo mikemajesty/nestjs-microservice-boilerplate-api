@@ -13,11 +13,13 @@ import { IUserRepository } from '@/core/user/repository/user'
 import type { LoginOutput } from '@/core/user/use-cases/user-login'
 import type { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-cases/user-refresh-token'
 import { ICacheAdapter } from '@/infra/cache'
+import { IHttpAdapter } from '@/infra/http'
 import { ILoggerAdapter } from '@/infra/logger'
 import type { BaseException } from '@/utils/exception'
-import { ApiUnauthorizedException } from '@/utils/exception'
+import { ApiServiceUnavailableException, ApiUnauthorizedException } from '@/utils/exception'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
 import { RoleFixture, TestEnd2EndUtils, TestPostgresContainer, TestRedisContainer, UserFixture } from '@/utils/test/e2e'
+import { ScriptedHttpServer } from '@/utils/test/server'
 
 import { LoginController } from '../controller'
 import { LoginModule } from '../module'
@@ -26,6 +28,9 @@ describe(LoginController.name, () => {
   let app: INestApplication
   let userRepository: IUserRepository
   let roleRepository: IRoleRepository
+  let http: IHttpAdapter
+  let logger: ReturnType<typeof MockInfraUtils.Logger>
+  const circuitBreakerServer = new ScriptedHttpServer()
 
   const postgresContainer = new TestPostgresContainer()
   const redisContainer = new TestRedisContainer()
@@ -34,9 +39,11 @@ describe(LoginController.name, () => {
   const roleFixture = new RoleFixture()
 
   beforeAll(async () => {
+    await circuitBreakerServer.start()
     await postgresContainer.start()
     await redisContainer.start()
 
+    logger = MockInfraUtils.Logger()
     const moduleRef = await Test.createTestingModule({
       imports: [
         LoginModule,
@@ -46,13 +53,14 @@ describe(LoginController.name, () => {
       .overrideProvider(ICacheAdapter)
       .useValue(redisContainer.getCache())
       .overrideProvider(ILoggerAdapter)
-      .useValue(MockInfraUtils.Logger())
+      .useValue(logger)
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)
 
     userRepository = moduleRef.get(IUserRepository)
     roleRepository = moduleRef.get(IRoleRepository)
+    http = moduleRef.get(IHttpAdapter)
     await userFixture.down(userRepository)
     await userFixture.up(userRepository)
   })
@@ -67,9 +75,52 @@ describe(LoginController.name, () => {
   afterAll(async () => {
     await userFixture.down(userRepository)
     await roleFixture.down(roleRepository)
+    await circuitBreakerServer.close()
     await postgresContainer.close()
     await redisContainer.close()
     await app.close()
+  })
+
+  describe('Google OAuth circuit breaker logging', () => {
+    test('should log when the Google OAuth breaker opens and closes', async () => {
+      TestUtils.clearMocks()
+      circuitBreakerServer.replyWith({ status: 503 }).alwaysReply({ status: 200, body: { ok: true } })
+      const options = { name: 'google-oauth', minimumCalls: 1, failureRateThreshold: 100, openDuration: 50 }
+      const hasLog = (method: 'warn' | 'info', message: string) =>
+        logger[method].mock.calls.some(([entry]) => entry?.message === message)
+      const waitForLog = async (method: 'warn' | 'info', message: string) => {
+        const expiresAt = Date.now() + 2_000
+        while (!hasLog(method, message) && Date.now() < expiresAt) {
+          await new Promise((resolve) => setTimeout(resolve, 5))
+        }
+        if (!hasLog(method, message)) throw new Error(`Timed out waiting for ${message}`)
+      }
+
+      await expect(
+        http.request().get(circuitBreakerServer.url).circuitBreaker(options).execute()
+      ).rejects.toBeInstanceOf(ApiServiceUnavailableException)
+      await waitForLog('warn', 'Google OAuth circuit breaker opened')
+
+      await new Promise((resolve) => setTimeout(resolve, 75))
+      await expect(http.request().get(circuitBreakerServer.url).circuitBreaker(options).execute()).resolves.toEqual({
+        ok: true
+      })
+      await waitForLog('info', 'Google OAuth circuit breaker closed')
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Google OAuth circuit breaker opened',
+          metadata: expect.objectContaining({ name: 'google-oauth', from: 'closed', to: 'open' })
+        })
+      )
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Google OAuth circuit breaker closed',
+          metadata: expect.objectContaining({ name: 'google-oauth', from: 'half-open', to: 'closed' })
+        })
+      )
+      expect(circuitBreakerServer.attempts).toHaveLength(2)
+    })
   })
 
   describe('/POST /login', () => {

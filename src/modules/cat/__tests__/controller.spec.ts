@@ -17,7 +17,6 @@ import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
-import { Cat } from '@/infra/database/mongo/schemas/cat'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
@@ -36,6 +35,7 @@ import {
   UserFixture
 } from '@/utils/test/e2e'
 
+import { Cat } from '@/infra/database/mongo/schemas/cat'
 import { CatController } from '../controller'
 import { CatModule } from '../module'
 import { CatRepository } from '../repository'

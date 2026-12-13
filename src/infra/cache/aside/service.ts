@@ -1,5 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache-aside.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Injectable } from '@nestjs/common'
 
@@ -11,6 +12,11 @@ import { AnyType } from '@/utils/types'
 
 import { ICacheAdapter } from '../adapter'
 import { ICacheAsideAdapter } from './adapter'
+import type {
+  CacheAsideReadThroughManyLoaderInput,
+  CacheAsideReadThroughOptionsInput,
+  CacheAsideSingleFlightOptionsInput
+} from './types'
 
 export const TAG_PREFIX = 'cache-aside:tag:'
 export const DEFAULT_NULL_TTL_SECONDS = 60
@@ -71,11 +77,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
     options: CacheAsideSingleFlightOptionsInput
   ): Promise<T> {
     const cached = await this.tryGetFromCache<T>(key)
-
-    if (cached !== undefined) {
-      return cached
-    }
-
+    if (cached !== undefined) return cached
     return this.getOrCreateInFlight(key, loader, options)
   }
 
@@ -242,10 +244,8 @@ export class CacheAsideService implements ICacheAsideAdapter {
     // Reads with different options must not share a load, so both are part of the flight key.
     // JSON keeps the composite unambiguous even when the cache key itself contains separators.
     const flightKey = JSON.stringify([key, this.getSingleFlightOptionsKey(options)])
-
     return this.singleFlight.run({ key: flightKey, operation: () => this.loadAndStore(key, loader, options) })
   }
-
   private getSingleFlightOptionsKey(options: CacheAsideSingleFlightOptionsInput): string {
     const cacheNullResults = options.cacheNullResults ?? false
     const metadata = {
@@ -425,37 +425,6 @@ export class CacheAsideService implements ICacheAsideAdapter {
     }
   }
 }
-
-export type CacheAsideReadThroughOptionsInput = {
-  ttlSeconds: number
-  /**
-   * Whether to cache `null` results and missing keys from `readThroughMany`.
-   * Default: false.
-   */
-  cacheNullResults?: boolean
-  /**
-   * Lifetime of the cached null value (in seconds).
-   * Default: 60s.
-   */
-  nullTtlSeconds?: number
-  tags?: { key: string; ttlSeconds: number }[]
-}
-
-export type CacheAsideSingleFlightOptionsInput = CacheAsideReadThroughOptionsInput
-
-/**
- * Loader for `readThroughMany`.
- *
- * Receives the keys that missed the cache. Must return a Map with the
- * values it found, keyed by the *full cache key* (not the raw id).
- *
- * Keys not present in the returned Map are treated as "not found" and returned
- * as `null`. When `cacheNullResults` is enabled, they are cached using
- * `nullTtlSeconds` (60 seconds by default).
- */
-export type CacheAsideReadThroughManyLoaderInput<T> = (
-  missingKeys: string[]
-) => Promise<Map<string, T>> | Map<string, T>
 
 type CacheAsideStoreOperation = {
   commands: Array<[string, ...AnyType[]]>

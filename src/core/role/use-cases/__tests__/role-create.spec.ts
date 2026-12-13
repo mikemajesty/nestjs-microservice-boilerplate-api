@@ -5,7 +5,7 @@ import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter } from '@/infra/logger'
 import { IRoleCreate } from '@/modules/role/interfaces'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import type { RoleEntity } from '../../entity/role'
@@ -42,7 +42,7 @@ describe(RoleCreateUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleCreateInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

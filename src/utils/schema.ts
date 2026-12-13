@@ -4,7 +4,7 @@
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { z } from 'zod'
 
-import { LoggerService } from '@/infra/logger'
+import { LoggerService } from '@/infra/logger/service'
 
 import type { SupportedLocale } from './locale'
 import { Locale } from './locale'
@@ -31,6 +31,7 @@ export const initI18n = async (defaultLocale: SupportedLocale = 'en-US') => {
 }
 
 export type InferSchema<T extends z.ZodType> = z.infer<T>
+export type InferSchemaInput<T extends z.ZodType> = z.input<T>
 
 export const ZodException = z.ZodError
 export type ZodException = z.ZodError

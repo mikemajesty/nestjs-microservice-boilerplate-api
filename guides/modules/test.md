@@ -58,9 +58,9 @@ cleanup.
 
 Use Supertest with `app.getHttpServer()` to exercise the actual route. Omit
 the authorization header only in cases specifically testing unauthenticated
-behavior. Generate schema-valid request payloads with `ZodMockSchema` when a
+behavior. Generate schema-valid request payloads with `Schema.mock()` when a
 Zod schema describes the input; use explicit overrides for scenario-defining
-values. See [MockUtils, MockInfraUtils and ZodMockSchema](../tests/mock.md).
+values. See [MockUtils, MockInfraUtils and Schema.mock](../tests/mock.md).
 
 Assert the HTTP status and the response fields relevant to the endpoint's
 contract. Follow [Test Standards](../tests/standards.md) for the required

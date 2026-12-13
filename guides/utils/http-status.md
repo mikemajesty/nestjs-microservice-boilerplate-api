@@ -67,7 +67,7 @@ They represent temporary request, rate-limit, or upstream-server failures:
 | `503` | Service Unavailable | The upstream is temporarily unavailable. |
 | `504` | Gateway Timeout | A gateway did not receive a timely upstream response. |
 
-`AxiosUtils.requestRetry` uses this list by default. A request can provide a different status list through the HTTP builder retry configuration.
+`HttpResilienceService` uses this list by default. A request can provide a different status list through the HTTP builder retry configuration.
 
 ### `NETWORK_RETRY_CODES`
 

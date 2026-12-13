@@ -8,7 +8,7 @@ import type { SessionRotateInput } from '@/libs/session'
 import { ISessionAdapter } from '@/libs/session'
 import { IRefreshToken } from '@/modules/login/interfaces'
 import { ApiUnauthorizedException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
@@ -53,7 +53,7 @@ describe(RefreshTokenUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RefreshTokenInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

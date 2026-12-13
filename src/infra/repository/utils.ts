@@ -1,20 +1,24 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import { HttpStatus } from '@nestjs/common'
-import type { FindOptionsRelations, NamingStrategyInterface, Table } from 'typeorm';
+import type { FindOptionsRelations, NamingStrategyInterface, Table } from 'typeorm'
 import { DefaultNamingStrategy } from 'typeorm'
 
-import { CollectionUtil } from '@/utils/collection'
+import { CollectionUtils } from '@/utils/collection'
 import { WithErrorContext } from '@/utils/decorators/with-error-context.decorator'
-import type { MessageType, ParametersType} from '@/utils/exception';
+import type { MessageType, ParametersType } from '@/utils/exception'
 import { ApiBadRequestException, BaseException, toError } from '@/utils/exception'
 
-import type { DatabaseOperationCommand, JoinType } from './types';
+import type { DatabaseOperationCommand, JoinType } from './types'
 import { DatabaseOperationEnum } from './types'
 
 export const validateFindByCommandsFilter = <T>(filterList: DatabaseOperationCommand<T>[]) => {
-  const groupList = CollectionUtil.groupBy<DatabaseOperationCommand<T>>(filterList, 'property')
+  const groupList = CollectionUtils.groupBy(filterList, 'property')
 
-  for (const key in groupList) {
-    const commands = groupList[`${key}`].map((g) => g.command)
+  for (const [key, groupedCommands] of groupList) {
+    const commands = groupedCommands.map((g) => g.command)
     const isLikeAndNotAllowedOperation = commands.filter(
       (g) => g === DatabaseOperationEnum.CONTAINS || g === DatabaseOperationEnum.NOT_CONTAINS
     )
@@ -23,7 +27,7 @@ export const validateFindByCommandsFilter = <T>(filterList: DatabaseOperationCom
 
     if (isLikeAndNotAllowedOperation.length === NOT_ALLOWED_COMBINATION) {
       throw new ApiBadRequestException({
-        message: `it is not possible to filter: '${key}' with the commands '${commands.join(', ')}'`,
+        message: `it is not possible to filter: '${String(key)}' with the commands '${commands.join(', ')}'`,
         metadata: { code: 'DATABASE_FILTER_NOT_ALLOWED' }
       })
     }
@@ -34,7 +38,7 @@ export const validateFindByCommandsFilter = <T>(filterList: DatabaseOperationCom
 
     if (isEqualNotAllowedOperation.length === NOT_ALLOWED_COMBINATION) {
       throw new ApiBadRequestException({
-        message: `it is not possible to filter: '${key}' with the commands '${commands.join(', ')}'`,
+        message: `it is not possible to filter: '${String(key)}' with the commands '${commands.join(', ')}'`,
         metadata: { code: 'DATABASE_FILTER_NOT_ALLOWED' }
       })
     }

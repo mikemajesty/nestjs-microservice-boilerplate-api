@@ -3,9 +3,9 @@
  */
 import { ICacheAdapter } from '@/infra/cache'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { IDataBaseAdapter } from '@/infra/database'
+import { IDatabaseAdapter } from '@/infra/database'
 import { IDistributedLockAdapter } from '@/infra/distributed-lock'
-import { IEmailAdapter, SendEmailOutput } from '@/infra/email'
+import { EmailSendOutput, IEmailAdapter } from '@/infra/email'
 import { IHttpAdapter, IHttpBuilder } from '@/infra/http'
 import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '@/infra/idempotency/adapter'
 import { AppHttpLogger, ILoggerAdapter } from '@/infra/logger'
@@ -141,21 +141,21 @@ export class MockInfraUtils {
 
   static Email = (input?: MockInfraInput<IEmailAdapter>): MockInfraOutput<IEmailAdapter> => {
     const mock: IEmailAdapter = {
-      send: TestUtils.mockResolvedValue<SendEmailOutput>(),
+      send: TestUtils.mockResolvedValue<EmailSendOutput>(),
       ...input
     }
 
     return AssumeComplete<IEmailAdapter>(mock)
   }
 
-  static Database = (input?: MockInfraInput<IDataBaseAdapter>): MockInfraOutput<IDataBaseAdapter> => {
-    const mock: IDataBaseAdapter = {
+  static Database = (input?: MockInfraInput<IDatabaseAdapter>): MockInfraOutput<IDatabaseAdapter> => {
+    const mock: IDatabaseAdapter = {
       getConnection: TestUtils.mockImplementation(),
       getDatabase: TestUtils.mockImplementation(),
       ...input
     }
 
-    return AssumeComplete<IDataBaseAdapter>(mock)
+    return AssumeComplete<IDatabaseAdapter>(mock)
   }
 
   static Cache = (input?: MockInfraInput<ICacheAdapter>): MockInfraOutput<ICacheAdapter> => {
@@ -174,9 +174,4 @@ export class MockInfraUtils {
     }
     return AssumeComplete<ICacheAsideAdapter>(mock)
   }
-}
-
-export type MockUtilsLoggerInput = {
-  enableAllLogger?: boolean
-  enableErrorLogger?: boolean
 }

@@ -5,7 +5,7 @@ import { Test } from '@nestjs/testing'
 
 import { IPermissionGetById } from '@/modules/permission/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
@@ -38,7 +38,7 @@ describe(PermissionGetByIdUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionGetByIdInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

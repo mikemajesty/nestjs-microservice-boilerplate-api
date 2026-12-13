@@ -2,20 +2,19 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/repository.md
  */
 import { Injectable } from '@nestjs/common'
-import { Repository } from 'typeorm'
 
 import { UserEntity } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import { UserListInput, UserListOutput } from '@/core/user/use-cases/user-list'
-import { UserSchema } from '@/infra/database/postgres/schemas/user'
+import { UserPostgresModel, UserPostgresModelRepository } from '@/infra/database/postgres/schemas/user'
 import { TypeORMRepository } from '@/infra/repository/postgres/repository'
 import { WithDatabaseErrorContext } from '@/infra/repository/utils'
 import { SearchTypeEnum, TransformSort, TransformTypeOrmSearch } from '@/utils/decorators'
 import { ApiUnprocessableEntityException } from '@/utils/exception'
 
 @Injectable()
-export class UserRepository extends TypeORMRepository<UserModel, UserEntity> implements IUserRepository {
-  constructor(readonly repository: Repository<UserModel>) {
+export class UserRepository extends TypeORMRepository<UserPostgresModel, UserEntity> implements IUserRepository {
+  constructor(readonly repository: UserPostgresModelRepository) {
     super(repository, UserEntity)
   }
 
@@ -72,8 +71,6 @@ export class UserRepository extends TypeORMRepository<UserModel, UserEntity> imp
     }
   }
 }
-
-export type UserModel = UserSchema & UserEntity
 
 /** pg reads `connectionParameters.query_timeout` on every query (pg/lib/client.js); @types/pg does not declare it. */
 type PgClientWithParameters = { connectionParameters: { query_timeout?: number } }

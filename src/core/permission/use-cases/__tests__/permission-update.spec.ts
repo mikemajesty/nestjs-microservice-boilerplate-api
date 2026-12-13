@@ -9,7 +9,7 @@ import { ILoggerAdapter } from '@/infra/logger'
 import type { UpdatedModel } from '@/infra/repository'
 import { IPermissionUpdate } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
@@ -53,7 +53,7 @@ describe(PermissionUpdateUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionUpdateInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

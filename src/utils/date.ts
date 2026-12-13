@@ -41,14 +41,16 @@ export class DateUtils {
     return DateTime.fromJSDate(date ?? DateTime.now().toJSDate(), { zone })
   }
 
-  static now<T>(input?: NowInput): T {
+  static now<T = string | Date>(input?: NowInput): Required<T> {
     const zone = input?.timezone ?? this.UTC
 
     if (input?.type === 'iso') {
-      return DateTime.now().setZone(zone).toISO()! as T
+      const date = DateTime.now().setZone(zone).toISO()! as T
+      return date as Required<T>
     }
 
-    return DateTime.now().setZone(zone).toJSDate() as T
+    const date = DateTime.now().setZone(zone).toJSDate() as T
+    return date as Required<T>
   }
 
   static isAfter(date: Date, compareTo: Date): boolean {

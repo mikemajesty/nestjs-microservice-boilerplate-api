@@ -11,7 +11,7 @@ const config: Config.InitialOptions = {
   roots: ['src'],
   testRegex: '.*\\.spec\\.ts$',
   transformIgnorePatterns: [
-    'node_modules/(?!(@nestjs)|(@fastify)|uuid|babel-jest|@faker-js/faker|@mikemajesty/zod-mock-schema/|path-to-regexp/)'
+    'node_modules/(?!(@nestjs)|(@fastify)|uuid|babel-jest|@faker-js/faker|@mikemajesty/zod-mock-schema/|path-to-regexp|canonicalize/)'
   ],
   transform: {
     '^.+\\.(t|j)s$': [

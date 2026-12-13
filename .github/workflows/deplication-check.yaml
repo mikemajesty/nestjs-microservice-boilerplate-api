@@ -1,0 +1,34 @@
+name: Duplication Check
+on: [push, pull_request]
+
+jobs:
+  jscpd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run jscpd
+        run: |
+          npx jscpd ./src \
+            --pattern "**/*.ts" \
+            --ignore "**/*.spec.ts,**/migrations/**,**/test/**" \
+            --baseline .jscpd-baseline.json \
+            --fail-on-new-clones 0 \
+            --threshold 2 \
+            --reporters console,html \
+            --output .jscpd
+
+      - name: Upload jscpd report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jscpd-report
+          path: .jscpd/jscpd-report.html
+
+      - name: Add report link to summary
+        if: always()
+        run: |
+          echo "## 📊 Duplication Report" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "The full HTML report is available as an artifact in this run." >> $GITHUB_STEP_SUMMARY
+          echo "Download **jscpd-report** and open \`jscpd-report.html\` in your browser." >> $GITHUB_STEP_SUMMARY

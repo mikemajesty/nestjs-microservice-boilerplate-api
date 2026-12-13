@@ -1,5 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/logger.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Injectable, InternalServerErrorException } from '@nestjs/common'
 import { blue, gray, green, isColorSupported } from 'colorette'

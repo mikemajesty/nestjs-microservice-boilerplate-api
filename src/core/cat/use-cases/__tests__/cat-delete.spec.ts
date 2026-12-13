@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing'
 import type { CatDeleteInput } from '@/core/cat/use-cases/cat-delete'
 import { CatDeleteUsecase } from '@/core/cat/use-cases/cat-delete'
 import { ICatDelete } from '@/modules/cat/interfaces'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
@@ -39,7 +39,7 @@ describe(CatDeleteUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as CatDeleteInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

@@ -169,8 +169,8 @@ export const BaseEntity = <T>() => {
 
 export interface IEntity {
   readonly id: string
-  readonly createdAt?: Date | null
-  readonly updatedAt?: Date | null
+  readonly createdAt?: Date
+  readonly updatedAt?: Date
   readonly deletedAt?: Date | null
   toData(): unknown
 }

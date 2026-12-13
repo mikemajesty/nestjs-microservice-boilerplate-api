@@ -50,3 +50,8 @@ export type AnyType = any
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
 export type AnyFunction = Function
+
+export type ConditionalDispatch<K extends PropertyKey, R = unknown> = {
+  condition: K
+  execute: () => R
+}

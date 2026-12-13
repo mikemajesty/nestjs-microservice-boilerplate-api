@@ -48,8 +48,10 @@ export class SessionService implements ISessionAdapter {
     const sessionId = UUIDUtils.v4()
     const tokenId = UUIDUtils.v4()
 
-    await this.cache.set(Namespaces.session(user.id, sessionId), tokenId, {
-      EX: this.token.refreshExpiration
+    await this.cache.set({
+      key: Namespaces.session(user.id, sessionId),
+      value: tokenId,
+      config: { ttlSeconds: this.token.refreshExpiration }
     })
 
     return this.sign({ user, sessionId, tokenId })

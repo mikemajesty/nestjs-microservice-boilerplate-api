@@ -13,7 +13,7 @@ import { ICacheAsideAdapter } from '@/infra/cache/aside/adapter'
 import type { CreatedModel } from '@/infra/repository'
 import { IRoleAddPermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEntitySchema } from '../../entity/role'
@@ -57,7 +57,7 @@ describe(RoleAddPermissionUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleAddPermissionInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -75,7 +75,7 @@ describe(RoleAddPermissionUsecase.name, () => {
   test('when permission name does not contain ":", should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({ ...input, permissions: ['usercreate'] }),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: expect.any(String),

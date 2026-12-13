@@ -1,7 +1,9 @@
 /**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import { getRepositoryToken } from '@nestjs/typeorm'
+import { DynamicModule } from '@nestjs/common'
+import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import {
   BaseEntity,
   Column,
@@ -14,16 +16,22 @@ import {
   ManyToMany,
   OneToOne,
   Relation,
+  Repository,
   UpdateDateColumn
 } from 'typeorm'
 
+import { UserEntity } from '@/core/user/entity/user'
 import { AnyFunction, IPostgresSchema } from '@/utils/types'
 
-import { PostgresConnectionName } from '../../enum'
+import { PostgresConnectionName } from '../../types'
 import { RoleSchema } from './role'
 import { UserPasswordSchema } from './user-password'
 
 @Entity({ name: 'users' })
+@Index('uq_users_email_not_deleted', ['email'], {
+  unique: true,
+  where: '"deleted_at" IS NULL'
+})
 @Index('idx_users_email_not_deleted', ['email'], {
   where: '"deleted_at" IS NULL'
 })
@@ -65,6 +73,13 @@ export class UserSchema extends BaseEntity implements IPostgresSchema {
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(UserSchema, PostgresConnectionName.POSTGRES)
+    return getRepositoryToken(UserSchema, PostgresConnectionName.PRIMARY)
   }
 }
+
+export type UserPostgresModel = UserSchema & UserEntity
+export type UserPostgresModelRepository = Repository<UserPostgresModel>
+export const TypeOrmUserModule: DynamicModule = TypeOrmModule.forFeature(
+  [UserSchema],
+  PostgresConnectionName.PRIMARY
+)

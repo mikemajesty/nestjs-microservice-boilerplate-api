@@ -1,23 +1,23 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/tracing.md
  */
-import type { RequestOptions, ServerResponse } from 'node:http';
+import type { RequestOptions, ServerResponse } from 'node:http'
 import { ClientRequest, IncomingMessage } from 'node:http'
 
-import type { Span } from '@opentelemetry/api';
+import type { Span } from '@opentelemetry/api'
 import { diag, DiagConsoleLogger, DiagLogLevel } from '@opentelemetry/api'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-grpc'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc'
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
 import { MongoDBInstrumentation } from '@opentelemetry/instrumentation-mongodb'
-import type { PgResponseHookInformation } from '@opentelemetry/instrumentation-pg';
+import type { PgResponseHookInformation } from '@opentelemetry/instrumentation-pg'
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg'
 import { RedisInstrumentation } from '@opentelemetry/instrumentation-redis'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
-import type { NodeSDKConfiguration } from '@opentelemetry/sdk-node';
+import type { NodeSDKConfiguration } from '@opentelemetry/sdk-node'
 import { NodeSDK } from '@opentelemetry/sdk-node'
 
-import { LoggerService } from '@/infra/logger'
+import { LoggerService } from '@/infra/logger/service'
 
 import { name } from '../../package.json'
 import { ApiBadRequestException, ApiInternalServerException } from './exception'

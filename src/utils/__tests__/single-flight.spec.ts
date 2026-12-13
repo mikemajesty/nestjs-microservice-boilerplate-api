@@ -103,4 +103,101 @@ describe(SingleFlight.name, () => {
     await expect(Promise.all([fresh, joined])).resolves.toEqual(['fresh', 'fresh'])
     expect(calls).toHaveLength(2)
   })
+
+  describe('signal', () => {
+    test('when a waiter aborts, should reject only that waiter and keep the operation for the others', async () => {
+      const { operation, calls } = controllable<string>()
+      const controller = new AbortController()
+      const reason = new ApiServiceUnavailableException({ message: 'caller timed out' })
+
+      const aborted = singleFlight.run({ key: 'user:1', operation, signal: controller.signal })
+      const other = singleFlight.run({ key: 'user:1', operation })
+      await Promise.resolve()
+
+      controller.abort(reason)
+      await expect(aborted).rejects.toBe(reason)
+
+      calls[0].resolve('value')
+      await expect(other).resolves.toBe('value')
+      expect(calls).toHaveLength(1)
+    })
+
+    test('when the caller that started the operation aborts, should keep the key so new calls still join', async () => {
+      const { operation, calls } = controllable<string>()
+      const controller = new AbortController()
+
+      const starter = singleFlight.run({ key: 'user:1', operation, signal: controller.signal })
+      await Promise.resolve()
+      controller.abort()
+      await expect(starter).rejects.toBeDefined()
+
+      const late = singleFlight.run({ key: 'user:1', operation })
+      calls[0].resolve('value')
+
+      await expect(late).resolves.toBe('value')
+      expect(calls).toHaveLength(1)
+    })
+
+    test('when the signal is already aborted, should reject without starting or joining an operation', async () => {
+      const { operation, calls } = controllable<string>()
+      const reason = new ApiServiceUnavailableException({ message: 'already aborted' })
+
+      await expect(singleFlight.run({ key: 'user:1', operation, signal: AbortSignal.abort(reason) })).rejects.toBe(
+        reason
+      )
+      await Promise.resolve()
+
+      expect(calls).toHaveLength(0)
+    })
+
+    test('when the operation settles before the signal aborts, should keep its value', async () => {
+      const controller = new AbortController()
+
+      const result = singleFlight.run({ key: 'user:1', operation: () => 'value', signal: controller.signal })
+      await expect(result).resolves.toBe('value')
+
+      controller.abort()
+      await expect(result).resolves.toBe('value')
+    })
+
+    test('when the operation fails, should reject a waiter with a signal with the operation error', async () => {
+      const failure = new ApiServiceUnavailableException({ message: 'database unavailable' })
+      const controller = new AbortController()
+
+      const result = singleFlight.run({
+        key: 'user:1',
+        operation: () => Promise.reject(failure),
+        signal: controller.signal
+      })
+
+      await expect(result).rejects.toBe(failure)
+    })
+  })
+
+  describe('runDetailed', () => {
+    test('when calls share a key, should report the first as started and the next as joined', async () => {
+      const { operation, calls } = controllable<string>()
+
+      const first = singleFlight.runDetailed({ key: 'user:1', operation })
+      const second = singleFlight.runDetailed({ key: 'user:1', operation })
+      await Promise.resolve()
+      calls[0].resolve('value')
+
+      await expect(first).resolves.toEqual({ value: 'value', joined: false })
+      await expect(second).resolves.toEqual({ value: 'value', joined: true })
+      expect(calls).toHaveLength(1)
+    })
+
+    test('when the signal is already aborted, should reject without starting an operation', async () => {
+      const { operation, calls } = controllable<string>()
+      const reason = new ApiServiceUnavailableException({ message: 'already aborted' })
+
+      await expect(
+        singleFlight.runDetailed({ key: 'user:1', operation, signal: AbortSignal.abort(reason) })
+      ).rejects.toBe(reason)
+      await Promise.resolve()
+
+      expect(calls).toHaveLength(0)
+    })
+  })
 })

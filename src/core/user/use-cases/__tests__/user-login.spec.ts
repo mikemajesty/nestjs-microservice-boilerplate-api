@@ -4,7 +4,7 @@ import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { ISessionAdapter } from '@/libs/session'
 import { ILogin } from '@/modules/login/interfaces'
 import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
@@ -43,7 +43,7 @@ describe(LoginUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as LoginInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

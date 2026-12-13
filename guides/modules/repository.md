@@ -36,7 +36,7 @@ The Module then binds them together:
 
 ```typescript
 // MongoDB
-export class CatRepository extends MongoRepository<CatDocument> implements ICatRepository
+export class CatRepository extends MongoRepository<CatMongoModel> implements ICatRepository
 
 // PostgreSQL
 export class UserRepository extends TypeORMRepository<Model> implements IUserRepository
@@ -54,20 +54,19 @@ This is **mandatory** because:
 
 ```typescript
 import { Injectable } from '@nestjs/common'
-import { PaginateModel } from 'mongoose'
 
 import { CatEntity } from '@/core/cat/entity/cat'
 import { ICatRepository } from '@/core/cat/repository/cat'
 import { CatListInput, CatListOutput } from '@/core/cat/use-cases/cat-list'
-import { Cat, CatDocument } from '@/infra/database/mongo/schemas/cat'
+import { Cat, CatMongoModel, CatMongoModelRepository } from '@/infra/database/mongo/schemas/cat'
 import { MongoRepository } from '@/infra/repository'
 import { TransformMongooseSearch, SearchTypeEnum, TransformSort } from '@/utils/decorators'
 import { IEntity } from '@/utils/domain'
-import { FilterQuery, MongoRepositoryModelSessionType } from '@/utils/mongoose'
+import { FilterQuery } from '@/utils/mongoose'
 
 @Injectable()
-export class CatRepository extends MongoRepository<CatDocument, CatEntity> implements ICatRepository {
-  constructor(readonly entity: MongoRepositoryModelSessionType<PaginateModel<CatDocument>>) {
+export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> implements ICatRepository {
+  constructor(readonly entity: CatMongoModelRepository) {
     super(entity, CatEntity)
   }
 
@@ -85,9 +84,9 @@ export class CatRepository extends MongoRepository<CatDocument, CatEntity> imple
 
 **Key elements:**
 
-- `extends MongoRepository<CatDocument, CatEntity>` — Generic Mongo operations with domain entity hydration
+- `extends MongoRepository<CatMongoModel, CatEntity>` — Generic Mongo operations with domain entity hydration
 - `implements ICatRepository` — Core abstraction contract
-- `MongoRepositoryModelSessionType` — Type with transaction support
+- `CatMongoModelRepository` — Schema-exported alias for the paginated Mongoose model
 - Constructor receives the Mongoose model
 
 ---
@@ -144,7 +143,7 @@ export class UserRepository extends TypeORMRepository<Model> implements IUserRep
 
 | Database       | Constructor Parameter | Type                                                       |
 | -------------- | --------------------- | ---------------------------------------------------------- |
-| **MongoDB**    | `entity`              | `MongoRepositoryModelSessionType<PaginateModel<Document>>` |
+| **MongoDB**    | `entity`              | `CatMongoModelRepository` |
 | **PostgreSQL** | `repository`          | `Repository<Schema>`                                       |
 
 ---
@@ -200,7 +199,7 @@ The Module binds the abstract `ICatRepository` to the concrete `CatRepository`:
 {
   provide: ICatRepository,
   useFactory: async (connection: Connection) => {
-    const repository = connection.model<CatDocument, Model>(Cat.name, CatSchema as Schema)
+    const repository = connection.model<CatMongoModel, Model>(Cat.name, CatSchema as Schema)
     repository.connection = connection
     return new CatRepository(repository)
   },
@@ -210,7 +209,7 @@ The Module binds the abstract `ICatRepository` to the concrete `CatRepository`:
 // PostgreSQL
 {
   provide: IUserRepository,
-  useFactory: (repository: Repository<UserSchema & UserEntity>) => {
+  useFactory: (repository: UserPostgresModel) => {
     return new UserRepository(repository)
   },
   inject: [new UserSchema().repository()]

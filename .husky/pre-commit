@@ -2,5 +2,12 @@
 
 npx lint-staged
 npm run i18n:check
+npx jscpd ./src \
+--pattern "**/\*.ts" \
+--ignore "**/*.spec.ts,**/migrations/**,**/test/**" \
+--fail-on-new-clones 0 \
+--threshold 2 \
+--reporters console,silent,html \
+--output .jscpd
 
 echo '\nI Know What You Did Last Commit\n'

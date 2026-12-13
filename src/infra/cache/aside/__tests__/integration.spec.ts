@@ -1,11 +1,12 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache-aside.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 
 import type { ICacheAdapter } from '@/infra/cache'
 import { ApiServiceUnavailableException } from '@/utils/exception'
-import { MockInfraUtils, TestUtils } from '@/utils/test'
+import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
 import { CacheAsideService, NULL_SENTINEL, TAG_PREFIX } from '../service'
@@ -52,6 +53,7 @@ describe(CacheAsideService.name, () => {
   })
 
   afterEach(async () => {
+    TestUtils.restoreMocks()
     await redis().flushdb()
   })
 
@@ -170,7 +172,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when cached JSON is corrupted, should reload and replace it with the loaded value', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const loaded: CachedRole = { id: '1', permissions: ['user:read'] }
     await redis().set(key, '{invalid-json')
 
@@ -212,7 +214,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when single-flight reads run concurrently, should share one loader execution', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const loaded: CachedRole = { id: '1', permissions: ['user:read'] }
     const { loader, started, resolve } = controlledLoader<CachedRole>()
 
@@ -227,22 +229,44 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when a single-flight loader fails, should reject every concurrent read with the same error', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const { loader, started, reject } = controlledLoader<CachedRole>()
+    const originalGet = cache.get.bind(cache)
+    let completedCacheReads = 0
+    let resolveBothCacheReads: () => void = () => undefined
+    const bothCacheReads = new Promise<void>((resolve, rejectReads) => {
+      const timeout = setTimeout(
+        () => rejectReads(TestUtils.assertionError('Both cache misses did not complete within 5 seconds')),
+        5_000
+      )
+      resolveBothCacheReads = () => {
+        clearTimeout(timeout)
+        resolve()
+      }
+    })
+
+    // Keep the real Redis GET; observe both misses so the test rejects only after both callers can join the flight.
+    TestUtils.spyOn(cache, 'get').mockImplementation(async (cacheKey: string | number) => {
+      const value = await originalGet(cacheKey)
+      if (String(cacheKey) === key && ++completedCacheReads === 2) resolveBothCacheReads()
+      return value
+    })
 
     const first = service.readThroughSingleFlight(key, loader, { ttlSeconds })
     const second = service.readThroughSingleFlight(key, loader, { ttlSeconds })
-    await started
+    await Promise.all([started, bothCacheReads])
+    await new Promise<void>((resolve) => setImmediate(resolve))
     reject(databaseError)
 
     await expect(first).rejects.toThrow(ApiServiceUnavailableException)
     await expect(second).rejects.toThrow(ApiServiceUnavailableException)
     expect(loader).toHaveBeenCalledTimes(1)
+    expect(completedCacheReads).toBe(2)
     expect(await redis().get(key)).toBeNull()
   })
 
   test('when a single-flight loader fails, should allow a subsequent load', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const loaded: CachedRole = { id: '1', permissions: ['user:read'] }
     const loader = TestUtils.mockRejectedValueOnce<CachedRole>(databaseError).mockResolvedValueOnce(loaded)
 
@@ -256,6 +280,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when single-flight reads use different keys, should run one loader per key', async () => {
+    const firstKey = `role:id:${MockUtils.UUID()}`
+    const secondKey = `role:id:${MockUtils.UUID()}`
     const firstRole: CachedRole = { id: '1', permissions: ['user:read'] }
     const secondRole: CachedRole = { id: '2', permissions: ['user:read'] }
     const firstLoader = controlledLoader<CachedRole>()
@@ -265,12 +291,12 @@ describe(CacheAsideService.name, () => {
     const sharedLoaderDetected = new Promise<never>((_resolve, reject) => {
       guardTimer = setTimeout(
         () => reject(TestUtils.assertionError('second loader never started: different keys shared one execution')),
-        1_000
+        6_000
       )
     })
 
-    const first = service.readThroughSingleFlight('role:id:1', firstLoader.loader, { ttlSeconds })
-    const second = service.readThroughSingleFlight('role:id:2', secondLoader.loader, { ttlSeconds })
+    const first = service.readThroughSingleFlight(firstKey, firstLoader.loader, { ttlSeconds })
+    const second = service.readThroughSingleFlight(secondKey, secondLoader.loader, { ttlSeconds })
     await Promise.race([Promise.all([firstLoader.started, secondLoader.started]), sharedLoaderDetected]).finally(() =>
       clearTimeout(guardTimer)
     )
@@ -301,7 +327,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when a key is invalidated after a single-flight read, should load the fresh value', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const firstVersion: CachedRole = { id: '1', permissions: ['v1'] }
     const secondVersion: CachedRole = { id: '1', permissions: ['v2'] }
     const loader = TestUtils.mockResolvedValueOnce<CachedRole>(firstVersion).mockResolvedValueOnce(secondVersion)
@@ -314,7 +340,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when invalidating a key, should remove its Redis value', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     await redis().set(key, JSON.stringify({ id: key }))
 
     await service.invalidate(key)

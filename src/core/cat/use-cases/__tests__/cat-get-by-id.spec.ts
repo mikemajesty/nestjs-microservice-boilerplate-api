@@ -4,7 +4,7 @@
 import { Test } from '@nestjs/testing'
 
 import { ICatGetById } from '@/modules/cat/interfaces'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
@@ -38,7 +38,7 @@ describe(CatGetByIdUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as CatGetByIdInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

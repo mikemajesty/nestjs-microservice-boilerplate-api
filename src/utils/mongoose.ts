@@ -1,9 +1,12 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/mongoose.md
  */
-import type { Connection} from 'mongoose';
+import type { Connection } from 'mongoose'
 import { Types } from 'mongoose'
 
+import { MongoServerError } from 'mongodb'
+import { ApiBadRequestException } from './exception'
+import { ObjectUtils } from './object'
 import type { AnyType } from './types'
 
 export class MongoUtils {
@@ -68,6 +71,46 @@ export class MongoUtils {
 
   static toObjectIdArray = (ids: (string | Types.ObjectId)[]): Types.ObjectId[] => {
     return ids.map((id) => this.toObjectId(id))
+  }
+
+  static formatFilter = <R = unknown>(criteria: unknown): R => {
+    if (!ObjectUtils.isPlainObject(criteria)) {
+      throw new ApiBadRequestException({
+        message: 'Criteria must be a plain object',
+        metadata: { code: 'MONGO_CRITERIA_NOT_PLAIN_OBJECT' }
+      })
+    }
+
+    const { id, _id, ...rest } = criteria as {
+      id?: unknown
+      _id?: unknown
+    } & Record<string, unknown>
+
+    if (_id !== undefined) {
+      const model = { ...rest, _id } as R
+      Reflect.deleteProperty(model as object, 'id')
+      return model
+    }
+
+    if (id !== undefined) {
+      const model = { ...rest, _id: id } as R
+      Reflect.deleteProperty(model as object, 'id')
+      return model
+    }
+
+    return criteria as R
+  }
+
+  static isWriteConflictError(error: unknown): boolean {
+    // E11000 is expected when a concurrent upsert loses the unique identity race;
+    // retry so the next attempt can read and classify the winning record.
+    return (
+      error instanceof MongoServerError &&
+      (error.hasErrorLabel('TransientTransactionError') ||
+        error.code === 11000 ||
+        error.code === 112 ||
+        error.codeName === 'WriteConflict')
+    )
   }
 }
 

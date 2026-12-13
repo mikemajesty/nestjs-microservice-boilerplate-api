@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/object.md
  */
-import type { AnyFunction, AnyType, DeepNullable } from './types'
+import { AnyFunction, type AnyType, type DeepNullable } from './types'
 
 export class ObjectUtils {
   /**
@@ -80,6 +80,10 @@ export class ObjectUtils {
 
     const prototype = Object.getPrototypeOf(value)
     return prototype === Object.prototype || prototype === null
+  }
+
+  static isEmpty(value: object): boolean {
+    return Object.keys(value).length === 0
   }
 
   /**

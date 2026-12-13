@@ -8,15 +8,14 @@ import { UserEntity, UserEntitySchema } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import type { CreatedModel } from '@/infra/repository'
 import { ISecretsAdapter } from '@/infra/secrets'
-import type { EmitEventOutput } from '@/libs/event'
-import { IEventAdapter } from '@/libs/event'
 import type { TokenSignOutput } from '@/libs/token'
 import { ITokenAdapter } from '@/libs/token'
 import { ISendEmailResetPassword } from '@/modules/reset-password/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
+import { IInProcessEventEmitterAdapter, InProcessEventEmitterOutput } from '@/libs/event-emitter'
 import { ResetPasswordEntity, ResetPasswordEntitySchema } from '../../entity/reset-password'
 import { IResetPasswordRepository } from '../../repository/reset-password'
 import type { ResetPasswordSendEmailInput } from '../reset-password-send-email'
@@ -36,8 +35,8 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
         TestUtils.mockProvider(ITokenAdapter, {
           sign: TestUtils.mockReturnValue<TokenSignOutput>({ token: 'token' })
         }),
-        TestUtils.mockProvider(IEventAdapter, {
-          emit: TestUtils.mockReturnValue<EmitEventOutput>()
+        TestUtils.mockProvider(IInProcessEventEmitterAdapter, {
+          emit: TestUtils.mockReturnValue<InProcessEventEmitterOutput>()
         }),
         TestUtils.mockProvider(ISecretsAdapter, {
           HOST: 'localhost'
@@ -48,12 +47,18 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
             repository: IResetPasswordRepository,
             userRepository: IUserRepository,
             token: ITokenAdapter,
-            event: IEventAdapter,
+            event: IInProcessEventEmitterAdapter,
             secret: ISecretsAdapter
           ) => {
             return new ResetPasswordSendEmailUsecase(repository, userRepository, token, event, secret)
           },
-          inject: [IResetPasswordRepository, IUserRepository, ITokenAdapter, IEventAdapter, ISecretsAdapter]
+          inject: [
+            IResetPasswordRepository,
+            IUserRepository,
+            ITokenAdapter,
+            IInProcessEventEmitterAdapter,
+            ISecretsAdapter
+          ]
         }
       ]
     }).compile()
@@ -66,7 +71,7 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as ResetPasswordSendEmailInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

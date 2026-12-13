@@ -64,6 +64,8 @@ async function bootstrap() {
     ]
   })
 
+  app.enableShutdownHooks()
+
   await initI18n('en-US')
 
   const fastify = app.getHttpAdapter().getInstance()

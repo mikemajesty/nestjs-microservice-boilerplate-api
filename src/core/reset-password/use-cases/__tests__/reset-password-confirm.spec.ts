@@ -8,18 +8,17 @@ import { UserEntity, UserEntitySchema } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import { IUserRepository } from '@/core/user/repository/user'
 import type { CreatedModel, RemovedModel } from '@/infra/repository'
-import type { EmitEventOutput } from '@/libs/event'
-import { IEventAdapter } from '@/libs/event'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { IConfirmResetPassword } from '@/modules/reset-password/interfaces'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { PasswordUtils } from '@/utils/password'
 import type { UserRequest } from '@/utils/request'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
+import { IInProcessEventEmitterAdapter, InProcessEventEmitterOutput } from '@/libs/event-emitter'
 import { ResetPasswordEntity } from '../../entity/reset-password'
 import { IResetPasswordRepository } from '../../repository/reset-password'
 import type { ResetPasswordConfirmInput, ResetPasswordConfirmVerify } from '../reset-password-confirm'
@@ -45,8 +44,8 @@ describe(ResetPasswordConfirmUsecase.name, () => {
             purpose: RESET_PASSWORD_TOKEN_PURPOSE
           }) as ITokenAdapter['verify']
         }),
-        TestUtils.mockProvider(IEventAdapter, {
-          emit: TestUtils.mockReturnValue<EmitEventOutput>()
+        TestUtils.mockProvider(IInProcessEventEmitterAdapter, {
+          emit: TestUtils.mockReturnValue<InProcessEventEmitterOutput>()
         }),
         TestUtils.mockProvider(ISessionAdapter, { revokeAll: TestUtils.mockResolvedValue() }),
         {
@@ -55,12 +54,18 @@ describe(ResetPasswordConfirmUsecase.name, () => {
             repository: IResetPasswordRepository,
             userRepository: IUserRepository,
             token: ITokenAdapter,
-            event: IEventAdapter,
+            event: IInProcessEventEmitterAdapter,
             session: ISessionAdapter
           ) => {
             return new ResetPasswordConfirmUsecase(repository, userRepository, token, event, session)
           },
-          inject: [IResetPasswordRepository, IUserRepository, ITokenAdapter, IEventAdapter, ISessionAdapter]
+          inject: [
+            IResetPasswordRepository,
+            IUserRepository,
+            ITokenAdapter,
+            IInProcessEventEmitterAdapter,
+            ISessionAdapter
+          ]
         }
       ]
     }).compile()
@@ -75,7 +80,7 @@ describe(ResetPasswordConfirmUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as ResetPasswordConfirmInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

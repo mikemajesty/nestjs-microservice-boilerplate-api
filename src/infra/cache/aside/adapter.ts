@@ -1,5 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache-aside.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import type { AnyType } from '@/utils/types'
 
@@ -7,7 +8,7 @@ import type {
   CacheAsideReadThroughManyLoaderInput,
   CacheAsideReadThroughOptionsInput,
   CacheAsideSingleFlightOptionsInput
-} from './service'
+} from './types'
 
 export abstract class ICacheAsideAdapter {
   /**
@@ -21,7 +22,7 @@ export abstract class ICacheAsideAdapter {
    * `readThroughSingleFlight` when concurrent calls for the same key
    * are expected and the `loader` is expensive.
    */
-  abstract readThrough<T = AnyType>(
+  abstract readThrough<T = unknown>(
     key: string,
     loader: () => Promise<T> | T,
     options: CacheAsideReadThroughOptionsInput

@@ -43,7 +43,7 @@ export abstract class ICatRepository extends IRepository<CatEntity> {
 │   src/modules/cat/repository.ts                                    │
 │   ┌─────────────────────────────────────────────────────────────┐  │
 │   │  CatRepository (Concrete)                                    │  │
-│   │  ├── extends MongoRepository<CatDocument>                   │  │
+│   │  ├── extends MongoRepository<CatMongoModel>                   │  │
 │   │  └── implements ICatRepository                              │  │
 │   └─────────────────────────────────────────────────────────────┘  │
 │                                                                     │
@@ -132,7 +132,7 @@ The concrete implementation lives in `modules/`:
 ```typescript
 // src/modules/cat/repository.ts
 @Injectable()
-export class CatRepository extends MongoRepository<CatDocument> implements ICatRepository {
+export class CatRepository extends MongoRepository<CatMongoModel> implements ICatRepository {
   // ... implementation
 }
 ```

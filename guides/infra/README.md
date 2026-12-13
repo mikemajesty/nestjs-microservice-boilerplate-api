@@ -19,19 +19,24 @@ src/infra/
 
 ## Modules
 
-| Guide                         | Implementation                             | Description                                                          |
-| ----------------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
-| [Secrets](./secrets.md)       | [secrets/](../../src/infra/secrets/)       | Centralized env management with Zod validation, fail-fast on startup |
-| [Logger](./logger.md)         | [logger/](../../src/infra/logger/)         | Pino logger with Loki shipping, auto traceid, cURL on errors         |
-| [HTTP](./http.md)             | [http/](../../src/infra/http/)             | Axios wrapper with retry, better stack traces, builder pattern       |
-| [Email](./email.md)           | [email/](../../src/infra/email/)           | Nodemailer + Handlebars templates, event-driven                      |
-| [Cache](./cache.md)           | [cache/](../../src/infra/cache/)           | ICacheAdapter for Redis and Memory (node-cache)                      |
-| [Cache Aside](./cache-aside.md) | [cache/aside/](../../src/infra/cache/aside/) | Read-through cache with batching, single-flight, and invalidation |
-| [Distributed Lock](./distributed-lock.md) | [distributed-lock/](../../src/infra/distributed-lock/) | Redis lease with owner-safe release and fencing tokens |
-| [Database](./database.md)     | [database/](../../src/infra/database/)     | Schemas and migrations for MongoDB and PostgreSQL                    |
-| [Repository](./repository.md) | [repository/](../../src/infra/repository/) | IRepository pattern for database-agnostic data access                |
+| Guide                                          | Implementation                                                     | Description                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| [Infra module standards](./standards.md)       | [infra/](../../src/infra/)                                         | File layout, naming, adapters, schemas, registration, and tests      |
+| [Secrets](./secrets.md)                        | [secrets/](../../src/infra/secrets/)                               | Centralized env management with Zod validation, fail-fast on startup |
+| [Logger](./logger.md)                          | [logger/](../../src/infra/logger/)                                 | Pino logger with Loki shipping, auto traceid, cURL on errors         |
+| [HTTP](./http.md)                              | [http/](../../src/infra/http/)                                     | Axios wrapper with retry, better stack traces, builder pattern       |
+| [Email](./email.md)                            | [email/](../../src/infra/email/)                                   | Nodemailer + Handlebars templates, event-driven                      |
+| [Cache](./cache.md)                            | [cache/](../../src/infra/cache/)                                   | ICacheAdapter for Redis and Memory (node-cache)                      |
+| [Cache Aside](./cache-aside.md)                | [cache/aside/](../../src/infra/cache/aside/)                       | Read-through cache with batching, single-flight, and invalidation    |
+| [Distributed Lock](./distributed-lock.md)      | [distributed-lock/](../../src/infra/distributed-lock/)             | Redis lease with owner-safe release and fencing tokens               |
+| [Database overview](./database/README.md)      | [database/](../../src/infra/database/)                             | Connection ownership and database responsibilities                   |
+| [Database schemas](./database/schema.md)       | [database/{mongo,postgres}/schemas/](../../src/infra/database/)    | Shared schema factory pattern and driver-specific usage              |
+| [Database migrations](./database/migration.md) | [database/{mongo,postgres}/migrations/](../../src/infra/database/) | Historical schema and data changes                                   |
+| [Repository](./repository.md)                  | [repository/](../../src/infra/repository/)                         | IRepository pattern for database-agnostic data access                |
 
 ## Adding a New Infra Module
+
+Use [Infra module standards](./standards.md) as the canonical guide for file layout, naming, adapter contracts, schemas, tests, and exports.
 
 ### Using Scaffold (Recommended)
 
@@ -63,7 +68,7 @@ After creating (via scaffold or manually), you **must** register it in `src/infr
 // src/infra/module.ts
 import { Module } from '@nestjs/common'
 
-import { MemoryCacheModule } from './cache/memory'
+import { CacheMemoryModule } from './cache/memory'
 import { CacheRedisModule } from './cache/redis'
 import { MongoDatabaseModule } from './database/mongo'
 import { PostgresDatabaseModule } from './database/postgres/module'
@@ -81,7 +86,7 @@ import { NewModule } from './new-module' // 👈 1. Import
     LoggerModule,
     HttpModule,
     CacheRedisModule,
-    MemoryCacheModule,
+    CacheMemoryModule,
     EmailModule,
     NewModule // 👈 2. Add to imports
   ],
@@ -92,7 +97,7 @@ import { NewModule } from './new-module' // 👈 1. Import
     LoggerModule,
     HttpModule,
     CacheRedisModule,
-    MemoryCacheModule,
+    CacheMemoryModule,
     EmailModule,
     NewModule // 👈 3. Add to exports
   ]
@@ -102,14 +107,24 @@ export class InfraModule {}
 
 ### Module Structure Pattern
 
-```
+The following files are available; add only the ones the component needs:
+
+```text
 src/infra/new-module/
-├── adapter.ts      # Abstract interface (INewModuleAdapter)
-├── service.ts      # Implementation
-├── module.ts       # NestJS module
-├── index.ts        # Re-exports
-└── types.ts        # TypeScript types (optional)
+├── adapter.ts      # Public abstract contract
+├── types.ts        # Zod schemas and inferred types
+├── module.ts       # Nest provider registration
+├── service.ts      # Concrete implementation
+├── repository.ts   # Persistence boundary, when needed
+├── entity.ts       # Domain state/behavior, when needed
+├── utils.ts        # Internal shared helpers, when needed
+├── index.ts        # Public exports: adapter, types, module
+└── __tests__/
+    ├── unit.spec.ts
+    └── integration.spec.ts
 ```
+
+See [Infra module standards](./standards.md) for naming, responsibilities, validation, and test requirements.
 
 ## Key Concepts
 

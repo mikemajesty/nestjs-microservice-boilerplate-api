@@ -4,10 +4,9 @@ import { RoleEntity } from '@/core/role/entity/role'
 import { UserEntity } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import type { IUserRepository } from '@/core/user/repository/user'
-import { UserSchema } from '@/infra/database/postgres/schemas/user'
+import { UserPostgresModel, UserSchema } from '@/infra/database/postgres/schemas/user'
 import type { IRepository, RunInTransactionType } from '@/infra/repository'
 import { createRelations } from '@/infra/repository/utils'
-import type { UserModel } from '@/modules/user/repository'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { MockUtils } from '../../mock'
@@ -50,7 +49,7 @@ export class UserFixture extends DatabaseFixture<UserSchema> implements ITestFix
           `roles`,
           user.roles.map((u) => new RoleEntity(u).toData()).filter((r) => r.id !== role.id)
         )
-        await context.save(UserSchema, userEntity.toData() as UserModel)
+        await context.save(UserSchema, userEntity.toData() as UserPostgresModel)
       }
     })
   }

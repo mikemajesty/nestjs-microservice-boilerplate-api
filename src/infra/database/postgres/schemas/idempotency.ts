@@ -1,10 +1,15 @@
-import { getRepositoryToken } from '@nestjs/typeorm'
-import { BaseEntity, Column, CreateDateColumn, Entity, Index, UpdateDateColumn } from 'typeorm'
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
+import { DynamicModule } from '@nestjs/common'
+import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { BaseEntity, Column, CreateDateColumn, Entity, Index, Repository, UpdateDateColumn } from 'typeorm'
 
-import { IdempotencyStatusEnum } from '@/infra/idempotency/entity'
+import { IdempotencyEntity, IdempotencyStatusEnum } from '@/infra/idempotency/entity'
 import { AnyFunction, IPostgresSchema } from '@/utils/types'
 
-import { PostgresConnectionName } from '../../enum'
+import { PostgresConnectionName } from '../../types'
 
 @Entity({ name: 'idempotency_records' })
 @Index('uq_idempotency_records_scope_namespace_key', ['scope', 'namespace', 'key'], { unique: true })
@@ -47,6 +52,13 @@ export class IdempotencySchema extends BaseEntity implements IPostgresSchema {
   expiresAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(IdempotencySchema, PostgresConnectionName.POSTGRES)
+    return getRepositoryToken(IdempotencySchema, PostgresConnectionName.PRIMARY)
   }
 }
+
+export type IdempotencyPostgresModel = IdempotencySchema & IdempotencyEntity
+export type IdempotencyPostgresModelRepository = Repository<IdempotencyPostgresModel>
+export const TypeOrmIdempotencyModule: DynamicModule = TypeOrmModule.forFeature(
+  [IdempotencySchema],
+  PostgresConnectionName.PRIMARY
+)

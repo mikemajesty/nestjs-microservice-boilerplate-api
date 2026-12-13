@@ -1,5 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/distributed-lock.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { createHash } from 'node:crypto'
 
@@ -7,19 +8,18 @@ import { Injectable } from '@nestjs/common'
 
 import { ValidateSchema } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
-import { InferSchema, Schema } from '@/utils/schema'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { ICacheAdapter } from '../cache'
 import { ILoggerAdapter } from '../logger'
 import { IDistributedLockAdapter } from './adapter'
+import {
+  type DistributedLockTryAcquireLockInput,
+  type DistributedLockTryAcquireLockOutput,
+  DistributedLockTryAcquireLockSchema
+} from './types'
 
-const DistributedLockSchema = Schema.object({
-  key: Schema.string().trim().min(1).max(256),
-  ttlSeconds: Schema.number().int().positive().refine(Number.isSafeInteger)
-})
-
-const FENCING_TOKEN_PATTERN = /^\d+$/
+const FENCING_TOKEN_PATTERN = /^[1-9]\d*$/
 
 const ACQUIRE_LOCK_SCRIPT = `
   if redis.call("exists", KEYS[1]) == 1 then
@@ -49,7 +49,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
     private readonly logger: ILoggerAdapter
   ) {}
 
-  @ValidateSchema(DistributedLockSchema)
+  @ValidateSchema(DistributedLockTryAcquireLockSchema)
   async tryAcquireLock({
     key,
     ttlSeconds
@@ -57,8 +57,9 @@ export class DistributedLockService implements IDistributedLockAdapter {
     const { lockKey, fencingCounterKey } = this.buildLockKeys(key)
     const ownerToken = UUIDUtils.v4()
 
-    const fencingToken = await this.acquire(lockKey, fencingCounterKey, ownerToken, ttlSeconds)
-    if (fencingToken === null) return null
+    const redisFencingToken = await this.acquire(lockKey, fencingCounterKey, ownerToken, ttlSeconds)
+    if (redisFencingToken === null) return null
+    const fencingToken = BigInt(redisFencingToken)
 
     return {
       fencingToken,
@@ -125,7 +126,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
           lockKey,
           fencingCounterKey,
           context: `${this.constructor.name}.acquire`,
-          details: [`Expected a decimal string, received ${JSON.stringify(result)}`],
+          details: [`Expected a positive canonical decimal string, received ${String(result)}`],
           code: 'INVALID_DISTRIBUTED_LOCK_FENCING_TOKEN'
         }
       })
@@ -136,21 +137,17 @@ export class DistributedLockService implements IDistributedLockAdapter {
 
   private async release(lockKey: string, ownerToken: string): Promise<boolean> {
     const result = await this.cache.client.eval(RELEASE_LOCK_SCRIPT, 1, lockKey, ownerToken)
-    return result === 1
+    if (result === 1) return true
+    if (result === 0) return false
+
+    throw new ApiInternalServerException({
+      message: 'Redis returned an invalid distributed lock release result',
+      metadata: {
+        lockKey,
+        context: `${this.constructor.name}.release`,
+        details: [`Expected 0 or 1, received ${String(result)}`],
+        code: 'INVALID_DISTRIBUTED_LOCK_RELEASE_RESULT'
+      }
+    })
   }
 }
-
-export type DistributedLockReleaseLockFn = () => Promise<void>
-
-export type DistributedLockAcquired = {
-  /**
-   * Monotonically increasing token.
-   * Must be validated by the protected resource.
-   */
-  fencingToken: string
-
-  release: DistributedLockReleaseLockFn
-}
-
-export type DistributedLockTryAcquireLockOutput = DistributedLockAcquired | null
-export type DistributedLockTryAcquireLockInput = InferSchema<typeof DistributedLockSchema>

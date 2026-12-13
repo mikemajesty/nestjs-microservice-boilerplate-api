@@ -2,17 +2,17 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
 import { BaseEntity } from '@/utils/domain'
-import type { MetadataDomainException } from '@/utils/exception';
+import type { MetadataDomainException } from '@/utils/exception'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { InferSchema} from '@/utils/schema';
+import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
 
 const ID = Schema.uuid()
 const Name = Schema.string().trim().min(1).max(200)
 const Breed = Schema.string().trim().min(1).max(200)
 const Age = Schema.int().min(0).max(30)
-const CreatedAt = Schema.date().nullish()
-const UpdatedAt = Schema.date().nullish()
+const CreatedAt = Schema.date().optional()
+const UpdatedAt = Schema.date().optional()
 const DeletedAt = Schema.date().nullish()
 
 export const CatEntitySchema = Schema.object({

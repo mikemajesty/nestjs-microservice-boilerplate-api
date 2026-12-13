@@ -108,7 +108,7 @@ export class TestEnd2EndUtils {
 
   static getPostgresModule(postgresContainer: TestPostgresContainer, postgresConfig: DataSourceOptions) {
     return TypeOrmModule.forRootAsync({
-      name: PostgresConnectionName.POSTGRES,
+      name: PostgresConnectionName.PRIMARY,
       useFactory: async () => {
         return postgresConfig
       },

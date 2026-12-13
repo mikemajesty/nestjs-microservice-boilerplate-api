@@ -9,7 +9,7 @@ import type { CreatedModel } from '@/infra/repository'
 import { ISessionAdapter } from '@/libs/session'
 import { IUserChangePassword } from '@/modules/user/interfaces'
 import { ApiBadRequestException, ApiNotFoundException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { PasswordFixture } from '@/utils/test/e2e'
 import { TestUtils } from '@/utils/test/utils'
 
@@ -48,7 +48,7 @@ describe(UserChangePasswordUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as UserChangePasswordInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

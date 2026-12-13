@@ -1,8 +1,10 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import {
   BaseEntity,
+  ColumnType,
   EntityManager,
   FindManyOptions,
   FindOneOptions,
@@ -12,45 +14,180 @@ import {
   In,
   IsNull,
   Not,
+  QueryDeepPartialEntity,
   Raw,
   Repository,
   SaveOptions
 } from 'typeorm'
+import { PrimaryGeneratedColumnType } from 'typeorm/driver/types/ColumnTypes.js'
+import { ColumnMetadata } from 'typeorm/metadata/ColumnMetadata.js'
 
+import { PostgresFencingTokenSeq } from '@/infra/database'
 import { NormalizeTypeOrmFilter } from '@/utils/decorators'
 import { IEntity } from '@/utils/domain'
-import { ApiInternalServerException } from '@/utils/exception'
+import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
 import { PaginationInput, PaginationOutput, PaginationUtils } from '@/utils/pagination'
-import { MakePartial } from '@/utils/types'
+import { EntityKeys, MakePartial } from '@/utils/types'
 
 import { IRepository } from '../adapter'
 import {
+  ApiFencingTokenRejectedError,
+  ApiOptimisticLockRejectedError,
   CreatedModel,
   CreatedOrUpdateModel,
   DatabaseOperationCommand,
   EntityConstructor,
   JoinType,
   MakePartialFilter,
+  PostgresStartTransactionParams,
   RemovedModel,
-  UpdatedModel
+  UpdatedModel,
+  WithFencingTokenInput,
+  WithOptimisticLock
 } from '../types'
 import { createRelations, WithDatabaseErrorContext } from '../utils'
+
+const escapeLikeValue = (value: unknown): string => `${value}`.replace(/[\\%_]/g, '\\$&')
 
 export class TypeORMRepository<
   TModel extends BaseEntity & IEntity = BaseEntity & IEntity,
   TEntity extends IEntity = TModel
 > implements IRepository<TEntity> {
+  private readonly BIGINT_COLUMN_TYPES = new Set<PrimaryGeneratedColumnType>(['bigint', 'int8']) as Set<ColumnType>
+
   constructor(
     readonly repository: Repository<TModel>,
     private readonly Entity: EntityConstructor<TEntity>
   ) {}
 
   @WithDatabaseErrorContext
-  async runInTransaction<R>(fn: (manager: EntityManager) => Promise<R>): Promise<R> {
+  async updateWithOptimisticLock<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+    versionProperty: TProperty,
+    fn: (input: WithOptimisticLock<TEntity, TProperty>) => Promise<R>
+  ): Promise<R> {
+    return fn({
+      applyOptimisticUpdate: async ({ criteria, patch, expectedVersion }) => {
+        const column = this.repository.metadata.findColumnWithPropertyName(versionProperty)
+
+        this.assertNumericColumn(column as ColumnMetadata, versionProperty)
+
+        const nextVersion = this.incrementVersion(expectedVersion, column as ColumnMetadata, versionProperty)
+
+        if (ObjectUtils.isPlainObject(criteria) && ObjectUtils.isEmpty(criteria)) {
+          throw new ApiBadRequestException({
+            message: 'Optimistic lock update criteria cannot be empty (would update the whole table)',
+            metadata: { code: 'POSTGRES_OPTIMISTIC_LOCK_CRITERIA_EMPTY' }
+          })
+        }
+
+        const where = { ...criteria, [versionProperty]: expectedVersion } as FindOptionsWhere<TModel>
+
+        const res = await this.repository.update(where, {
+          ...patch,
+          [versionProperty]: nextVersion
+        } as QueryDeepPartialEntity<TModel>)
+
+        if (res.affected === 0) {
+          throw new ApiOptimisticLockRejectedError({
+            version: expectedVersion,
+            column: versionProperty
+          })
+        }
+      }
+    })
+  }
+
+  @WithDatabaseErrorContext
+  async updateWithFencingToken<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+    fencingProperty: TProperty,
+    fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>,
+    fencingToken?: bigint
+  ): Promise<R> {
+    const column = this.repository.metadata.findColumnWithPropertyName(fencingProperty)
+    this.assertNumericColumn(column, fencingProperty)
+
+    if (fencingToken !== undefined && fencingToken <= 0n) {
+      throw new ApiBadRequestException({
+        message: 'External fencing token must be a positive bigint',
+        metadata: { code: 'POSTGRES_FENCING_TOKEN_INVALID', fencingProperty }
+      })
+    }
+
+    return this.runInTransaction(async (manager) => {
+      const nextToken =
+        fencingToken ??
+        BigInt((await manager.query(`SELECT nextval($1::regclass) AS token`, [PostgresFencingTokenSeq]))[0].token)
+      return this.runFencedUpdates(manager, fencingProperty, column, nextToken, fn)
+    })
+  }
+
+  private runFencedUpdates<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+    manager: EntityManager,
+    fencingProperty: TProperty,
+    column: ColumnMetadata,
+    fencingToken: bigint,
+    fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>
+  ): Promise<R> {
+    const fencingColumn = this.repository.manager.dataSource.driver.escape(column.databaseName)
+    const fencingTokenString = fencingToken.toString()
+    const fencedCondition = `COALESCE(${fencingColumn}, 0) < CAST(:fencingToken AS bigint)`
+    const applyFencedUpdate: WithFencingTokenInput<TEntity, TProperty>['applyFencedUpdate'] = async ({
+      criteria,
+      patch
+    }) => {
+      if (ObjectUtils.isEmpty(criteria)) {
+        throw new ApiBadRequestException({
+          message: 'Fenced update criteria cannot be empty (would update the whole table)',
+          metadata: { code: 'POSTGRES_FENCING_CRITERIA_EMPTY' }
+        })
+      }
+
+      const res = await manager
+        .createQueryBuilder()
+        .update(this.repository.target)
+        .set({
+          ...patch,
+          [fencingProperty]: fencingTokenString
+        } as QueryDeepPartialEntity<TModel>)
+        .where(criteria)
+        .andWhere(fencedCondition, { fencingToken: fencingTokenString })
+        .execute()
+
+      if (res.affected === 0) {
+        const exists = await manager
+          .createQueryBuilder()
+          .select('1')
+          .from(this.repository.target, 't')
+          .where(criteria)
+          .limit(1)
+          .getExists()
+
+        if (exists) {
+          throw new ApiFencingTokenRejectedError({ token: fencingToken, column: fencingProperty })
+        }
+
+        throw new ApiNotFoundException({
+          message: 'Fenced update criteria did not match any document',
+          metadata: {
+            code: 'POSTGRES_FENCING_CRITERIA_NO_MATCH',
+            model: this.repository.metadata.name
+          }
+        })
+      }
+    }
+
+    return fn({ transaction: manager, fencingToken, applyFencedUpdate })
+  }
+
+  @WithDatabaseErrorContext
+  async runInTransaction<R>(
+    fn: (manager: EntityManager) => Promise<R>,
+    params?: PostgresStartTransactionParams
+  ): Promise<R> {
     const queryRunner = this.repository.manager.dataSource.createQueryRunner()
     await queryRunner.connect()
-    await queryRunner.startTransaction()
+    await queryRunner.startTransaction(params?.isolationLevel)
     try {
       const result = await fn(queryRunner.manager)
       await queryRunner.commitTransaction()
@@ -125,7 +262,6 @@ export class TypeORMRepository<
       throw new ApiInternalServerException({
         message: `${ObjectUtils.nameOf<IEntity>(`id`)} is required`,
         metadata: {
-          context: `${this.constructor.name}.createOrUpdate`,
           code: 'CREATE_OR_UPDATE_ID_REQUIRED'
         }
       })
@@ -182,22 +318,24 @@ export class TypeORMRepository<
     const postgresSearch = {
       equal: {
         query: (value: unknown[]) =>
-          Raw((alias) => `${alias} ILIKE ANY ('{${value.map((v) => `${`${v}`}`).join(', ')}}')`),
+          Raw((alias) => `${alias} ILIKE ANY(:values)`, { values: value.map(escapeLikeValue) }),
         like: false
       },
       not_equal: {
         query: (value: unknown[]) =>
-          Raw((alias) => `${alias} NOT ILIKE ALL (ARRAY[${value.map((v) => `'${v}'`).join(', ')}])`),
+          Raw((alias) => `${alias} NOT ILIKE ALL(:values)`, { values: value.map(escapeLikeValue) }),
         like: false
       },
       not_contains: {
         query: (value: unknown[]) =>
-          Raw((alias) => `${alias} NOT ILIKE ALL (ARRAY[${value.map((v) => `'%${v}%'`).join(', ')}])`),
+          Raw((alias) => `${alias} NOT ILIKE ALL(:values)`, {
+            values: value.map((v) => `%${escapeLikeValue(v)}%`)
+          }),
         like: true
       },
       contains: {
         query: (value: unknown[]) =>
-          Raw((alias) => `${alias} ILIKE ANY ('{${value.map((v) => `${`%${v}%`}`).join(', ')}}')`),
+          Raw((alias) => `${alias} ILIKE ANY(:values)`, { values: value.map((v) => `%${escapeLikeValue(v)}%`) }),
         like: true
       }
     }
@@ -224,22 +362,24 @@ export class TypeORMRepository<
     const postgresSearch = {
       equal: {
         query: (value: unknown[]) =>
-          Raw((alias) => `${alias} ILIKE ANY ('{${value.map((v) => `${`${v}`}`).join(', ')}}')`),
+          Raw((alias) => `${alias} ILIKE ANY(:values)`, { values: value.map(escapeLikeValue) }),
         like: false
       },
       not_equal: {
         query: (value: unknown[]) =>
-          Raw((alias) => `${alias} NOT ILIKE ALL (ARRAY[${value.map((v) => `'${v}'`).join(', ')}])`),
+          Raw((alias) => `${alias} NOT ILIKE ALL(:values)`, { values: value.map(escapeLikeValue) }),
         like: false
       },
       not_contains: {
         query: (value: unknown[]) =>
-          Raw((alias) => `${alias} NOT ILIKE ALL (ARRAY[${value.map((v) => `'%${v}%'`).join(', ')}])`),
+          Raw((alias) => `${alias} NOT ILIKE ALL(:values)`, {
+            values: value.map((v) => `%${escapeLikeValue(v)}%`)
+          }),
         like: true
       },
       contains: {
         query: (value: unknown[]) =>
-          Raw((alias) => `${alias} ILIKE ANY ('{${value.map((v) => `${`%${v}%`}`).join(', ')}}')`),
+          Raw((alias) => `${alias} ILIKE ANY(:values)`, { values: value.map((v) => `%${escapeLikeValue(v)}%`) }),
         like: true
       }
     }
@@ -433,8 +573,7 @@ export class TypeORMRepository<
         message: 'entity not found',
         metadata: {
           context: `${this.constructor.name}.softRemove`,
-          code: 'SOFT_REMOVE_ENTITY_NOT_FOUND',
-          filter: entity
+          code: 'SOFT_REMOVE_ENTITY_NOT_FOUND'
         }
       })
     }
@@ -466,6 +605,50 @@ export class TypeORMRepository<
     return select as FindOptionsSelect<TModel>
   }
 
+  private incrementVersion(
+    version: number | bigint | string,
+    column: ColumnMetadata,
+    versionProperty: string
+  ): number | bigint {
+    const isBigIntCol = this.BIGINT_COLUMN_TYPES.has(this.normalizeColumnType(column, versionProperty))
+
+    const fail = (): never => {
+      throw new ApiBadRequestException({
+        message: `Invalid optimistic lock version: '${String(version)}' is not a valid integer`,
+        metadata: {
+          code: 'OPTIMISTIC_LOCK_INVALID_VERSION',
+          receivedVersion: String(version)
+        }
+      })
+    }
+
+    if (typeof version === 'number' && !Number.isSafeInteger(version)) {
+      fail()
+    }
+
+    if (isBigIntCol) {
+      try {
+        const parsed = BigInt(version)
+
+        if (parsed < 0n) {
+          fail()
+        }
+
+        return parsed + 1n
+      } catch {
+        return fail()
+      }
+    }
+
+    const parsed = Number(version)
+
+    if (!Number.isSafeInteger(parsed) || parsed < 0) {
+      fail()
+    }
+
+    return parsed + 1
+  }
+
   private excludeColumns(columnsToExclude: string[]): FindOptionsSelect<TModel> {
     const excludeSet = new Set(columnsToExclude)
     const select: Record<string, boolean> = {}
@@ -478,5 +661,51 @@ export class TypeORMRepository<
     })
 
     return select as FindOptionsSelect<TModel>
+  }
+
+  private INTEGER_COLUMN_TYPES = new Set<ColumnType>([
+    'int',
+    'int2',
+    'int4',
+    'int8',
+    'int64',
+    'integer',
+    'tinyint',
+    'smallint',
+    'mediumint',
+    'bigint'
+  ])
+
+  private DECIMAL_COLUMN_TYPES = new Set<ColumnType>(['dec', 'decimal', 'smalldecimal', 'fixed', 'numeric', 'number'])
+
+  private normalizeColumnType(column: ColumnMetadata | undefined, property: string): ColumnType {
+    if (!column) {
+      throw new ApiBadRequestException({
+        message: `Property '${property}' is not a mapped database column`,
+        metadata: { code: 'COLUMN_NOT_FOUND', property }
+      })
+    }
+
+    const raw = column.type
+    const type = typeof raw === 'function' ? raw.name : String(raw ?? '')
+    return type.toLowerCase().split('(')[0].trim() as ColumnType
+  }
+
+  private assertNumericColumn(column: ColumnMetadata | undefined, property: string): asserts column is ColumnMetadata {
+    const normalized = this.normalizeColumnType(column, property)
+
+    const isNumeric = this.INTEGER_COLUMN_TYPES.has(normalized) || this.DECIMAL_COLUMN_TYPES.has(normalized)
+
+    if ((column as ColumnMetadata).isPrimary || !isNumeric) {
+      throw new ApiBadRequestException({
+        message: `Property '${property}' must be a non-PK numeric column`,
+        metadata: {
+          code: 'COLUMN_INVALID_TYPE',
+          property,
+          columnType: normalized,
+          isPrimary: (column as ColumnMetadata).isPrimary
+        }
+      })
+    }
   }
 }

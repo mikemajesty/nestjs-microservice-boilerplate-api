@@ -101,6 +101,13 @@ export class ApiConflictException extends BaseException {
   }
 }
 
+export class ApiPreconditionFailedException extends BaseException {
+  static STATUS = HttpStatus.PRECONDITION_FAILED
+  constructor(error?: ApiExceptionOptions) {
+    super(error?.message ?? ApiPreconditionFailedException.name, ApiPreconditionFailedException.STATUS, error?.metadata)
+  }
+}
+
 export class ApiUnprocessableEntityException extends BaseException {
   static STATUS = HttpStatus.UNPROCESSABLE_ENTITY
   constructor(error?: ApiExceptionOptions) {

@@ -3,16 +3,15 @@
  */
 import { UserEntity, UserEntitySchema, UserNotFoundException } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
-import { SendEmailInput } from '@/infra/email'
+import { EmailSendInput } from '@/infra/email'
 import { ISecretsAdapter } from '@/infra/secrets'
-import { IEventAdapter } from '@/libs/event'
-import { EventNameEnum } from '@/libs/event/types'
 import { ITokenAdapter } from '@/libs/token'
 import { ValidateSchema } from '@/utils/decorators'
 import { InferSchema } from '@/utils/schema'
 import { IUsecase } from '@/utils/usecase'
 import { UUIDUtils } from '@/utils/uuid'
 
+import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
 import { ResetPasswordEntity } from '../entity/reset-password'
 import { IResetPasswordRepository } from '../repository/reset-password'
 
@@ -28,7 +27,7 @@ export class ResetPasswordSendEmailUsecase implements IUsecase {
     private readonly resetPasswordRepository: IResetPasswordRepository,
     private readonly userRepository: IUserRepository,
     private readonly token: ITokenAdapter,
-    private readonly event: IEventAdapter,
+    private readonly event: IInProcessEventEmitterAdapter,
     private readonly secret: ISecretsAdapter
   ) {}
 
@@ -55,8 +54,8 @@ export class ResetPasswordSendEmailUsecase implements IUsecase {
   }
 
   private sendEmail(user: UserEntity, token: string) {
-    this.event.emit<SendEmailInput>({
-      event: EventNameEnum.SEND_EMAIL,
+    this.event.emit<EmailSendInput>({
+      event: InProcessEventNameEnum.SEND_EMAIL,
       payload: {
         email: user.email,
         subject: 'Reset password',

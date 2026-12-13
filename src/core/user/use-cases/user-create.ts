@@ -3,11 +3,10 @@
  */
 import { RoleEnum, RoleNotFoundException } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
-import { SendEmailInput } from '@/infra/email'
+import { EmailSendInput } from '@/infra/email'
 import { ILoggerAdapter } from '@/infra/logger'
 import { CreatedModel } from '@/infra/repository'
-import { IEventAdapter } from '@/libs/event'
-import { EventNameEnum } from '@/libs/event/types'
+import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
 import { ValidateSchema } from '@/utils/decorators'
 import { ApiTracingInput } from '@/utils/request'
 import { InferSchema, Schema } from '@/utils/schema'
@@ -29,7 +28,7 @@ export class UserCreateUsecase implements IUsecase {
   constructor(
     private readonly userRepository: IUserRepository,
     private readonly loggerService: ILoggerAdapter,
-    private readonly event: IEventAdapter,
+    private readonly event: IInProcessEventEmitterAdapter,
     private readonly roleRepository: IRoleRepository
   ) {}
 
@@ -61,8 +60,8 @@ export class UserCreateUsecase implements IUsecase {
 
     this.loggerService.info({ message: 'user created successfully', metadata: { user, createdBy: userData.id } })
 
-    this.event.emit<SendEmailInput>({
-      event: EventNameEnum.SEND_EMAIL,
+    this.event.emit<EmailSendInput>({
+      event: InProcessEventNameEnum.SEND_EMAIL,
       payload: {
         email: input.email,
         subject: 'Welcome',

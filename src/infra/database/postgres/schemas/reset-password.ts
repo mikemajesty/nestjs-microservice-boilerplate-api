@@ -1,4 +1,9 @@
-import { getRepositoryToken } from '@nestjs/typeorm'
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
+import { DynamicModule } from '@nestjs/common'
+import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import {
   BaseEntity,
   Column,
@@ -8,12 +13,14 @@ import {
   JoinColumn,
   ManyToOne,
   Relation,
+  Repository,
   UpdateDateColumn
 } from 'typeorm'
 
+import { ResetPasswordEntity } from '@/core/reset-password/entity/reset-password'
 import { AnyFunction, IPostgresSchema } from '@/utils/types'
 
-import { PostgresConnectionName } from '../../enum'
+import { PostgresConnectionName } from '../../types'
 import { UserSchema } from './user'
 
 @Entity({ name: 'reset_password' })
@@ -38,6 +45,13 @@ export class ResetPasswordSchema extends BaseEntity implements IPostgresSchema {
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(ResetPasswordSchema, PostgresConnectionName.POSTGRES)
+    return getRepositoryToken(ResetPasswordSchema, PostgresConnectionName.PRIMARY)
   }
 }
+
+export type ResetPasswordPostgresModel = ResetPasswordSchema & ResetPasswordEntity
+export type ResetPasswordPostgresModelRepository = Repository<ResetPasswordPostgresModel>
+export const TypeOrmResetPasswordModule: DynamicModule = TypeOrmModule.forFeature(
+  [ResetPasswordSchema],
+  PostgresConnectionName.PRIMARY
+)

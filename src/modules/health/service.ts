@@ -222,7 +222,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         load: `${core.load.toFixed(2)}%` as PercentFormatted
       }))
     } catch (error) {
-      this.logError(error, `${this.constructor.name}.getHostCpu`)
+      this.logError(error, `getHostCpu`)
     }
 
     return {
@@ -263,7 +263,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       const status = await this.withTimeout(db.command({ serverStatus: 1 }), 'Mongo serverStatus')
       return this.toMongoServerStatus(status)
     } catch (error) {
-      this.logError(error, `${this.constructor.name}.getMongoServerStatus`)
+      this.logError(error, `getMongoServerStatus`)
       return MONGO_STATUS_UNAVAILABLE
     }
   }
@@ -296,7 +296,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         active: Number(connections.active)
       }
     } catch (error) {
-      this.logError(error, `${this.constructor.name}.getPostgresConnections`)
+      this.logError(error, `getPostgresConnections`)
       return null
     }
   }
@@ -309,7 +309,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       )
       return String(result.databaseSizeBytes)
     } catch (error) {
-      this.logError(error, `${this.constructor.name}.getPostgresDatabaseSize`)
+      this.logError(error, `getPostgresDatabaseSize`)
       return null
     }
   }
@@ -336,7 +336,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         evictedKeys: read('evicted_keys')
       }
     } catch (error) {
-      this.logError(error, `${this.constructor.name}.getRedisInfo`)
+      this.logError(error, `getRedisInfo`)
       return null
     }
   }
@@ -401,7 +401,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       const ok = await this.withTimeout(check(), name)
       return { status: ok ? HealthStatus.UP : HealthStatus.DOWN, latencyMs: latencyMs() }
     } catch (error) {
-      this.logError(error, `${this.constructor.name}.${name}`)
+      this.logError(error, `${name}`)
       return { status: HealthStatus.DOWN, latencyMs: latencyMs() }
     }
   }
@@ -414,7 +414,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
           reject(
             new HealthCheckException({
               message: `${label} timed out after ${CHECK_TIMEOUT_MS}ms`,
-              context: `${this.constructor.name}.${label}`
+              context: `${label}`
             })
           ),
         CHECK_TIMEOUT_MS
@@ -476,7 +476,11 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       key,
       operation: async () => {
         const value = await operation()
-        await this.cache.set(key, JSON.stringify(value), { ttlSeconds })
+        await this.cache.set({
+          key,
+          value: JSON.stringify(value),
+          config: { ttlSeconds }
+        })
         return value
       }
     })
@@ -486,7 +490,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     this.logger.error(
       new HealthCheckException({
         message: 'Health check failed',
-        context,
+        context: `${this.constructor.name}.${context}`,
         cause: error
       })
     )

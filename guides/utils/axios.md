@@ -1,6 +1,6 @@
 # Axios
 
-Utilities for configuring Axios with retry behavior, cleaner errors, and debugging metadata.
+Utilities for Axios error normalization and debugging metadata.
 
 The application should normally consume HTTP through `IHttpAdapter` and `IHttpBuilder`. This utility is the low-level Axios integration used by the HTTP service.
 
@@ -8,9 +8,8 @@ The application should normally consume HTTP through `IHttpAdapter` and `IHttpBu
 
 `AxiosUtils` centralizes:
 
-- retry configuration with `axios-retry`
-- retry logs with status, URL and method
-- retry status extraction from different error shapes
+- upstream status and message extraction from different error shapes
+- `Retry-After` parsing used by the HTTP resilience service
 - Axios error normalization
 - cURL generation with sensitive fields masked
 
@@ -107,15 +106,9 @@ Retry is **opt-in and explicit**: it's disabled by default (`retries: 0`) for
 every request. Nothing is retried automatically just because `HttpService` was
 instantiated — you must call `.retry(...)` on the request builder to enable it.
 
-```typescript
-AxiosUtils.requestRetry({
-  axios: this.axios,
-  logger: this.loggerService
-})
-```
-
-This only installs the `axios-retry` plugin and its logging/backoff behavior
-on the Axios instance; it does not retry anything on its own.
+Retries are owned by `HttpResilienceService`, not `AxiosUtils`. They are opt-in
+through `.retry()` on the HTTP builder and use `@nestjs/resilience`. See the
+[HTTP service retry guide](../infra/http.md#retry-per-request) for the policy.
 
 To enable retry for a specific request:
 
@@ -234,21 +227,6 @@ otherwise the current error is propagated. The same drawn delay is the one
 actually waited. Each retry attempt has its timeout capped to the remaining
 budget, so the whole operation stays within it.
 
-## Custom retry statuses per Axios instance
-
-You can override the default retry status list when configuring the Axios instance:
-
-```typescript
-AxiosUtils.requestRetry({
-  axios: this.axios,
-  logger: this.loggerService,
-  status: [408, 429, 503]
-})
-```
-
-This changes which statuses are considered retryable; it still only applies
-when a request explicitly calls `.retry()`.
-
 ## Custom retry per request
 
 The fluent HTTP builder can override retry attempts and status codes for a single request:
@@ -261,18 +239,8 @@ const result = await this.http
   .execute()
 ```
 
-Internally, the builder writes to the Axios request config:
-
-```typescript
-{
-  'axios-retry': {
-    retries: 3,
-    status: [408, 429, 503]
-  }
-}
-```
-
-`AxiosUtils.requestRetry` then uses the request-specific status list when present. Otherwise, it falls back to the instance-level status list.
+`HttpResilienceService` applies these options to its retry policy without
+passing retry configuration into Axios.
 
 ## Retry logs
 

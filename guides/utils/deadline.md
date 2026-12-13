@@ -48,7 +48,7 @@ static getDependencyTimeoutMs(): number {
 The HTTP client applies the same rule with its own inputs:
 
 - [`HttpBuilder.execute()`](../../src/infra/http/http-builder.ts) — bounds the outbound request's Axios `timeout` by `Deadline.getCurrent()`, using `deadline.getTimeoutMs(...)` over the configured timeout (an explicit `.timeout(ms)`, the instance default, or `DEPENDENCY_TIMEOUT_MS`).
-- [`AxiosUtils.canScheduleRetry`](../../src/utils/axios.ts) — bounds the retry budget by the remaining deadline, so retries stop once there isn't enough time left for another attempt to plausibly succeed before the inbound request itself times out. An explicit `retryBudgetMs` (set via `.retry({ retryBudgetMs })`) can only ever shrink this budget further, never extend it past the deadline.
+- [`HttpResilienceService`](../../src/infra/http/service.ts) — bounds the retry budget by the remaining deadline, so retries stop once there isn't enough time left for another attempt to plausibly succeed before the inbound request itself times out. An explicit `retryBudgetMs` (set via `.retry({ retryBudgetMs })`) can only ever shrink this budget further, never extend it past the deadline.
 
 When there's no deadline in context — jobs, cron tasks, scripts, anything outside an inbound HTTP request — both call sites fall back to the static `TimeoutBudget.DEPENDENCY_TIMEOUT_MS` ceiling.
 

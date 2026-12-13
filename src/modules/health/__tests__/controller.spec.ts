@@ -8,7 +8,7 @@ import { Test } from '@nestjs/testing'
 import request from 'supertest'
 
 import { ICacheAdapter } from '@/infra/cache'
-import type { CacheMemoryService } from '@/infra/cache/memory'
+import type { CacheMemoryService } from '@/infra/cache/memory/service'
 import { MongoConnectionName } from '@/infra/database'
 import { MongoDatabaseModule } from '@/infra/database/mongo'
 import { ILoggerAdapter } from '@/infra/logger'
@@ -41,7 +41,7 @@ describe(HealthController.name, () => {
     const moduleRef = await Test.createTestingModule({
       imports: [HealthModule, MongoDatabaseModule, GuardsModule]
     })
-      .overrideProvider(getConnectionToken(MongoConnectionName.MONGO))
+      .overrideProvider(getConnectionToken(MongoConnectionName.PRIMARY))
       .useValue(mongoContainer.getConnection())
       .overrideProvider(ICacheAdapter)
       .useValue(redisContainer.getCache())

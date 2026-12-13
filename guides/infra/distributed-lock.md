@@ -6,7 +6,11 @@ across application instances with Redis.
 ## Acquire and release
 
 `tryAcquireLock` returns `null` when the lock is already held. On success, it
-returns a decimal-string fencing token and a release function:
+returns a positive `bigint` fencing token and a release function. Redis returns
+the token as a canonical positive decimal string; the service rejects zero,
+negative, or non-canonical tokens before converting to `bigint`, so JavaScript
+does not lose 64-bit integer precision. Redis errors during acquisition
+propagate to the caller.
 
 ```ts
 const lock = await this.distributedLock.tryAcquireLock({
@@ -19,7 +23,16 @@ if (!lock) {
 }
 
 try {
-  await this.invoiceService.process(invoiceId, lock.fencingToken)
+  await invoiceRepository.updateWithFencingToken(
+    'fencingToken',
+    async ({ applyFencedUpdate }) => {
+      await applyFencedUpdate({
+        criteria: { id: invoiceId },
+        patch: { status: 'processed' }
+      })
+    },
+    lock.fencingToken
+  )
 } finally {
   await lock.release()
 }
@@ -27,30 +40,37 @@ try {
 
 Always release in a `finally` block. Release is conditional on the owner token,
 so an expired lock that has since been acquired by another process is not
-deleted by the previous owner.
+deleted by the previous owner. Release is best-effort: if Redis rejects the
+release command or returns a value other than its expected `0`/`1`, the service
+logs the failure and the lock remains until its TTL expires; the returned
+`release()` promise does not report that failure to the caller.
 
 ## Fencing tokens
 
 Every successful acquisition receives a monotonically increasing token for
-that lock key. Tokens are decimal strings because Redis counters are signed
-64-bit integers and JavaScript numbers cannot represent every 64-bit integer
-exactly.
+that lock key. Redis counters are signed 64-bit integers; the service returns a
+`bigint` so JavaScript does not lose precision. Convert it to a decimal string
+only when serializing across JSON or another text-only boundary.
 
-A fencing token only protects the resource if the consumer passes it to that
+A fencing token protects a resource only when the consumer passes it to that
 resource and the resource atomically rejects writes with a token older than the
-highest token it has accepted. For example, a database update can compare the
-incoming token with a stored fencing-token column and update that column in the
-same statement or transaction as the protected data. The resource-specific
-comparison is the consumer's responsibility; merely acquiring and releasing
-this lock does not fence writes.
+highest token it has accepted. The repository's `updateWithFencingToken` accepts
+the Redis token as its optional third argument; if omitted, it generates an
+independent database token. Do not mix those token sources on the same resource
+and fencing field, because their order is not comparable. See
+[Repository fencing tokens](./repository.md#fencing-tokens).
 
-The Redis counter is persistent and must not be deleted or given a TTL. Resetting
-it can cause new tokens to be lower than tokens previously accepted by the
-protected resource. A counter is maintained for each distinct lock key, so use
-stable, bounded key names rather than generating a new lock key for every
-operation. The guarantee also depends on Redis preserving acknowledged counter
-increments across restarts and failovers; deployments that can roll back Redis
-writes should use a fencing-token source with stronger durability.
+The Redis counter is persistent and must not be deleted, given a TTL, or evicted.
+A Redis `allkeys-*` eviction policy can remove a counter even without a TTL; use a
+non-evicting policy or isolate the lock counters in a Redis instance with an
+appropriate memory policy. With `noeviction`, memory exhaustion makes acquisition
+fail instead of silently resetting the counter. Resetting a counter can cause new
+tokens to be lower than tokens previously accepted by the protected resource. A
+counter is maintained for each distinct lock key, so use stable, bounded key
+names rather than generating a new lock key for every operation. The guarantee
+also depends on Redis preserving acknowledged increments across restarts and
+failovers; deployments that can roll back Redis writes should use a fencing-token
+source with stronger durability.
 
 Lock keys and counters use the same Redis Cluster hash slot. This implementation
 uses a new key format; during rollout, old and new application versions do not

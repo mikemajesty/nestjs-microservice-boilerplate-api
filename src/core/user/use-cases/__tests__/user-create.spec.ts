@@ -7,14 +7,13 @@ import { RoleEntity, RoleEntitySchema, RoleEnum, RoleNotFoundException } from '@
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import type { CreatedModel } from '@/infra/repository'
-import type { EmitEventOutput } from '@/libs/event'
-import { IEventAdapter } from '@/libs/event'
 import { IUserCreate } from '@/modules/user/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
+import { IInProcessEventEmitterAdapter, InProcessEventEmitterOutput } from '@/libs/event-emitter'
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
@@ -32,20 +31,20 @@ describe(UserCreateUsecase.name, () => {
       providers: [
         TestUtils.mockProvider(IUserRepository),
         TestUtils.mockProvider(IRoleRepository),
-        TestUtils.mockProvider(IEventAdapter, {
-          emit: TestUtils.mockReturnValue<EmitEventOutput>()
+        TestUtils.mockProvider(IInProcessEventEmitterAdapter, {
+          emit: TestUtils.mockReturnValue<InProcessEventEmitterOutput>()
         }),
         {
           provide: IUserCreate,
           useFactory: (
             userRepository: IUserRepository,
             logger: ILoggerAdapter,
-            event: IEventAdapter,
+            event: IInProcessEventEmitterAdapter,
             roleRepository: IRoleRepository
           ) => {
             return new UserCreateUsecase(userRepository, logger, event, roleRepository)
           },
-          inject: [IUserRepository, ILoggerAdapter, IEventAdapter, IRoleRepository]
+          inject: [IUserRepository, ILoggerAdapter, IInProcessEventEmitterAdapter, IRoleRepository]
         }
       ]
     }).compile()
@@ -58,7 +57,7 @@ describe(UserCreateUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as UserCreateInput, MockUtils.Tracing()),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',

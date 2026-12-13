@@ -1,13 +1,14 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
+import * as os from 'node:os'
+
 import type { StartedMongoDBContainer } from '@testcontainers/mongodb'
 import { MongoDBContainer } from '@testcontainers/mongodb'
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import type { StartedRedisContainer } from '@testcontainers/redis'
 import { RedisContainer } from '@testcontainers/redis'
-import type { RedisOptions } from 'ioredis'
 import { Redis } from 'ioredis'
 import mongoose from 'mongoose'
 import path from 'path'
@@ -15,7 +16,7 @@ import type { BaseEntity, DataSourceOptions, EntityTarget, Repository } from 'ty
 import { DataSource } from 'typeorm'
 
 import type { ICacheAdapter } from '@/infra/cache'
-import { CacheRedisService } from '@/infra/cache/redis'
+import { CacheRedisService } from '@/infra/cache/redis/service'
 import { MongoConnectionName } from '@/infra/database'
 import { PostgresService } from '@/infra/database/postgres/service'
 import type { EntityConstructor } from '@/infra/repository'
@@ -24,6 +25,8 @@ import type { IEntity } from '@/utils/domain'
 
 import { ApiInternalServerException, ApiUnprocessableEntityException } from '../../exception'
 import { MockInfraUtils } from '../mock'
+
+type TestPostgresDataSourceOptions = DataSourceOptions | ((container: StartedPostgreSqlContainer) => DataSourceOptions)
 
 type RepositoryConstructor<M extends BaseEntity & IEntity, E extends IEntity, R> = new (
   repository: Repository<M>,
@@ -39,7 +42,7 @@ export class TestPostgresContainer {
   private readonly datasourcePending: Promise<DataSource>
   private datasource: DataSource | null = null
 
-  constructor(options?: DataSourceOptions) {
+  constructor(options?: TestPostgresDataSourceOptions) {
     this.containerPending = new PostgreSqlContainer(TestPostgresContainer.POSTGRES_IMAGE)
       .withDatabase(this.getDatabaseName())
       .start()
@@ -49,7 +52,8 @@ export class TestPostgresContainer {
       })
 
     this.datasourcePending = this.containerPending
-      .then(() => this.startDataSource(options))
+      .then((container) => (typeof options === 'function' ? options(container) : options))
+      .then((options) => this.startDataSource(options))
       .then((datasource) => {
         this.datasource = datasource
         return datasource
@@ -213,7 +217,8 @@ export class TestMongoContainer {
     this.baseConnection = await mongoose
       .createConnection(container.getConnectionString(), {
         directConnection: true,
-        appName: MongoConnectionName.MONGO
+        appName: MongoConnectionName.PRIMARY,
+        runtimeAdapters: { os }
       })
       .asPromise()
 
@@ -275,7 +280,7 @@ export class TestRedisContainer {
     })
 
     this.clientPending = this.containerPending
-      .then((container) => new Redis(container.getConnectionUrl() as RedisOptions))
+      .then((container) => new Redis(container.getConnectionUrl(), { commandTimeout: 5_000 }))
       .then((client) => {
         this.client = client
         return client
@@ -283,7 +288,33 @@ export class TestRedisContainer {
   }
 
   async start(): Promise<void> {
-    await this.clientPending
+    const client = await this.clientPending
+    if (client.status === 'ready') return
+
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => finish(new Error('Timed out waiting for Redis to become ready')), 10_000)
+      const cleanup = () => {
+        clearTimeout(timeout)
+        client.off('ready', onReady)
+        client.off('error', onError)
+      }
+      const finish = (error?: Error) => {
+        cleanup()
+        if (error) {
+          reject(error)
+        } else {
+          resolve()
+        }
+      }
+      const onReady = () => finish()
+      const onError = (error: Error) => {
+        if (client.status === 'end') finish(error)
+      }
+
+      client.on('ready', onReady)
+      client.on('error', onError)
+      if (client.status === 'ready') finish()
+    })
   }
 
   getContainer(): StartedRedisContainer {
