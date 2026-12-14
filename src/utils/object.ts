@@ -1,7 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/object.md
  */
-import { AnyFunction, type AnyType, type DeepNullable } from './types'
+import type { AnyFunction} from './types';
+import { type AnyType, type DeepNullable } from './types'
 
 export class ObjectUtils {
   /**

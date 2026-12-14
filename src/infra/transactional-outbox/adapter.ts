@@ -1,8 +1,9 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/src/infra/transactional-outbox/impl.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
  */
-import { EntityManager } from 'typeorm'
+import type { DatabaseTransaction } from '@/utils/types'
+
 import { IRepository } from '../repository'
 import type { TransactionalOutboxEntity } from './entity'
 import type {
@@ -35,11 +36,11 @@ export abstract class ITransactionalOutboxRepository extends IRepository<Transac
 
 export abstract class ITransactionalOutboxEnqueuerAdapter {
   /**
-   * Grava o evento no outbox dentro da transação do agregado.
-   * O `manager` é obrigatório: o enqueue deve participar da mesma transação
-   * que persiste o agregado (atomicidade agregado + evento).
+   * Stores the event in the outbox within the aggregate's transaction.
+   * The `manager` is required: enqueue must use the same transaction that
+   * persists the aggregate (aggregate + event atomicity).
    */
-  abstract enqueue(input: OutboxEnqueueInput, manager: EntityManager): Promise<OutboxEnqueueOutput>
+  abstract enqueue(input: OutboxEnqueueInput, manager: DatabaseTransaction): Promise<OutboxEnqueueOutput>
 }
 
 export abstract class ITransactionalOutboxSweeperAdapter {

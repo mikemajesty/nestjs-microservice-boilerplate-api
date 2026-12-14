@@ -3,7 +3,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/idempotency.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import type { EntityManager } from 'typeorm'
+import { type EntityManager,QueryFailedError } from 'typeorm'
 
 import { IdempotencySchema } from '@/infra/database/postgres/schemas/idempotency'
 import { ApiInternalServerException } from '@/utils/exception'
@@ -13,9 +13,9 @@ import { TestPostgresContainer } from '@/utils/test/e2e'
 
 import type { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../../adapter'
 import { IdempotencyEntity, IdempotencyScopeEnum } from '../../entity'
-import type { IIdempotencyRepository } from '../../repository'
 import type {
   IdempotencyAcquireInput,
+  IdempotencyAcquireOutput,
   IdempotencyCompleteInput,
   IdempotencyFailInput,
   IdempotencyReleaseInput
@@ -90,14 +90,27 @@ describe(IdempotencyPostgresService.name, () => {
     return acquired.owner
   }
 
+  const resolveBefore = async <T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> => {
+    let timeout: NodeJS.Timeout | undefined
+
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(TestUtils.assertionError(message)), timeoutMs)
+        })
+      ])
+    } finally {
+      if (timeout) clearTimeout(timeout)
+    }
+  }
+
   beforeAll(async () => {
     await postgres.start()
-    const repository: IIdempotencyRepository = postgres.getDomainRepository(
-      IdempotencySchema,
-      IdempotencyEntity,
-      IdempotencyPostgresRepository
+    const adapter = new IdempotencyPostgresService(
+      postgres.getDomainRepository(IdempotencySchema, IdempotencyEntity, IdempotencyPostgresRepository),
+      MockInfraUtils.Logger()
     )
-    const adapter = new IdempotencyPostgresService(repository, MockInfraUtils.Logger())
     service = adapter
     transactionalService = adapter
   })
@@ -159,6 +172,47 @@ describe(IdempotencyPostgresService.name, () => {
       status: IdempotencyAcquireStatusEnum.COMPLETED,
       response
     })
+  })
+
+  test('when the completed response has no body, should replay it with body undefined', async () => {
+    const input = acquireInput()
+    const owner = await acquireOwner(input)
+    const responseWithoutBody = { ...response, body: undefined }
+
+    await expect(
+      service.complete({ ...ownership(input, owner), ttlSeconds, response: responseWithoutBody })
+    ).resolves.toEqual({
+      status: IdempotencyCompleteStatus.COMPLETED,
+      response: responseWithoutBody
+    })
+
+    const stored = await postgres.getNativeRepository(IdempotencySchema).findOneByOrFail({
+      scope: input.scope,
+      namespace: input.namespace,
+      key: input.key
+    })
+    expect(stored.responseBody).toMatchObject({ v: 1, headers: responseWithoutBody.headers })
+    expect(stored.responseBody).not.toHaveProperty('body')
+
+    await expect(service.acquire(input)).resolves.toEqual({
+      status: IdempotencyAcquireStatusEnum.COMPLETED,
+      response: responseWithoutBody
+    })
+  })
+
+  test('when complete receives a null body, should reject it under the current response schema', async () => {
+    const input = acquireInput()
+    const owner = await acquireOwner(input)
+    const invalid = {
+      ...ownership(input, owner),
+      ttlSeconds,
+      response: { ...response, body: null }
+    } as unknown as IdempotencyCompleteInput
+
+    await TestUtils.expectZodError(
+      () => service.complete(invalid),
+      (issues) => expect(issues.map(({ path }) => path)).toContain('response')
+    )
   })
 
   test('when a completed response contains disallowed headers, should replay only the allowlisted headers', async () => {
@@ -317,6 +371,19 @@ describe(IdempotencyPostgresService.name, () => {
     })
   })
 
+  test('when the owner fails with a status but no response body, should replay body as undefined', async () => {
+    const input = acquireInput()
+    const owner = await acquireOwner(input)
+    const error = failResponse({ statusCode: 422, body: undefined })
+
+    await expect(service.fail({ ...ownership(input, owner), ttlSeconds, error })).resolves.toBe(true)
+
+    await expect(service.acquire(input)).resolves.toEqual({
+      status: IdempotencyAcquireStatusEnum.FAILED,
+      response: error
+    })
+  })
+
   test('when another owner fails the key, should not change it', async () => {
     const input = acquireInput()
     await acquireOwner(input)
@@ -401,6 +468,85 @@ describe(IdempotencyPostgresService.name, () => {
     const acquired = results.filter(({ status }) => status === IdempotencyAcquireStatusEnum.ACQUIRED)
     expect(acquired).toHaveLength(1)
     expect(results.filter(({ status }) => status === IdempotencyAcquireStatusEnum.PROCESSING)).toHaveLength(9)
+  })
+
+  test('when a conflicting acquire contends with an uncommitted key, should return PROCESSING immediately and detect mismatch on retry', async () => {
+    const input = acquireInput()
+    const conflictingInput = acquireInput({ ...input, payload: { amount: 999, currency: 'BRL' } })
+    const ownerTransaction = postgres.getDataSource().createQueryRunner()
+    await ownerTransaction.connect()
+    await ownerTransaction.startTransaction()
+    let pendingAcquire: Promise<IdempotencyAcquireOutput> | undefined
+
+    try {
+      const first = await transactionalService.acquire(input, ownerTransaction.manager)
+      if (first.status !== IdempotencyAcquireStatusEnum.ACQUIRED) TestUtils.fail('expected first acquire')
+
+      pendingAcquire = service.acquire(conflictingInput)
+      await expect(
+        resolveBefore(pendingAcquire, 1_000, 'contended acquire waited for the advisory lock')
+      ).resolves.toEqual({
+        status: IdempotencyAcquireStatusEnum.PROCESSING
+      })
+
+      await ownerTransaction.commitTransaction()
+      await expect(service.acquire(conflictingInput)).resolves.toEqual({
+        status: IdempotencyAcquireStatusEnum.PAYLOAD_MISMATCH
+      })
+    } finally {
+      if (ownerTransaction.isTransactionActive) await ownerTransaction.rollbackTransaction()
+      await ownerTransaction.release()
+      await pendingAcquire?.catch(() => undefined)
+    }
+  })
+
+  test('when an external REPEATABLE READ snapshot predates the row, should expose the isolation requirement', async () => {
+    const input = acquireInput()
+    const ownerTransaction = postgres.getDataSource().createQueryRunner()
+    const staleSnapshotTransaction = postgres.getDataSource().createQueryRunner()
+    await ownerTransaction.connect()
+    await ownerTransaction.startTransaction('READ COMMITTED')
+    await staleSnapshotTransaction.connect()
+    await staleSnapshotTransaction.startTransaction('REPEATABLE READ')
+
+    try {
+      await staleSnapshotTransaction.manager.getRepository(IdempotencySchema).count()
+      const first = await transactionalService.acquire(input, ownerTransaction.manager)
+      if (first.status !== IdempotencyAcquireStatusEnum.ACQUIRED) TestUtils.fail('expected first acquire')
+      await ownerTransaction.commitTransaction()
+
+      await expect(transactionalService.acquire(input, staleSnapshotTransaction.manager)).rejects.toBeInstanceOf(
+        QueryFailedError
+      )
+    } finally {
+      if (ownerTransaction.isTransactionActive) await ownerTransaction.rollbackTransaction()
+      if (staleSnapshotTransaction.isTransactionActive) await staleSnapshotTransaction.rollbackTransaction()
+      await ownerTransaction.release()
+      await staleSnapshotTransaction.release()
+    }
+  })
+
+  test('when work outlives its processing TTL, should allow a second owner and reveal duplicate side effects', async () => {
+    const input = acquireInput({ ttlSeconds: 1 })
+    const firstOwner = await acquireOwner(input)
+    const sideEffects: string[] = []
+    sideEffects.push(`effect:${firstOwner}`)
+
+    // The real one-second PostgreSQL TTL is the behavior under test.
+    await new Promise((resolve) => setTimeout(resolve, 1_100))
+
+    const reacquired = await service.acquire(input)
+    if (reacquired.status !== IdempotencyAcquireStatusEnum.ACQUIRED)
+      TestUtils.fail('expected expired key reacquisition')
+    sideEffects.push(`effect:${reacquired.owner}`)
+
+    await expect(service.complete(completeInput(input, firstOwner))).resolves.toEqual({
+      status: IdempotencyCompleteStatus.NOT_OWNER
+    })
+    await expect(service.complete(completeInput(input, reacquired.owner))).resolves.toMatchObject({
+      status: IdempotencyCompleteStatus.COMPLETED
+    })
+    expect(sideEffects).toHaveLength(2)
   })
 
   test('when acquire and complete run in a transaction, should commit and replay the response', async () => {

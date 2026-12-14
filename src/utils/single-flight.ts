@@ -1,16 +1,7 @@
 /**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/single-flight.md
- */
-
-/**
- * Deduplicates concurrent calls by key: while an operation for a key is running, other calls
- * with the same key wait for it instead of starting their own. Modeled on Go's singleflight.Group.
+ * Deduplicates concurrent operations by key within this instance.
  *
- * - Not a cache: once the operation settles, the key is released and the next call runs again.
- * - Callers waiting on the same key receive the same value or the same rejection.
- * - Process-local: each instance (and each pod) deduplicates only its own calls.
- * - No timeout on the operation itself. Each caller can stop waiting with its own `signal`;
- *   the operation keeps running for the other waiters.
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/single-flight.md
  */
 export class SingleFlight {
   private readonly pending = new Map<string, Promise<unknown>>()
@@ -21,11 +12,7 @@ export class SingleFlight {
     return waitFor(this.acquire(key, operation).promise, signal)
   }
 
-  /**
-   * Same as `run()`, but also reports whether this call joined an operation already running
-   * for the key (`joined: true`) or started it (`joined: false`). Use it for metrics or logs,
-   * e.g. to count how many calls deduplication saved.
-   */
+  /** Runs or joins an operation and reports whether this call joined. */
   async runDetailed<T>({ key, operation, signal }: SingleFlightRunInput<T>): Promise<SingleFlightRunDetailedOutput<T>> {
     if (signal?.aborted) throw signal.reason
 
@@ -35,11 +22,7 @@ export class SingleFlight {
     return { value, joined }
   }
 
-  /**
-   * Releases the key without waiting: the next run() starts a new operation, while callers
-   * already waiting keep the current one. Use it when the in-flight result became stale,
-   * e.g. right after invalidating the data it is loading.
-   */
+  /** Allows a subsequent call to start a new operation for this key. */
   forget(key: string): void {
     this.pending.delete(key)
   }
@@ -65,10 +48,7 @@ export class SingleFlight {
   }
 }
 
-/**
- * Settles with `promise`, or rejects with `signal.reason` if the signal aborts first.
- * Aborting only stops this caller from waiting: the shared operation is not cancelled.
- */
+/** Waits for the shared operation unless this caller's signal aborts. */
 const waitFor = <T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> => {
   if (!signal) return promise
 
@@ -92,16 +72,12 @@ const waitFor = <T>(promise: Promise<T>, signal: AbortSignal | undefined): Promi
 export type SingleFlightRunInput<T> = {
   key: string
   operation: () => Promise<T> | T
-  /**
-   * Lets this caller stop waiting (timeout, client disconnect). The call rejects with
-   * `signal.reason`; the operation keeps running for the other waiters. If the signal is
-   * already aborted, the call rejects without starting or joining an operation.
-   */
+  /** Optional signal to stop this caller from waiting. */
   signal?: AbortSignal
 }
 
 export type SingleFlightRunDetailedOutput<T> = {
   value: T
-  /** `true` when this call joined an operation already running for the key. */
+  /** Whether this call joined an operation already in progress. */
   joined: boolean
 }

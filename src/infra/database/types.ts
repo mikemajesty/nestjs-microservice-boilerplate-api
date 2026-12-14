@@ -4,6 +4,7 @@
  */
 import { UUIDUtils } from '@/utils/uuid'
 
+import { SecretsService } from '../secrets/service'
 import { EnvEnum } from '../secrets/types'
 
 export type ConnectionType = {
@@ -11,7 +12,7 @@ export type ConnectionType = {
 }
 
 const createConnectionName = (name: string) => {
-  if (process.env.NODE_ENV === EnvEnum.TEST) {
+  if (SecretsService.Environment === EnvEnum.TEST) {
     return `${name}_${UUIDUtils.v4()}`
   }
   return name

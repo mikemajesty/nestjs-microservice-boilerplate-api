@@ -1,13 +1,14 @@
 import type { EntityManager, FindOptionsWhere, ObjectLiteral } from 'typeorm'
 
-import type { IRepository, RunInTransactionType } from '@/infra/repository'
+import type { IRepository } from '@/infra/repository'
 import type { IEntity } from '@/utils/domain'
+import type { DatabaseTransaction } from '@/utils/types'
 
 export abstract class DatabaseFixture<TSchema extends ObjectLiteral> {
   protected constructor(private readonly schema: new () => TSchema) {}
 
   protected async deleteAllRows<TEntity extends IEntity>(repository: IRepository<TEntity>): Promise<void> {
-    await repository.runInTransaction(async (context: RunInTransactionType) => {
+    await repository.runInTransaction(async (context: DatabaseTransaction) => {
       const manager = context as EntityManager
       await manager.deleteAll(this.schema)
     })
@@ -18,7 +19,7 @@ export abstract class DatabaseFixture<TSchema extends ObjectLiteral> {
     entities,
     where
   }: InsertIfNotExistsInput<TEntity, TSchema>): Promise<void> {
-    await repository.runInTransaction(async (context: RunInTransactionType) => {
+    await repository.runInTransaction(async (context: DatabaseTransaction) => {
       const manager = context as EntityManager
 
       for (const entity of entities) {

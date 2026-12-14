@@ -2,8 +2,9 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/idempotency.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { DatabaseTransaction } from '@/utils/types'
+
 import type {
-  DatabaseTransaction,
   IdempotencyAcquireInput,
   IdempotencyAcquireOutput,
   IdempotencyCompleteInput,
@@ -12,7 +13,7 @@ import type {
   IdempotencyFailOutput,
   IdempotencyReleaseInput,
   IdempotencyReleaseOutput
-} from './types';
+} from './types'
 
 export abstract class IIdempotencyAdapter {
   /** Atomically acquires an idempotency record or reports its current state. */

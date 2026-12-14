@@ -15,6 +15,7 @@ import type { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-case
 import { ICacheAdapter } from '@/infra/cache'
 import { IHttpAdapter } from '@/infra/http'
 import { ILoggerAdapter } from '@/infra/logger'
+import { SecretsService } from '@/infra/secrets/service'
 import type { BaseException } from '@/utils/exception'
 import { ApiServiceUnavailableException, ApiUnauthorizedException } from '@/utils/exception'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
@@ -198,8 +199,8 @@ describe(LoginController.name, () => {
         return exp - iat
       }
 
-      expect(lifetime(tokens.refreshToken)).toBe(Number(process.env.REFRESH_TOKEN_EXPIRATION))
-      expect(lifetime(tokens.accessToken)).toBe(Number(process.env.TOKEN_EXPIRATION))
+      expect(lifetime(tokens.refreshToken)).toBe(Number(SecretsService.Token.REFRESH_TOKEN_EXPIRATION))
+      expect(lifetime(tokens.accessToken)).toBe(Number(SecretsService.Token.TOKEN_EXPIRATION))
     })
 
     it('should reject a refresh token that was already used (rotation)', async () => {

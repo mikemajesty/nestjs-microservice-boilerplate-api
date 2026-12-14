@@ -1,3 +1,7 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
+ */
 import { DynamicModule, Module, ModuleMetadata, Provider } from '@nestjs/common'
 import { ScheduleModule, SchedulerRegistry } from '@nestjs/schedule'
 
@@ -10,28 +14,32 @@ import {
   TransactionalOutboxSchema,
   TypeOrmTransactionalOutboxModule
 } from '../../database/postgres/schemas/transactional-outbox'
-import { ITransactionalOutboxRepository, ITransactionalOutboxSweeperAdapter } from '../adapter'
+import {
+  ITransactionalOutboxEnqueuerAdapter,
+  ITransactionalOutboxRepository,
+  ITransactionalOutboxSweeperAdapter
+} from '../adapter'
 import { TransactionalOutboxSweeperService } from '../service'
 import { TransactionalOutboxModuleOptions } from '../types'
-import { TransactionalOutboxPostgresRepository } from './repositoty'
-import { TransactionalOutboxSweeperRepository } from './sweeper'
+import { TransactionalOutboxUtils } from '../utils'
+import { TransactionalOutboxPostgresEnqueuer } from './enqueue'
+import { TransactionalOutboxPostgresRepository } from './repository'
+import { TransactionalOutboxPostgresSweeperRepository } from './sweeper'
 
 @Module({})
 export class TransactionalOutboxPostgresModule {
   static forRoot(options: TransactionalOutboxModuleOptions = {}): DynamicModule {
     const sweeperEnabled = options.sweeper?.enabled ?? false
-    const maxAttempts = options.maxAttempts ?? 8
+    const maxAttempts = options.maxAttempts ?? TransactionalOutboxUtils.DEFAULT_MAX_ATTEMPTS
 
     const sweeperProviders: Provider[] = []
     const sweeperImports: NonNullable<ModuleMetadata['imports']> = []
 
     if (sweeperEnabled) {
-      // Registra o `SchedulerRegistry` (módulo global). Outro `ScheduleModule.forRoot()` com as
-      // mesmas opções gera o mesmo token, e o Nest instancia o módulo uma vez só.
       sweeperImports.push(ScheduleModule.forRoot())
 
-      const intervalMs = options.sweeper?.intervalMs ?? 30_000
-      const batchSize = options.sweeper?.batchSize ?? 1000
+      const intervalMs = options.sweeper?.intervalMs ?? TransactionalOutboxUtils.DEFAULT_SWEEPER_INTERVAL_MS
+      const batchSize = options.sweeper?.batchSize ?? TransactionalOutboxUtils.DEFAULT_SWEEPER_BATCH_SIZE
       sweeperProviders.push(
         {
           provide: ITransactionalOutboxSweeperAdapter,
@@ -40,7 +48,7 @@ export class TransactionalOutboxPostgresModule {
             repository: TransactionalOutboxPostgresModelRepository,
             logger: ILoggerAdapter
           ) => {
-            return new TransactionalOutboxSweeperRepository(event, repository, logger, {
+            return new TransactionalOutboxPostgresSweeperRepository(event, repository, logger, {
               maxAttempts,
               batchSize
             })
@@ -65,13 +73,12 @@ export class TransactionalOutboxPostgresModule {
 
     return {
       module: TransactionalOutboxPostgresModule,
-      imports: [
-        TypeOrmTransactionalOutboxModule,
-        InProcessEventEmitterLibModule,
-        LoggerModule,
-        ...sweeperImports
-      ],
+      imports: [TypeOrmTransactionalOutboxModule, InProcessEventEmitterLibModule, LoggerModule, ...sweeperImports],
       providers: [
+        {
+          provide: ITransactionalOutboxEnqueuerAdapter,
+          useFactory: () => new TransactionalOutboxPostgresEnqueuer()
+        },
         {
           provide: ITransactionalOutboxRepository,
           useFactory: (
@@ -85,7 +92,7 @@ export class TransactionalOutboxPostgresModule {
         },
         ...sweeperProviders
       ],
-      exports: [ITransactionalOutboxRepository]
+      exports: [ITransactionalOutboxRepository, ITransactionalOutboxEnqueuerAdapter]
     }
   }
 }

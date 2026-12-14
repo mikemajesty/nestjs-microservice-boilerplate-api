@@ -107,6 +107,44 @@ describe(IdempotencyMongoService.name, () => {
     await expect(service.acquire(input)).resolves.toEqual({ status: IdempotencyAcquireStatusEnum.PROCESSING })
   })
 
+  test('when a repository call reuses its owner, should classify the stored status and fingerprint', async () => {
+    const input = createInput()
+    const owner = MockUtils.UUID()
+    const repository = new IdempotencyMongoRepository(model)
+    const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
+
+    await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
+      status: IdempotencyAcquireStatusEnum.ACQUIRED
+    })
+    await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
+      status: IdempotencyAcquireStatusEnum.PROCESSING
+    })
+
+    await expect(repository.complete(completeInput(input, owner))).resolves.toMatchObject({
+      status: IdempotencyCompleteStatus.COMPLETED
+    })
+    await expect(repository.tryAcquire(tryAcquireInput)).resolves.toMatchObject({
+      status: IdempotencyAcquireStatusEnum.COMPLETED
+    })
+
+    const changedPayload = createInput({ ...input, payload: { amount: 999, currency: 'BRL' } })
+    await expect(repository.tryAcquire(IdempotencyUtils.createTryAcquireInput(changedPayload, owner))).resolves.toEqual(
+      { status: IdempotencyAcquireStatusEnum.PAYLOAD_MISMATCH }
+    )
+  })
+
+  test('does not change timestamps when an active key is acquired again', async () => {
+    const input = createInput()
+    await acquireOwner(input)
+    const before = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+
+    await expect(service.acquire(input)).resolves.toEqual({ status: IdempotencyAcquireStatusEnum.PROCESSING })
+
+    const after = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    expect(after?.updatedAt).toEqual(before?.updatedAt)
+    expect(after?.expiresAt).toEqual(before?.expiresAt)
+  })
+
   test('returns PAYLOAD_MISMATCH for an active key with another payload', async () => {
     const input = createInput()
     await acquireOwner(input)
@@ -144,6 +182,39 @@ describe(IdempotencyMongoService.name, () => {
       response
     })
     await expect(service.acquire(input)).resolves.toEqual({ status: IdempotencyAcquireStatusEnum.COMPLETED, response })
+  })
+
+  test('when a completed response omits body, should omit the field in Mongo and replay undefined', async () => {
+    const input = createInput()
+    const owner = await acquireOwner(input)
+    const responseWithoutBody = { ...response, body: undefined }
+
+    await expect(service.complete({ ...completeInput(input, owner), response: responseWithoutBody })).resolves.toEqual({
+      status: IdempotencyCompleteStatus.COMPLETED,
+      response: responseWithoutBody
+    })
+
+    const stored = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    expect(stored?.responseBody).toEqual({ v: 1, headers: responseWithoutBody.headers })
+    expect(stored?.responseBody).not.toHaveProperty('body')
+    await expect(service.acquire(input)).resolves.toEqual({
+      status: IdempotencyAcquireStatusEnum.COMPLETED,
+      response: responseWithoutBody
+    })
+  })
+
+  test('when complete receives a null body, should reject it under the response schema', async () => {
+    const input = createInput()
+    const owner = await acquireOwner(input)
+    const invalid = {
+      ...completeInput(input, owner),
+      response: { ...response, body: null }
+    } as never
+
+    await TestUtils.expectZodError(
+      () => service.complete(invalid),
+      (issues) => expect(issues.map(({ path }) => path)).toContain('response')
+    )
   })
 
   test('filters disallowed response headers before storing and replaying', async () => {
@@ -234,6 +305,33 @@ describe(IdempotencyMongoService.name, () => {
       status: IdempotencyAcquireStatusEnum.FAILED,
       response: null
     })
+  })
+
+  test('when a failed response omits body, should omit the field in Mongo and replay undefined', async () => {
+    const input = createInput()
+    const owner = await acquireOwner(input)
+    const error = failResponse({ statusCode: 422, body: undefined })
+
+    await expect(service.fail({ ...ownership(input, owner), ttlSeconds, error })).resolves.toBe(true)
+
+    const stored = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    expect(stored?.responseBody).toEqual({ v: 1, headers: error.headers })
+    expect(stored?.responseBody).not.toHaveProperty('body')
+    await expect(service.acquire(input)).resolves.toEqual({
+      status: IdempotencyAcquireStatusEnum.FAILED,
+      response: error
+    })
+  })
+
+  test('when fail receives a null body, should reject it under the response schema', async () => {
+    const input = createInput()
+    const owner = await acquireOwner(input)
+    const error = { ...failResponse(), body: null }
+
+    await TestUtils.expectZodError(
+      () => service.fail({ ...ownership(input, owner), ttlSeconds, error } as never),
+      (issues) => expect(issues.map(({ path }) => path)).toContain('error')
+    )
   })
 
   test('does not allow another owner to fail a key', async () => {

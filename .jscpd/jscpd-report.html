@@ -75,19 +75,19 @@
         <div class="dashboard">
           <div class="stat-card stat-blue">
             <h3>Total Files</h3>
-            <div class="val">202</div>
+            <div class="val">216</div>
           </div>
           <div class="stat-card stat-green">
             <h3>Total Lines of Code</h3>
-            <div class="val">17841</div>
+            <div class="val">19920</div>
           </div>
           <div class="stat-card stat-yellow">
             <h3>Number of Clones</h3>
-            <div class="val">22</div>
+            <div class="val">25</div>
           </div>
           <div class="stat-card stat-red">
             <h3>Duplicated Lines</h3>
-            <div class="val">270 (1.51%)</div>
+            <div class="val">321 (1.61%)</div>
           </div>
         </div>
       </section>
@@ -111,20 +111,20 @@
             
             <tr>
               <td><a href="#typescript-clones">typescript</a></td>
-              <td>202</td>
-              <td>17841</td>
-              <td>22</td>
-              <td>270 (1.51%)</td>
-              <td>1619 (1.85%)</td>
+              <td>216</td>
+              <td>19920</td>
+              <td>25</td>
+              <td>321 (1.61%)</td>
+              <td>1840 (1.90%)</td>
             </tr>
             
             <tr style="font-weight: 700;">
               <td>Total</td>
-              <td>202</td>
-              <td>17841</td>
-              <td>22</td>
-              <td>270 (1.51%)</td>
-              <td>1619 (1.85%)</td>
+              <td>216</td>
+              <td>19920</td>
+              <td>25</td>
+              <td>321 (1.61%)</td>
+              <td>1840 (1.90%)</td>
             </tr>
           </tbody>
         </table>
@@ -200,7 +200,7 @@
           
           <div class="clone-item">
             <div class="clone-info">
-              core/user/use-cases/user-create.ts (Line 37:114 - Line 42:6),
+              core/user/use-cases/user-create.ts (Line 36:114 - Line 41:6),
               core/user/use-cases/user-update.ts (Line 65:22 - Line 73:8)
             </div>
             <div>
@@ -210,12 +210,12 @@
               
               <div class="code-side">
                 <div class="code-file">core/user/use-cases/user-create.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">37
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">36
+37
 38
 39
 40
-41
-42</pre><pre class="code-text"><code class="language-typescript">  async execute(input: UserCreateInput, { tracing, user: userData }: ApiTracingInput): Promise&#60;UserCreateOutput&#62; {
+41</pre><pre class="code-text"><code class="language-typescript">  async execute(input: UserCreateInput, { tracing, user: userData }: ApiTracingInput): Promise&#60;UserCreateOutput&#62; {
     const roles = await this.roleRepository.findIn({ name: input.roles })
 
     if (roles.length &#60; input.roles.length) {
@@ -249,8 +249,8 @@
           
           <div class="clone-item">
             <div class="clone-info">
-              infra/database/postgres/schemas/permission.ts (Line 35:42 - Line 48:31),
-              infra/database/postgres/schemas/user.ts (Line 60:36 - Line 73:31)
+              infra/database/postgres/schemas/permission.ts (Line 38:42 - Line 51:31),
+              infra/database/postgres/schemas/user.ts (Line 63:36 - Line 76:31)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-3" onclick="toggle(this.dataset.code)">Show code</button>
@@ -259,10 +259,7 @@
               
               <div class="code-side">
                 <div class="code-file">infra/database/postgres/schemas/permission.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">35
-36
-37
-38
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">38
 39
 40
 41
@@ -272,7 +269,10 @@
 45
 46
 47
-48</pre><pre class="code-text"><code class="language-typescript">  @JoinTable({ name: &#39;permissions_roles&#39; })
+48
+49
+50
+51</pre><pre class="code-text"><code class="language-typescript">  @JoinTable({ name: &#39;permissions_roles&#39; })
   roles!: Relation&#60;RoleSchema[]&#62;
 
   @CreateDateColumn()
@@ -285,15 +285,12 @@
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(PermissionSchema, PostgresConnectionName.POSTGRES)</code></pre></div>
+    return getRepositoryToken(PermissionSchema, PostgresConnectionName.PRIMARY)</code></pre></div>
               </div>
               
               <div class="code-side">
                 <div class="code-file">infra/database/postgres/schemas/user.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">60
-61
-62
-63
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">63
 64
 65
 66
@@ -303,7 +300,10 @@
 70
 71
 72
-73</pre><pre class="code-text"><code class="language-typescript">  @JoinTable({ name: &#39;users_roles&#39; })
+73
+74
+75
+76</pre><pre class="code-text"><code class="language-typescript">  @JoinTable({ name: &#39;users_roles&#39; })
   roles!: Relation&#60;RoleSchema[]&#62;
 
   @CreateDateColumn()
@@ -316,7 +316,7 @@
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(UserSchema, PostgresConnectionName.POSTGRES)</code></pre></div>
+    return getRepositoryToken(UserSchema, PostgresConnectionName.PRIMARY)</code></pre></div>
               </div>
               
             </div>
@@ -418,8 +418,8 @@
           
           <div class="clone-item">
             <div class="clone-info">
-              infra/idempotency/mongo/repository.ts (Line 72:5 - Line 82:43),
-              infra/idempotency/mongo/repository.ts (Line 124:5 - Line 134:43)
+              infra/idempotency/mongo/repository.ts (Line 77:5 - Line 87:43),
+              infra/idempotency/mongo/repository.ts (Line 129:5 - Line 139:43)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-6" onclick="toggle(this.dataset.code)">Show code</button>
@@ -428,17 +428,17 @@
               
               <div class="code-side">
                 <div class="code-file">infra/idempotency/mongo/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">72
-73
-74
-75
-76
-77
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">77
 78
 79
 80
 81
-82</pre><pre class="code-text"><code class="language-typescript">    const result = await this.idempotencyModel.updateOne(
+82
+83
+84
+85
+86
+87</pre><pre class="code-text"><code class="language-typescript">    const result = await this.idempotencyModel.updateOne(
       {
         ...this.identity(input),
         owner: input.owner,
@@ -453,17 +453,17 @@
               
               <div class="code-side">
                 <div class="code-file">infra/idempotency/mongo/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">124
-125
-126
-127
-128
-129
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">129
 130
 131
 132
 133
-134</pre><pre class="code-text"><code class="language-typescript">    const result = await this.idempotencyModel.updateOne(
+134
+135
+136
+137
+138
+139</pre><pre class="code-text"><code class="language-typescript">    const result = await this.idempotencyModel.updateOne(
       {
         ...this.identity(input),
         owner: input.owner,
@@ -816,8 +816,8 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              infra/idempotency/postgres/repository.ts (Line 68:30 - Line 75:8),
-              infra/idempotency/postgres/repository.ts (Line 96:8 - Line 103:8)
+              infra/idempotency/postgres/repository.ts (Line 73:30 - Line 80:8),
+              infra/idempotency/postgres/repository.ts (Line 101:8 - Line 108:8)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-10" onclick="toggle(this.dataset.code)">Show code</button>
@@ -826,14 +826,14 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">infra/idempotency/postgres/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">68
-69
-70
-71
-72
-73
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">73
 74
-75</pre><pre class="code-text"><code class="language-typescript">      .from(IdempotencySchema)
+75
+76
+77
+78
+79
+80</pre><pre class="code-text"><code class="language-typescript">      .from(IdempotencySchema)
       .where(&#39;scope = :scope&#39;, { scope: input.scope })
       .andWhere(&#39;namespace = :namespace&#39;, { namespace: input.namespace })
       .andWhere(&#39;key = :key&#39;, { key: input.key })
@@ -845,14 +845,14 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">infra/idempotency/postgres/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">96
-97
-98
-99
-100
-101
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">101
 102
-103</pre><pre class="code-text"><code class="language-typescript">      })
+103
+104
+105
+106
+107
+108</pre><pre class="code-text"><code class="language-typescript">      })
       .where(&#39;scope = :scope&#39;, { scope: input.scope })
       .andWhere(&#39;namespace = :namespace&#39;, { namespace: input.namespace })
       .andWhere(&#39;key = :key&#39;, { key: input.key })
@@ -867,8 +867,8 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              infra/idempotency/postgres/repository.ts (Line 68:30 - Line 75:8),
-              infra/idempotency/postgres/repository.ts (Line 140:53 - Line 147:8)
+              infra/idempotency/postgres/repository.ts (Line 73:30 - Line 80:8),
+              infra/idempotency/postgres/repository.ts (Line 145:53 - Line 152:8)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-11" onclick="toggle(this.dataset.code)">Show code</button>
@@ -877,14 +877,14 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">infra/idempotency/postgres/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">68
-69
-70
-71
-72
-73
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">73
 74
-75</pre><pre class="code-text"><code class="language-typescript">      .from(IdempotencySchema)
+75
+76
+77
+78
+79
+80</pre><pre class="code-text"><code class="language-typescript">      .from(IdempotencySchema)
       .where(&#39;scope = :scope&#39;, { scope: input.scope })
       .andWhere(&#39;namespace = :namespace&#39;, { namespace: input.namespace })
       .andWhere(&#39;key = :key&#39;, { key: input.key })
@@ -896,14 +896,14 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">infra/idempotency/postgres/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">140
-141
-142
-143
-144
-145
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">145
 146
-147</pre><pre class="code-text"><code class="language-typescript">      } as QueryDeepPartialEntity&#60;IdempotencySchema&#62;)
+147
+148
+149
+150
+151
+152</pre><pre class="code-text"><code class="language-typescript">      } as QueryDeepPartialEntity&#60;IdempotencySchema&#62;)
       .where(&#39;scope = :scope&#39;, { scope: input.scope })
       .andWhere(&#39;namespace = :namespace&#39;, { namespace: input.namespace })
       .andWhere(&#39;key = :key&#39;, { key: input.key })
@@ -918,8 +918,8 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              infra/idempotency/postgres/repository.ts (Line 98:61 - Line 104:8),
-              infra/idempotency/postgres/repository.ts (Line 142:61 - Line 148:8)
+              infra/idempotency/postgres/repository.ts (Line 103:61 - Line 109:8),
+              infra/idempotency/postgres/repository.ts (Line 147:61 - Line 153:8)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-12" onclick="toggle(this.dataset.code)">Show code</button>
@@ -928,13 +928,13 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">infra/idempotency/postgres/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">98
-99
-100
-101
-102
-103
-104</pre><pre class="code-text"><code class="language-typescript">      .andWhere(&#39;namespace = :namespace&#39;, { namespace: input.namespace })
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">103
+104
+105
+106
+107
+108
+109</pre><pre class="code-text"><code class="language-typescript">      .andWhere(&#39;namespace = :namespace&#39;, { namespace: input.namespace })
       .andWhere(&#39;key = :key&#39;, { key: input.key })
       .andWhere(&#39;owner = :owner&#39;, { owner: input.owner })
       .andWhere(&#39;status = :status&#39;, { status: IdempotencyStatusEnum.PROCESSING })
@@ -945,13 +945,13 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">infra/idempotency/postgres/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">142
-143
-144
-145
-146
-147
-148</pre><pre class="code-text"><code class="language-typescript">      .andWhere(&#39;namespace = :namespace&#39;, { namespace: input.namespace })
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">147
+148
+149
+150
+151
+152
+153</pre><pre class="code-text"><code class="language-typescript">      .andWhere(&#39;namespace = :namespace&#39;, { namespace: input.namespace })
       .andWhere(&#39;key = :key&#39;, { key: input.key })
       .andWhere(&#39;owner = :owner&#39;, { owner: input.owner })
       .andWhere(&#39;status = :status&#39;, { status: IdempotencyStatusEnum.PROCESSING })
@@ -1199,8 +1199,8 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              main.ts (Line 105:61 - Line 115:12),
-              main.ts (Line 124:56 - Line 133:10)
+              infra/transactional-outbox/mongo/enqueue.ts (Line 37:54 - Line 50:27),
+              infra/transactional-outbox/postgres/enqueue.ts (Line 49:34 - Line 62:27)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-15" onclick="toggle(this.dataset.code)">Show code</button>
@@ -1208,10 +1208,338 @@ export class IdempotencyPostgresService</code></pre></div>
             <div id="code-typescript-15" class="code-pair">
               
               <div class="code-side">
+                <div class="code-file">infra/transactional-outbox/mongo/enqueue.ts</div>
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50</pre><pre class="code-text"><code class="language-typescript">      await this.repository.create([row], { session })
+    } catch (error) {
+      if (this.isEventIdConflict(error)) {
+        throw TransactionalOutboxUtils.duplicateEventIdException(input.eventId, this.constructor.name)
+      }
+
+      throw error
+    }
+
+    return TransactionalOutboxUtils.enqueueOutput(entity)
+  }
+
+  private isEventIdConflict(error: unknown): boolean {
+    if (!(error instanceof MongoServerError) || error.code !== 11000) return false</code></pre></div>
+              </div>
+              
+              <div class="code-side">
+                <div class="code-file">infra/transactional-outbox/postgres/enqueue.ts</div>
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62</pre><pre class="code-text"><code class="language-typescript">      await repository.insert(row)
+    } catch (error) {
+      if (this.isEventIdConflict(error)) {
+        throw TransactionalOutboxUtils.duplicateEventIdException(input.eventId, this.constructor.name)
+      }
+
+      throw error
+    }
+
+    return TransactionalOutboxUtils.enqueueOutput(entity)
+  }
+
+  private isEventIdConflict(error: unknown): boolean {
+    if (!(error instanceof QueryFailedError)) return false</code></pre></div>
+              </div>
+              
+            </div>
+          </div>
+          
+          <div class="clone-item">
+            <div class="clone-info">
+              infra/transactional-outbox/mongo/module.ts (Line 30:45 - Line 47:24),
+              infra/transactional-outbox/postgres/module.ts (Line 30:48 - Line 48:24)
+            </div>
+            <div>
+              <button class="toggle-btn" data-code="code-typescript-16" onclick="toggle(this.dataset.code)">Show code</button>
+            </div>
+            <div id="code-typescript-16" class="code-pair">
+              
+              <div class="code-side">
+                <div class="code-file">infra/transactional-outbox/mongo/module.ts</div>
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47</pre><pre class="code-text"><code class="language-typescript">export class TransactionalOutboxMongoModule {
+  static forRoot(options: TransactionalOutboxModuleOptions = {}): DynamicModule {
+    const sweeperEnabled = options.sweeper?.enabled ?? false
+    const maxAttempts = options.maxAttempts ?? TransactionalOutboxUtils.DEFAULT_MAX_ATTEMPTS
+    const sweeperProviders: Provider[] = []
+    const sweeperImports: NonNullable&#60;ModuleMetadata[&#39;imports&#39;]&#62; = []
+
+    if (sweeperEnabled) {
+      sweeperImports.push(ScheduleModule.forRoot())
+      const intervalMs = options.sweeper?.intervalMs ?? TransactionalOutboxUtils.DEFAULT_SWEEPER_INTERVAL_MS
+      const batchSize = options.sweeper?.batchSize ?? TransactionalOutboxUtils.DEFAULT_SWEEPER_BATCH_SIZE
+
+      sweeperProviders.push(
+        {
+          provide: ITransactionalOutboxSweeperAdapter,
+          useFactory: (
+            event: IInProcessEventEmitterAdapter,
+            repository: TransactionalOutboxMongoModelRepository,</code></pre></div>
+              </div>
+              
+              <div class="code-side">
+                <div class="code-file">infra/transactional-outbox/postgres/module.ts</div>
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48</pre><pre class="code-text"><code class="language-typescript">export class TransactionalOutboxPostgresModule {
+  static forRoot(options: TransactionalOutboxModuleOptions = {}): DynamicModule {
+    const sweeperEnabled = options.sweeper?.enabled ?? false
+    const maxAttempts = options.maxAttempts ?? TransactionalOutboxUtils.DEFAULT_MAX_ATTEMPTS
+
+    const sweeperProviders: Provider[] = []
+    const sweeperImports: NonNullable&#60;ModuleMetadata[&#39;imports&#39;]&#62; = []
+
+    if (sweeperEnabled) {
+      sweeperImports.push(ScheduleModule.forRoot())
+
+      const intervalMs = options.sweeper?.intervalMs ?? TransactionalOutboxUtils.DEFAULT_SWEEPER_INTERVAL_MS
+      const batchSize = options.sweeper?.batchSize ?? TransactionalOutboxUtils.DEFAULT_SWEEPER_BATCH_SIZE
+      sweeperProviders.push(
+        {
+          provide: ITransactionalOutboxSweeperAdapter,
+          useFactory: (
+            event: IInProcessEventEmitterAdapter,
+            repository: TransactionalOutboxPostgresModelRepository,</code></pre></div>
+              </div>
+              
+            </div>
+          </div>
+          
+          <div class="clone-item">
+            <div class="clone-info">
+              infra/transactional-outbox/mongo/repository.ts (Line 50:65 - Line 61:10),
+              infra/transactional-outbox/postgres/repository.ts (Line 62:68 - Line 85:10)
+            </div>
+            <div>
+              <button class="toggle-btn" data-code="code-typescript-17" onclick="toggle(this.dataset.code)">Show code</button>
+            </div>
+            <div id="code-typescript-17" class="code-pair">
+              
+              <div class="code-side">
+                <div class="code-file">infra/transactional-outbox/mongo/repository.ts</div>
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61</pre><pre class="code-text"><code class="language-typescript">    readonly repository: TransactionalOutboxMongoModelRepository,
+    private readonly logger: ILoggerAdapter,
+    config: TransactionalOutboxRepositoryConfig
+  ) {
+    super(repository, TransactionalOutboxEntity)
+
+    this.maxAttempts = TransactionalOutboxRepositoryConfigSchema.parse(config).maxAttempts
+  }
+
+  @ValidateSchema(OutboxClaimSchema)
+  async claimPending(input: OutboxClaimInput): Promise&#60;OutboxClaimOutput&#62; {
+    const claimable = {</code></pre></div>
+              </div>
+              
+              <div class="code-side">
+                <div class="code-file">infra/transactional-outbox/postgres/repository.ts</div>
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85</pre><pre class="code-text"><code class="language-typescript">    readonly repository: TransactionalOutboxPostgresModelRepository,
+    private readonly logger: ILoggerAdapter,
+    config: TransactionalOutboxRepositoryConfig
+  ) {
+    super(repository, TransactionalOutboxEntity)
+
+    this.maxAttempts = TransactionalOutboxRepositoryConfigSchema.parse(config).maxAttempts
+  }
+
+  /**
+   * Claims a batch of eligible events and returns the valid rows, ordered by
+   * `occurredAt` and `id`.
+   *
+   * Claiming increments `attempts`; this value is preserved when an invalid row
+   * returns to `PENDING`. Exponential backoff gives a compatible version time
+   * to take over, while `maxAttempts` limits deferrals and the sweeper
+   * terminalizes rows that reach the limit.
+   * Ordering applies only within the returned batch. With multiple workers, it
+   * does not guarantee publication order or per-aggregate order.
+   */
+  @ValidateSchema(OutboxClaimSchema)
+  async claimPending(input: OutboxClaimInput): Promise&#60;OutboxClaimOutput&#62; {
+    // Literals align the predicate with the partial index for claimable rows.
+    const rows = await this.repository.sql&#60;unknown[]&#62;`</code></pre></div>
+              </div>
+              
+            </div>
+          </div>
+          
+          <div class="clone-item">
+            <div class="clone-info">
+              infra/transactional-outbox/mongo/sweeper.ts (Line 31:65 - Line 43:10),
+              infra/transactional-outbox/postgres/sweeper.ts (Line 37:68 - Line 49:10)
+            </div>
+            <div>
+              <button class="toggle-btn" data-code="code-typescript-18" onclick="toggle(this.dataset.code)">Show code</button>
+            </div>
+            <div id="code-typescript-18" class="code-pair">
+              
+              <div class="code-side">
+                <div class="code-file">infra/transactional-outbox/mongo/sweeper.ts</div>
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43</pre><pre class="code-text"><code class="language-typescript">    readonly repository: TransactionalOutboxMongoModelRepository,
+    private readonly logger: ILoggerAdapter,
+    config: TransactionalOutboxSweeperConfig
+  ) {
+    super(repository, TransactionalOutboxEntity)
+
+    const { maxAttempts, batchSize } = TransactionalOutboxSweeperConfigSchema.parse(config)
+    this.maxAttempts = maxAttempts
+    this.batchSize = batchSize
+  }
+
+  async sweepExhausted(): Promise&#60;OutboxSweptEvent[]&#62; {
+    const eligible = {</code></pre></div>
+              </div>
+              
+              <div class="code-side">
+                <div class="code-file">infra/transactional-outbox/postgres/sweeper.ts</div>
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49</pre><pre class="code-text"><code class="language-typescript">    readonly repository: TransactionalOutboxPostgresModelRepository,
+    private readonly logger: ILoggerAdapter,
+    config: TransactionalOutboxSweeperConfig
+  ) {
+    super(repository, TransactionalOutboxEntity)
+
+    const { maxAttempts, batchSize } = TransactionalOutboxSweeperConfigSchema.parse(config)
+    this.maxAttempts = maxAttempts
+    this.batchSize = batchSize
+  }
+
+  async sweepExhausted(): Promise&#60;OutboxSweptEvent[]&#62; {
+    const [rows] = await this.repository.sql&#60;[OutboxSweptEvent[], number]&#62;`</code></pre></div>
+              </div>
+              
+            </div>
+          </div>
+          
+          <div class="clone-item">
+            <div class="clone-info">
+              main.ts (Line 107:61 - Line 117:12),
+              main.ts (Line 126:56 - Line 135:10)
+            </div>
+            <div>
+              <button class="toggle-btn" data-code="code-typescript-19" onclick="toggle(this.dataset.code)">Show code</button>
+            </div>
+            <div id="code-typescript-19" class="code-pair">
+              
+              <div class="code-side">
                 <div class="code-file">main.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">105
-106
-107
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">107
 108
 109
 110
@@ -1219,7 +1547,9 @@ export class IdempotencyPostgresService</code></pre></div>
 112
 113
 114
-115</pre><pre class="code-text"><code class="language-typescript">    (request: FastifyRequest&#60;{ Querystring: LanguageQuery }&#62;, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
+115
+116
+117</pre><pre class="code-text"><code class="language-typescript">    (request: FastifyRequest&#60;{ Querystring: LanguageQuery }&#62;, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
       if (isNoContentRoute(request.raw.url)) {
         reply.status(204).send()
         return done()
@@ -1234,16 +1564,16 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">main.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">124
-125
-126
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">126
 127
 128
 129
 130
 131
 132
-133</pre><pre class="code-text"><code class="language-typescript">  fastify.addHook(&#39;onRequest&#39;, (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
+133
+134
+135</pre><pre class="code-text"><code class="language-typescript">  fastify.addHook(&#39;onRequest&#39;, (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
     if (isNoContentRoute(request.raw.url)) {
       reply.status(204).send()
       return done()
@@ -1264,9 +1594,9 @@ export class IdempotencyPostgresService</code></pre></div>
               modules/permission/controller.ts (Line 69:38 - Line 81:15)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-16" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-20" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-16" class="code-pair">
+            <div id="code-typescript-20" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">modules/cat/controller.ts</div>
@@ -1335,9 +1665,9 @@ export class IdempotencyPostgresService</code></pre></div>
               modules/role/controller.ts (Line 65:32 - Line 77:15)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-17" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-21" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-17" class="code-pair">
+            <div id="code-typescript-21" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">modules/cat/controller.ts</div>
@@ -1406,9 +1736,9 @@ export class IdempotencyPostgresService</code></pre></div>
               modules/user/controller.ts (Line 49:32 - Line 59:4)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-18" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-22" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-18" class="code-pair">
+            <div id="code-typescript-22" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">modules/cat/controller.ts</div>
@@ -1465,56 +1795,13 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              utils/collection.ts (Line 52:15 - Line 57:66),
-              utils/collection.ts (Line 60:15 - Line 65:66)
-            </div>
-            <div>
-              <button class="toggle-btn" data-code="code-typescript-19" onclick="toggle(this.dataset.code)">Show code</button>
-            </div>
-            <div id="code-typescript-19" class="code-pair">
-              
-              <div class="code-side">
-                <div class="code-file">utils/collection.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">52
-53
-54
-55
-56
-57</pre><pre class="code-text"><code class="language-typescript">  static maxBy&#60;T&#62;(arr: T[], key: keyof T): T | null {
-    if (!arr?.length) return null
-
-    const property = String(key)
-
-    return arr.reduce((a, b) =&#62; (toFiniteNumber(a[key], property) &#62; toFiniteNumber(b[key], property) ? a : b))</code></pre></div>
-              </div>
-              
-              <div class="code-side">
-                <div class="code-file">utils/collection.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">60
-61
-62
-63
-64
-65</pre><pre class="code-text"><code class="language-typescript">  static minBy&#60;T&#62;(arr: T[], key: keyof T): T | null {
-    if (!arr?.length) return null
-
-    const property = String(key)
-
-    return arr.reduce((a, b) =&#62; (toFiniteNumber(a[key], property) &#60; toFiniteNumber(b[key], property) ? a : b))</code></pre></div>
-              </div>
-              
-            </div>
-          </div>
-          
-          <div class="clone-item">
-            <div class="clone-info">
               utils/decorators/filter/mongoose/transform-mongoose-search.decorator.ts (Line 116:7 - Line 123:20),
               utils/decorators/filter/typeorm/transform-type-orm-search.decorator.ts (Line 103:51 - Line 110:20)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-20" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-23" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-20" class="code-pair">
+            <div id="code-typescript-23" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">utils/decorators/filter/mongoose/transform-mongoose-search.decorator.ts</div>
@@ -1563,9 +1850,9 @@ export class IdempotencyPostgresService</code></pre></div>
               utils/jitter.ts (Line 20:22 - Line 28:7)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-21" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-24" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-21" class="code-pair">
+            <div id="code-typescript-24" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">utils/jitter.ts</div>
@@ -1618,9 +1905,9 @@ export class JitterUtils {</code></pre></div>
               utils/sort.ts (Line 13:29 - Line 21:15)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-22" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-25" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-22" class="code-pair">
+            <div id="code-typescript-25" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">utils/search.ts</div>

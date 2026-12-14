@@ -1,6 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/src/infra/transactional-outbox/impl.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
  */
 import { BaseEntity } from '@/utils/domain'
 import type { InferSchema } from '@/utils/schema'
@@ -35,7 +35,7 @@ const CreatedAt = Schema.date().optional()
 const UpdatedAt = Schema.date().optional()
 const PublishedAt = Schema.date().nullable().default(null)
 
-export const TransactionOutboxEntitySchema = Schema.object({
+export const TransactionalOutboxEntitySchema = Schema.object({
   id: ID,
   eventId: EventID,
   eventType: EventType,
@@ -54,7 +54,7 @@ export const TransactionOutboxEntitySchema = Schema.object({
   publishedAt: PublishedAt
 })
 
-type TransactionalOutbox = InferSchema<typeof TransactionOutboxEntitySchema>
+type TransactionalOutbox = InferSchema<typeof TransactionalOutboxEntitySchema>
 
 export class TransactionalOutboxEntity extends BaseEntity<TransactionalOutbox>() {
   readonly eventId!: TransactionalOutbox['eventId']
@@ -84,7 +84,7 @@ export class TransactionalOutboxEntity extends BaseEntity<TransactionalOutbox>()
   readonly publishedAt!: TransactionalOutbox['publishedAt']
 
   constructor(entity: TransactionalOutbox) {
-    super(TransactionOutboxEntitySchema)
+    super(TransactionalOutboxEntitySchema)
     this.validate(entity)
     this.ensureID()
   }

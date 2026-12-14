@@ -18,6 +18,7 @@ import { RequestContextStore } from '@/utils/request/context'
 import { AnyType } from '@/utils/types'
 
 import { name, version } from '../../../package.json'
+import { SecretsService } from '../secrets/service'
 import { EnvEnum } from '../secrets/types'
 import { ILoggerAdapter } from './adapter'
 import {
@@ -34,7 +35,7 @@ const DATE_FORMAT = 'yyyy-MM-dd HH:mm:ss'
 @Injectable()
 export class LoggerService implements ILoggerAdapter {
   static log(message: string) {
-    if (process.env.NODE_ENV === EnvEnum.TEST) return
+    if (SecretsService.Environment === EnvEnum.TEST) return
     const timestamp = DateUtils.build({ format: DATE_FORMAT, type: 'iso' })
     const traceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
     const requestIdentifier = traceId ? ` [${traceId}]` : ''

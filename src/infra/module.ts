@@ -16,6 +16,7 @@ import { IdempotencyMongoModule } from './idempotency/mongo'
 import { IdempotencyPostgresModule } from './idempotency/postgres'
 import { LoggerModule } from './logger'
 import { SecretsModule } from './secrets'
+import { TransactionalOutboxMongoModule } from './transactional-outbox'
 import { TransactionalOutboxPostgresModule } from './transactional-outbox/postgres'
 
 @Module({
@@ -32,7 +33,8 @@ import { TransactionalOutboxPostgresModule } from './transactional-outbox/postgr
     CacheAsideModule,
     IdempotencyMongoModule,
     IdempotencyPostgresModule,
-    TransactionalOutboxPostgresModule.forRoot({ maxAttempts: 6 })
+    TransactionalOutboxPostgresModule.forRoot(),
+    TransactionalOutboxMongoModule.forRoot()
   ],
   exports: [
     SecretsModule,
@@ -47,7 +49,8 @@ import { TransactionalOutboxPostgresModule } from './transactional-outbox/postgr
     DistributedLockModule,
     IdempotencyMongoModule,
     IdempotencyPostgresModule,
-    TransactionalOutboxPostgresModule
+    TransactionalOutboxPostgresModule,
+    TransactionalOutboxMongoModule
   ]
 })
 export class InfraModule {}

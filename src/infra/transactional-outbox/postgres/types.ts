@@ -1,8 +1,7 @@
-import { InferSchema } from '@/utils/schema'
-import { TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from '../entity'
-import { TransactionalOutboxRepositoryConfigSchema } from './repositoty'
-
-export type TransactionalOutboxRepositoryConfig = InferSchema<typeof TransactionalOutboxRepositoryConfigSchema>
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
+ */
+import type { TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from '../entity'
 
 export type MarkFailedRow = {
   outboxId: string

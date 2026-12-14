@@ -1,10 +1,10 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/mongoose.md
  */
+import { MongoServerError } from 'mongodb'
 import type { Connection } from 'mongoose'
 import { Types } from 'mongoose'
 
-import { MongoServerError } from 'mongodb'
 import { ApiBadRequestException } from './exception'
 import { ObjectUtils } from './object'
 import type { AnyType } from './types'

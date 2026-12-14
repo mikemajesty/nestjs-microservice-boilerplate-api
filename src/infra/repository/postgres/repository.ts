@@ -22,7 +22,7 @@ import {
 import { PrimaryGeneratedColumnType } from 'typeorm/driver/types/ColumnTypes.js'
 import { ColumnMetadata } from 'typeorm/metadata/ColumnMetadata.js'
 
-import { PostgresFencingTokenSeq } from '@/infra/database'
+import { PostgresFencingTokenSeq } from '@/infra/database/types'
 import { NormalizeTypeOrmFilter } from '@/utils/decorators'
 import { IEntity } from '@/utils/domain'
 import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundException } from '@/utils/exception'

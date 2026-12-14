@@ -7,7 +7,7 @@
 import type { Document, PaginateModel } from 'mongoose'
 import mongoose from 'mongoose'
 import paginate from 'mongoose-paginate-v2'
-import { EntitySchema, BaseEntity as TypeOrmBaseEntity } from 'typeorm'
+import { BaseEntity as TypeOrmBaseEntity,EntitySchema } from 'typeorm'
 
 import type { ICacheAdapter } from '@/infra/cache'
 import { MongoRepository } from '@/infra/repository/mongo/repository'

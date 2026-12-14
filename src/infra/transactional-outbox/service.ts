@@ -1,3 +1,6 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
+ */
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import type { SchedulerRegistry } from '@nestjs/schedule'
 

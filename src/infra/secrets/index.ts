@@ -2,6 +2,6 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/secrets.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-export * from './adapter'
-export * from './module'
-export * from './types'
+export { ISecretsAdapter } from './adapter'
+export { SecretsModule } from './module'
+export { EnvEnum } from './types'

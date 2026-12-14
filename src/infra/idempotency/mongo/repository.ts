@@ -38,6 +38,11 @@ export class IdempotencyMongoRepository
     super(idempotencyModel, IdempotencyEntity)
   }
 
+  /**
+   * Acquires the key with the given session and does not retry write conflicts.
+   * The caller must wrap the whole operation in `session.withTransaction()` to
+   * let the MongoDB driver retry the transaction.
+   */
   async tryAcquire(
     input: IdempotencyTryAcquireInput,
     transaction?: ClientSession
@@ -67,7 +72,7 @@ export class IdempotencyMongoRepository
     const storedResponse = {
       v: 1,
       headers: input.response.headers,
-      body: input.response.body ?? null
+      ...(input.response.body !== undefined ? { body: input.response.body } : {})
     }
     const result = await this.idempotencyModel.updateOne(
       {
@@ -96,7 +101,7 @@ export class IdempotencyMongoRepository
         response: {
           statusCode: input.response.statusCode,
           headers: storedResponse.headers,
-          body: storedResponse.body === null ? undefined : storedResponse.body
+          body: storedResponse.body
         }
       }
     }
@@ -118,7 +123,7 @@ export class IdempotencyMongoRepository
       ? {
           v: 1,
           headers: input.error.headers,
-          body: input.error.body ?? null
+          ...(input.error.body !== undefined ? { body: input.error.body } : {})
         }
       : null
     const result = await this.idempotencyModel.updateOne(
@@ -153,7 +158,7 @@ export class IdempotencyMongoRepository
     }
 
     const initialized = await this.upsertIfMissing(input, session)
-    if (initialized.owner === input.owner) {
+    if (initialized.inserted) {
       return { kind: 'RESULT', output: { status: IdempotencyAcquireStatusEnum.ACQUIRED } }
     }
 
@@ -200,7 +205,7 @@ export class IdempotencyMongoRepository
   private async upsertIfMissing(
     input: IdempotencyTryAcquireInput,
     session?: ClientSession
-  ): Promise<{ owner: string }> {
+  ): Promise<{ inserted: boolean }> {
     const recordId = UUIDUtils.v4()
     const pipeline = [
       {
@@ -237,7 +242,7 @@ export class IdempotencyMongoRepository
       })
     }
 
-    return { owner: record.owner }
+    return { inserted: record.id === recordId }
   }
 
   private async readState(

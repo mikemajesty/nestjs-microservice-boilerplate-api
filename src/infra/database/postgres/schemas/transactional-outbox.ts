@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/src/infra/transactional-outbox/impl.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
  */
 import { DynamicModule } from '@nestjs/common'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
@@ -12,21 +12,22 @@ import {
   TransactionOutboxFailureKindEnum,
   TransactionOutboxStatusEnum
 } from '@/infra/transactional-outbox/entity'
+import { TransactionalOutboxUtils } from '@/infra/transactional-outbox/utils'
 import { AnyFunction, IPostgresSchema } from '@/utils/types'
 
 import { PostgresConnectionName } from '../../types'
 
-const TABLE_NAME = `transactional_outbox_records`
+const TABLE_NAME = TransactionalOutboxUtils.STORAGE_NAME
 
 @Entity({ name: TABLE_NAME })
-@Index('uq_transactional_outbox_records_event_id', ['eventId'], { unique: true })
-@Index('idx_transactional_outbox_records_claimable', ['nextAttemptAt', 'id'], {
+@Index(TransactionalOutboxUtils.EVENT_ID_UNIQUE_CONSTRAINT, ['eventId'], { unique: true })
+@Index(TransactionalOutboxUtils.CLAIMABLE_INDEX, ['nextAttemptAt', 'id'], {
   where: `"status" IN ('PENDING', 'PROCESSING')`
 })
-@Index('idx_transactional_outbox_records_sweepable', ['status', 'attempts', 'leaseUntil'], {
+@Index(TransactionalOutboxUtils.SWEEPABLE_INDEX, ['status', 'attempts', 'leaseUntil'], {
   where: `"status" IN ('PENDING', 'PROCESSING')`
 })
-@Index('idx_transactional_outbox_records_aggregate', ['aggregateType', 'aggregateId', 'createdAt'])
+@Index(TransactionalOutboxUtils.AGGREGATE_INDEX, ['aggregateType', 'aggregateId', 'createdAt'])
 @Check('ck_transactional_outbox_records_status', `"status" IN ('PENDING', 'PROCESSING', 'PUBLISHED', 'FAILED')`)
 @Check('ck_transactional_outbox_records_attempts_nonnegative', '"attempts" >= 0')
 @Check(
@@ -37,7 +38,7 @@ const TABLE_NAME = `transactional_outbox_records`
 @Check(
   'ck_transactional_outbox_records_failure_kind',
   `("status" <> 'FAILED' AND "failure_kind" IS NULL)
-    OR ("status" = 'FAILED' AND "failure_kind" IN ('EXHAUSTED', 'PERMANENT'))`
+    OR ("status" = 'FAILED' AND "failure_kind" IS NOT NULL AND "failure_kind" IN ('EXHAUSTED', 'PERMANENT'))`
 )
 @Check(
   'ck_transactional_outbox_records_published_at',

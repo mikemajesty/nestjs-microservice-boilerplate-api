@@ -4,9 +4,11 @@ import { RoleEntity } from '@/core/role/entity/role'
 import { UserEntity } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import type { IUserRepository } from '@/core/user/repository/user'
-import { UserPostgresModel, UserSchema } from '@/infra/database/postgres/schemas/user'
-import type { IRepository, RunInTransactionType } from '@/infra/repository'
+import type { UserPostgresModel} from '@/infra/database/postgres/schemas/user';
+import { UserSchema } from '@/infra/database/postgres/schemas/user'
+import type { IRepository } from '@/infra/repository'
 import { createRelations } from '@/infra/repository/utils'
+import type { DatabaseTransaction } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { MockUtils } from '../../mock'
@@ -37,7 +39,7 @@ export class UserFixture extends DatabaseFixture<UserSchema> implements ITestFix
   }
 
   async removeRoles(userRepository: IUserRepository, role: RoleEntity): Promise<void> {
-    await userRepository.runInTransaction(async (ctx: RunInTransactionType) => {
+    await userRepository.runInTransaction(async (ctx: DatabaseTransaction) => {
       const context = ctx as EntityManager
       const user = await context.findOne(UserSchema, {
         where: { id: this.entity.id },

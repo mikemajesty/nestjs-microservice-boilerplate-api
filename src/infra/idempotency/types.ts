@@ -2,8 +2,6 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/idempotency.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import type { ClientSession } from 'mongoose'
-import type { EntityManager } from 'typeorm'
 
 import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
@@ -57,7 +55,7 @@ export type IdempotencyResponseMetadataInput = InferSchema<typeof IdempotencyRes
 
 export const IdempotencyFailResponseSchema = IdempotencyResponseMetadataSchema.extend({
   headers: IdempotencyResponseHeadersSchema.or(Schema.undefined()),
-  body: Schema.record(Schema.string(), Schema.unknown()).or(Schema.undefined())
+  body: Schema.record(Schema.string(), Schema.unknown()).optional()
 })
 
 export const IdempotencyCompleteSchema = IdempotencyEntitySchema.pick({
@@ -112,7 +110,6 @@ export type IdempotencyTryAcquireOutput =
   | { status: IdempotencyAcquireStatusEnum.PROCESSING }
   | { status: IdempotencyAcquireStatusEnum.COMPLETED; record: IdempotencyEntity }
   | { status: IdempotencyAcquireStatusEnum.FAILED; record: IdempotencyEntity | null }
-export type DatabaseTransaction = EntityManager | ClientSession
 
 export type IdempotencyAcquireOutput =
   | {

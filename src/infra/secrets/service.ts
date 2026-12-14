@@ -5,7 +5,7 @@
 import type { ConfigService } from '@nestjs/config'
 
 import type { ISecretsAdapter } from './adapter'
-import { EnvEnum } from './types'
+import { EnvEnum, SecretsSchema } from './types'
 
 export class SecretsService {
   constructor(private readonly config: ConfigService) {}
@@ -24,7 +24,7 @@ export class SecretsService {
         MONGO_EXPRESS_URL: this.get('MONGO_EXPRESS_URL')
       },
       POSTGRES: {
-        POSTGRES_URL: SecretsService.buildPostgresUrl(),
+        POSTGRES_URL: SecretsService.PostgresUrl,
         POSTGRES_PGADMIN_URL: this.get('PGADMIN_URL')
       },
       EMAIL: {
@@ -59,10 +59,24 @@ export class SecretsService {
     return this.config.get<T>(key) as T
   }
 
-  static buildPostgresUrl(): string {
+  static get PostgresUrl(): string {
     return (
       process.env.POSTGRES_URL ||
       `postgresql://${process.env.POSTGRES_USER}:${process.env.POSTGRES_PASSWORD}@${process.env.POSTGRES_HOST}:${process.env.POSTGRES_PORT}/${process.env.POSTGRES_DATABASE}`
     )
+  }
+
+  static get Environment() {
+    return SecretsSchema().pick({ ENV: true }).parse({ ENV: process.env.NODE_ENV }).ENV
+  }
+
+  static get Token() {
+    return SecretsSchema()
+      .pick({ REFRESH_TOKEN_EXPIRATION: true, TOKEN_EXPIRATION: true, JWT_REFRESH_SECRET_KEY: true })
+      .parse({
+        REFRESH_TOKEN_EXPIRATION: process.env.REFRESH_TOKEN_EXPIRATION,
+        TOKEN_EXPIRATION: process.env.TOKEN_EXPIRATION,
+        JWT_REFRESH_SECRET_KEY: process.env.JWT_REFRESH_SECRET_KEY
+      })
   }
 }

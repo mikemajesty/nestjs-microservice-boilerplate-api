@@ -62,7 +62,7 @@ All read methods receive these options:
 }
 ```
 
-Cached values receive a small TTL jitter. By default, `null` results and missing keys are not cached. Set `cacheNullResults: true` to cache them with an internal sentinel using `nullTtlSeconds` (60 seconds by default). `undefined` is never cached.
+Cached values are serialized as JSON and receive a small TTL jitter. The cache API accepts JSON-compatible values, so values must be plain JSON data rather than class instances. `Date` values serialize to ISO strings and return as strings, not `Date` objects; convert them after reading if needed. JSON serialization also omits `undefined` object properties and converts unsupported array entries to `null`. `undefined` loader results are never cached. Set `cacheNullResults: true` to cache `null` results and missing keys with an internal sentinel using `nullTtlSeconds` (60 seconds by default).
 
 Negative caching applies to both `readThrough` and `readThroughMany` when enabled. If a record is created while its missing result is cached, reads can continue returning `null` until that entry expires. Use a short `nullTtlSeconds` and invalidate the key after creating the record when immediate visibility is required.
 
@@ -71,11 +71,11 @@ Negative caching applies to both `readThrough` and `readThroughMany` when enable
 Reads one key. Calls `loader` only when the key is missing or contains invalid JSON.
 
 ```ts
-const user = await this.cacheAside.readThrough(
-  `user:id:${id}`,
-  () => this.userRepository.findById(id),
-  { ttlSeconds: 300, cacheNullResults: true, nullTtlSeconds: 30 }
-)
+const user = await this.cacheAside.readThrough(`user:id:${id}`, () => this.userRepository.findById(id), {
+  ttlSeconds: 300,
+  cacheNullResults: true,
+  nullTtlSeconds: 30
+})
 ```
 
 Use it for independent values with a normal cache-aside flow. Concurrent misses for the same key are not coordinated.
@@ -138,19 +138,15 @@ await this.cacheAside.invalidateMany(roleIds.map((id) => `role:id:${id}`))
 Removes all keys associated with a tag. Tags are registered when values are stored with `options.tags`.
 
 ```ts
-await this.cacheAside.readThrough(
-  `role:id:${role.id}`,
-  () => role,
-  {
-    ttlSeconds: 600,
-    tags: [{ key: `permission:id:${permissionId}`, ttlSeconds: 600 }]
-  }
-)
+await this.cacheAside.readThrough(`role:id:${role.id}`, () => role, {
+  ttlSeconds: 600,
+  tags: [{ key: `permission:id:${permissionId}`, ttlSeconds: 600 }]
+})
 
 await this.cacheAside.invalidateByTag(`permission:id:${permissionId}`)
 ```
 
-The Redis Lua script removes tagged keys and its tag index atomically. Large tag sets are unlinked in bounded batches.
+The tag index expiration is extended to at least the lifetime of each tagged entry, so an index cannot expire while one of its entries is still live. This uses Redis `PEXPIRE NX` and `PEXPIRE GT` options and requires Redis 7.0 or newer. The Redis Lua script removes tagged keys and its tag index atomically. Large tag sets are unlinked in bounded batches.
 
 ## Failure behavior
 

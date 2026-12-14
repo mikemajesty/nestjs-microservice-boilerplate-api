@@ -1,44 +1,30 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
  */
-
-import {
+import type {
   TransactionalOutboxPostgresModel,
-  TransactionalOutboxPostgresModelRepository,
-  TransactionalOutboxSchema
+  TransactionalOutboxPostgresModelRepository
 } from '@/infra/database/postgres/schemas/transactional-outbox'
+import { TransactionalOutboxSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
 import type { ILoggerAdapter } from '@/infra/logger'
 import { TypeORMRepository } from '@/infra/repository/postgres/repository'
 import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
-import type { InferSchema } from '@/utils/schema'
-import { Schema } from '@/utils/schema'
 
 import type { ITransactionalOutboxSweeperAdapter } from '../adapter'
 import { TransactionalOutboxEntity, TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from '../entity'
-import type { OutboxSweptEvent, TransactionOutboxLifecycleEvent } from '../types'
-import { TransactionOutboxLifecycleEventEnum } from '../types'
+import type { OutboxSweptEvent, TransactionalOutboxSweeperConfig } from '../types'
+import { TransactionalOutboxSweeperConfigSchema, TransactionOutboxLifecycleEventEnum } from '../types'
+import { TransactionalOutboxUtils } from '../utils'
 
 /** Constant table name inserted as raw SQL by the `sql` tag (never user input). */
 const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
 
-const SWEPT_LAST_ERROR = 'lease expired after max attempts'
-
-export const TransactionalOutboxSweeperConfigSchema = Schema.object({
-  maxAttempts: Schema.number().int().positive(),
-  batchSize: Schema.number().int().positive()
-}).strict()
-
-export type TransactionalOutboxSweeperConfig = InferSchema<typeof TransactionalOutboxSweeperConfigSchema>
-
 /**
- * Terminaliza eventos que atingiram `maxAttempts` mas ficaram em
- * `PENDING`/`PROCESSING` porque o worker morreu antes do `markFailed`.
- *
- * Usa o mesmo `maxAttempts` do repositório (ambos vêm do mesmo `forRoot`).
- * Só toca linhas com lease expirado, para não terminalizar um evento que um
- * worker vivo ainda está publicando.
+ * Terminalizes events that reached `maxAttempts` but remained in
+ * `PENDING`/`PROCESSING` because the worker died before calling `markFailed`.
  */
-export class TransactionalOutboxSweeperRepository
+export class TransactionalOutboxPostgresSweeperRepository
   extends TypeORMRepository<TransactionalOutboxPostgresModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxSweeperAdapter
 {
@@ -60,7 +46,7 @@ export class TransactionalOutboxSweeperRepository
   }
 
   async sweepExhausted(): Promise<OutboxSweptEvent[]> {
-    const swept = await this.repository.sql<OutboxSweptEvent[]>`
+    const [rows] = await this.repository.sql<[OutboxSweptEvent[], number]>`
       WITH to_sweep AS (
         SELECT t.id
         FROM ${TABLE} t
@@ -74,7 +60,7 @@ export class TransactionalOutboxSweeperRepository
       UPDATE ${TABLE} o
       SET status       = ${TransactionOutboxStatusEnum.FAILED}::outbox_status,
           failure_kind = ${TransactionOutboxFailureKindEnum.EXHAUSTED}::outbox_failure_kind,
-          last_error   = COALESCE(o.last_error, ${SWEPT_LAST_ERROR}),
+          last_error   = COALESCE(o.last_error, ${TransactionalOutboxUtils.SWEPT_LAST_ERROR}),
           claim_token  = NULL,
           lease_until  = NULL,
           updated_at   = now()
@@ -83,8 +69,8 @@ export class TransactionalOutboxSweeperRepository
       RETURNING o.id AS "outboxId", o.event_id AS "eventId", o.attempts
     `
 
-    for (const row of swept) {
-      this.emitEventInProcess({
+    for (const row of rows) {
+      TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
         type: TransactionOutboxLifecycleEventEnum.EXHAUSTED,
         outboxId: row.outboxId,
         eventId: row.eventId,
@@ -92,18 +78,6 @@ export class TransactionalOutboxSweeperRepository
       })
     }
 
-    return swept
-  }
-
-  /** O nome do evento vem de `payload.type`, então os dois não divergem. */
-  private emitEventInProcess(payload: TransactionOutboxLifecycleEvent): void {
-    try {
-      this.event.emit<TransactionOutboxLifecycleEvent>({ event: payload.type, payload })
-    } catch (error) {
-      this.logger.warn({
-        message: `error on emit event: ${payload.type}`,
-        metadata: { cause: error, code: 'OUTBOX_EMIT_EVENT_FAILED' }
-      })
-    }
+    return rows
   }
 }

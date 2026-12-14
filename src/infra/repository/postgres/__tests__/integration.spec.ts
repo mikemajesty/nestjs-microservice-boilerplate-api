@@ -4,15 +4,15 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 
-import { EntityManager, EntitySchema, BaseEntity as TypeOrmBaseEntity } from 'typeorm'
+import { BaseEntity as TypeOrmBaseEntity,EntityManager, EntitySchema } from 'typeorm'
 
 import { CreateFencingTokenSequence1796270452742 } from '@/infra/database/postgres/migrations/1796270452742-createFencingTokenSequence'
+import type { IEntity } from '@/utils/domain'
 import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundException } from '@/utils/exception'
 import { SortEnum } from '@/utils/sort'
 import { MockUtils } from '@/utils/test'
 import { TestPostgresContainer } from '@/utils/test/e2e'
 
-import { IEntity } from '@/utils/domain'
 import type { DatabaseOperationCommand, WithFencingTokenInput } from '../../types'
 import { ApiFencingTokenRejectedError, ApiOptimisticLockRejectedError, DatabaseOperationEnum } from '../../types'
 import { TypeORMRepository } from '../repository'

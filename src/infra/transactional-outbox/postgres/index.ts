@@ -1,5 +1,4 @@
 /**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/src/infra/transactional-outbox/impl.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
  */
-export * from './module'
-export * from './types'
+export { TransactionalOutboxPostgresModule } from './module'

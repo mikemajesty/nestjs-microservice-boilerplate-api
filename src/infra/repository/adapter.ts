@@ -4,7 +4,7 @@
  */
 import type { IEntity } from '@/utils/domain'
 import type { PaginationInput, PaginationOutput } from '@/utils/pagination'
-import type { EntityKeys, MakePartial } from '@/utils/types'
+import type { DatabaseTransaction, EntityKeys, MakePartial } from '@/utils/types'
 
 import type {
   CreatedModel,
@@ -14,7 +14,6 @@ import type {
   JoinType,
   MakePartialFilter,
   RemovedModel,
-  RunInTransactionType,
   UpdatedModel,
   WithFencingTokenInput,
   WithOptimisticLock
@@ -76,7 +75,7 @@ export abstract class IRepository<T extends IEntity> {
    *   );
    */
   abstract runInTransaction<R>(
-    fn: (context: RunInTransactionType) => Promise<R>,
+    fn: (context: DatabaseTransaction) => Promise<R>,
     params?: DatabaseTransactionParams
   ): Promise<R>
   /**

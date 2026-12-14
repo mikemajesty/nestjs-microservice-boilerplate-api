@@ -2,9 +2,8 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache-aside.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import type { AnyType } from '@/utils/types'
-
 import type {
+  CacheAsideJsonValue,
   CacheAsideReadThroughManyLoaderInput,
   CacheAsideReadThroughOptionsInput,
   CacheAsideSingleFlightOptionsInput
@@ -22,11 +21,11 @@ export abstract class ICacheAsideAdapter {
    * `readThroughSingleFlight` when concurrent calls for the same key
    * are expected and the `loader` is expensive.
    */
-  abstract readThrough<T = unknown>(
+  abstract readThrough<T extends CacheAsideJsonValue>(
     key: string,
-    loader: () => Promise<T> | T,
+    loader: () => Promise<T | null | undefined> | T | null | undefined,
     options: CacheAsideReadThroughOptionsInput
-  ): Promise<T>
+  ): Promise<T | null | undefined>
 
   /**
    * Read-through cache lookup for multiple keys.
@@ -38,7 +37,7 @@ export abstract class ICacheAsideAdapter {
    * for any key that could not be loaded. Null results and missing keys are
    * cached only when `cacheNullResults` is enabled.
    */
-  abstract readThroughMany<T>(
+  abstract readThroughMany<T extends CacheAsideJsonValue>(
     keys: string[],
     loader: CacheAsideReadThroughManyLoaderInput<T>,
     options: CacheAsideReadThroughOptionsInput
@@ -58,11 +57,11 @@ export abstract class ICacheAsideAdapter {
    *
    * Calls for the same key share a load only when their cache options match.
    */
-  abstract readThroughSingleFlight<T = AnyType>(
+  abstract readThroughSingleFlight<T extends CacheAsideJsonValue>(
     key: string,
-    loader: () => Promise<T> | T,
+    loader: () => Promise<T | null | undefined> | T | null | undefined,
     options: CacheAsideSingleFlightOptionsInput
-  ): Promise<T>
+  ): Promise<T | null | undefined>
 
   /**
    * Invalidates a single cache key.

@@ -2,13 +2,13 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import type { ClientSession, ObjectId } from 'mongoose'
-import type { Brackets, EntityManager, FindOptionsWhere, QueryDeepPartialEntity } from 'typeorm'
+import type { ObjectId } from 'mongoose'
+import type { Brackets, FindOptionsWhere, QueryDeepPartialEntity } from 'typeorm'
 
 import type { IEntity } from '@/utils/domain'
 import { ApiConflictException, ApiPreconditionFailedException } from '@/utils/exception'
 import type { FieldQuery, FilterQuery } from '@/utils/mongoose'
-import type { AnyFunction, EntityKeys } from '@/utils/types'
+import type { AnyFunction, DatabaseTransaction, EntityKeys } from '@/utils/types'
 
 export type UpdatedModel = {
   matchedCount: number
@@ -99,8 +99,6 @@ export type FilterQueryInput<T> = {
     : FieldQuery<T[K]>
 }
 
-export type RunInTransactionType = EntityManager | ClientSession
-
 export type FencingWhere<T extends IEntity> = Brackets | FilterQueryInput<T>
 
 export type ApplyUpdatePostgresInput<T extends IEntity, TProperty extends keyof EntityKeys<T> & string> = {
@@ -115,7 +113,7 @@ export type ApplyUpdateMongoInput<T extends IEntity, TProperty extends keyof Ent
 
 export type WithFencingTokenInput<T extends IEntity, TProperty extends keyof EntityKeys<T>> = {
   /** Database transaction that contains the caller's related writes. */
-  transaction: RunInTransactionType
+  transaction: DatabaseTransaction
 
   /** Monotonically increasing token allocated for this callback. */
   fencingToken: bigint

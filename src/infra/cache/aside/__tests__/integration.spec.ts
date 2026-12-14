@@ -99,6 +99,36 @@ describe(CacheAsideService.name, () => {
     }
   })
 
+  test('when input keys contain duplicates, should load unique keys and preserve repeated result positions', async () => {
+    const keys = ['role:id:1', 'role:id:2', 'role:id:1']
+    const first: CachedRole = { id: '1', permissions: ['user:read'] }
+    const second: CachedRole = { id: '2', permissions: ['user:write'] }
+    const loader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(
+      new Map([
+        [keys[0], first],
+        [keys[1], second]
+      ])
+    )
+
+    await expect(service.readThroughMany(keys, loader, { ttlSeconds })).resolves.toEqual([first, second, first])
+    expect(loader).toHaveBeenCalledWith([keys[0], keys[1]])
+    expect(await redis().mget(keys[0], keys[1])).toEqual([JSON.stringify(first), JSON.stringify(second)])
+  })
+  test('when a real value equals the null sentinel, should cache and return the value rather than null', async () => {
+    const key = 'role:id:sentinel-value'
+    const loader = TestUtils.mockResolvedValue<string>(NULL_SENTINEL)
+
+    await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toBe(NULL_SENTINEL)
+    expect(await redis().get(key)).not.toBe(NULL_SENTINEL)
+    await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toBe(NULL_SENTINEL)
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+  test('when a legacy JSON-encoded null sentinel is cached, should return null', async () => {
+    const key = 'role:id:legacy-null'
+    await redis().set(key, JSON.stringify(NULL_SENTINEL))
+
+    await expect(service.readThrough(key, () => ({ id: key }), { ttlSeconds })).resolves.toBeNull()
+  })
   test('when some keys are cached, should load only missing keys and preserve input order', async () => {
     const keys = ['role:id:1', 'role:id:2', 'role:id:3']
     const cachedFirst: CachedRole = { id: '1', permissions: ['user:read'] }
@@ -129,11 +159,7 @@ describe(CacheAsideService.name, () => {
 
     await expect(service.readThroughMany(keys, loader, options)).resolves.toEqual([null, foundRole, null])
 
-    expect(await redis().mget(...keys)).toEqual([
-      JSON.stringify(NULL_SENTINEL),
-      JSON.stringify(foundRole),
-      JSON.stringify(NULL_SENTINEL)
-    ])
+    expect(await redis().mget(...keys)).toEqual([NULL_SENTINEL, JSON.stringify(foundRole), NULL_SENTINEL])
     expect(await redis().pttl(keys[0])).toBeLessThanOrEqual(5_000)
     expect(await redis().pttl(keys[2])).toBeLessThanOrEqual(5_000)
 
@@ -158,7 +184,7 @@ describe(CacheAsideService.name, () => {
     const loader = TestUtils.mockResolvedValue<CachedRole | null>(null)
 
     await expect(service.readThrough(key, loader, options)).resolves.toBeNull()
-    expect(await redis().get(key)).toBe(JSON.stringify(NULL_SENTINEL))
+    expect(await redis().get(key)).toBe(NULL_SENTINEL)
     expect(await redis().pttl(key)).toBeGreaterThan(0)
 
     await expect(service.readThrough(key, loader, options)).resolves.toBeNull()
@@ -371,7 +397,7 @@ describe(CacheAsideService.name, () => {
     })
 
     expect(await redis().hgetall(`${TAG_PREFIX}${tag}`)).toEqual({ [taggedKeys[0]]: '1', [taggedKeys[1]]: '1' })
-    expect(await redis().pttl(`${TAG_PREFIX}${tag}`)).toBeLessThanOrEqual(2_200)
+    expect(await redis().pttl(`${TAG_PREFIX}${tag}`)).toBeLessThanOrEqual(ttlSeconds * 1_100)
     expect(await redis().pttl(`${TAG_PREFIX}${tag}`)).toBeGreaterThan(0)
 
     await service.invalidateByTag(tag)
@@ -409,15 +435,31 @@ describe(CacheAsideService.name, () => {
     expect(await redis().exists(tagKey)).toBe(0)
   })
 
-  test('when a tag TTL exceeds its key TTL, should bound the tag TTL by the key TTL', async () => {
-    const key = 'role:id:ttl'
+  test('when a short-lived entry shares a tag with a long-lived entry, tag invalidation should remove both', async () => {
+    const longLivedKey = 'role:id:long-lived'
+    const shortLivedKey = 'role:id:short-lived'
     const tag = 'permission:id:ttl'
+    const tagKey = `${TAG_PREFIX}${tag}`
 
-    await service.readThrough(key, () => ({ id: key }), { ttlSeconds: 1, tags: [{ key: tag, ttlSeconds: 60 }] })
+    await service.readThrough(longLivedKey, () => ({ id: longLivedKey }), {
+      ttlSeconds: 20,
+      tags: [{ key: tag, ttlSeconds: 20 }]
+    })
+    await service.readThrough(shortLivedKey, () => ({ id: shortLivedKey }), {
+      ttlSeconds: 1,
+      tags: [{ key: tag, ttlSeconds: 1 }]
+    })
 
-    const [keyTtl, tagTtl] = await Promise.all([redis().pttl(key), redis().pttl(`${TAG_PREFIX}${tag}`)])
-    expect(keyTtl).toBeGreaterThan(0)
-    expect(tagTtl).toBeGreaterThan(0)
-    expect(tagTtl).toBeLessThanOrEqual(keyTtl)
+    expect(await redis().pttl(shortLivedKey)).toBeGreaterThan(0)
+    expect(await redis().pttl(tagKey)).toBeGreaterThan(await redis().pttl(shortLivedKey))
+
+    await new Promise((resolve) => setTimeout(resolve, 1_100))
+    expect(await redis().exists(shortLivedKey)).toBe(0)
+    expect(await redis().exists(tagKey)).toBe(1)
+
+    await service.invalidateByTag(tag)
+
+    expect(await redis().exists(longLivedKey)).toBe(0)
+    expect(await redis().exists(tagKey)).toBe(0)
   })
 })

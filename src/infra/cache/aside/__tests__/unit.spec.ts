@@ -16,7 +16,7 @@ describe(CacheAsideService.name, () => {
   const key = 'role:id:1'
   const ttlSeconds = 60
   const loaded = { id: '1' }
-  const cachedNull = JSON.stringify(NULL_SENTINEL)
+  const cachedNull = NULL_SENTINEL
   const redisError = new ApiServiceUnavailableException({ message: 'Redis unavailable' })
 
   // Removes the random jitter so the written TTLs are deterministic.
@@ -400,7 +400,8 @@ describe(CacheAsideService.name, () => {
     expect(cache.multiExec).toHaveBeenCalledWith([
       ['set', key, JSON.stringify(loaded), 'PX', 60_000],
       ['hSet', `${TAG_PREFIX}${tag}`, key, '1'],
-      ['pExpire', `${TAG_PREFIX}${tag}`, 30_000]
+      ['pExpire', `${TAG_PREFIX}${tag}`, 60_000, 'NX'],
+      ['pExpire', `${TAG_PREFIX}${tag}`, 60_000, 'GT']
     ])
   })
 })

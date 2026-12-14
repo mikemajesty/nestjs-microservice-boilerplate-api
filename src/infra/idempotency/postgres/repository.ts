@@ -3,8 +3,8 @@
  *
  * DESIGN NOTES:
  * - PostgreSQL is the source of truth for expiration.
- * - Acquisition is serialized per idempotency key using a transaction-scoped
- *   advisory lock.
+ * - Acquisition attempts are coordinated per idempotency key using a
+ *   transaction-scoped try-advisory lock; contention returns PROCESSING.
  * - Existing records are locked with FOR UPDATE before their state is read.
  * - State transitions are protected by owner + status + expiration guards.
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/idempotency.md
@@ -15,11 +15,11 @@ import type { EntityManager, QueryDeepPartialEntity } from 'typeorm'
 import { ApiInternalServerException } from '@/utils/exception'
 import { UUIDUtils } from '@/utils/uuid'
 
-import {
+import type {
   IdempotencyPostgresModel,
-  IdempotencyPostgresModelRepository,
-  IdempotencySchema
+  IdempotencyPostgresModelRepository
 } from '../../database/postgres/schemas/idempotency'
+import { IdempotencySchema } from '../../database/postgres/schemas/idempotency'
 import { TypeORMRepository } from '../../repository/postgres/repository'
 import { IdempotencyEntity, IdempotencyStatusEnum } from '../entity'
 import type { IIdempotencyRepository, IIdempotencyTransactionRepository } from '../repository'
@@ -45,8 +45,10 @@ export class IdempotencyPostgresRepository
   /**
    * Acquires an idempotency key or returns its current state.
    *
-   * The advisory lock serializes acquisition attempts for the same logical
-   * key, including when no database record exists yet.
+   * Acquisition uses a transaction-scoped try-advisory-lock per logical key.
+   * Contention returns `PROCESSING` immediately instead of waiting on a connection.
+   * Internally-created transactions use `READ COMMITTED`; a caller-supplied
+   * transaction must also be active and use `READ COMMITTED`.
    *
    * The row lock prevents complete/release from changing an existing record
    * while its acquisition state is being evaluated.
@@ -59,7 +61,7 @@ export class IdempotencyPostgresRepository
       return this.tryAcquireInTransaction(input, transaction)
     }
 
-    return this.repository.manager.transaction(async (manager) => {
+    return this.repository.manager.transaction('READ COMMITTED', async (manager) => {
       return this.tryAcquireInTransaction(input, manager)
     })
   }
@@ -84,7 +86,7 @@ export class IdempotencyPostgresRepository
     const storedResponse = {
       v: 1,
       headers: input.response.headers,
-      body: input.response.body ?? null
+      body: input.response.body
     }
 
     const result = await repository
@@ -116,7 +118,7 @@ export class IdempotencyPostgresRepository
       response: {
         statusCode: input.response.statusCode,
         headers: storedResponse.headers,
-        body: storedResponse.body === null ? undefined : storedResponse.body
+        body: storedResponse.body
       }
     }
   }
@@ -127,7 +129,7 @@ export class IdempotencyPostgresRepository
       ? {
           v: 1,
           headers: input.error.headers,
-          body: input.error.body ?? null
+          body: input.error.body
         }
       : null
 
@@ -159,7 +161,13 @@ export class IdempotencyPostgresRepository
   ): Promise<IdempotencyTryAcquireOutput> {
     const repository = transaction.getRepository<IdempotencyPostgresModel>(IdempotencySchema)
     const lockKey = JSON.stringify([input.scope, input.namespace, input.key])
-    await transaction.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [lockKey])
+    const [lock] = (await transaction.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS locked', [
+      lockKey
+    ])) as Array<{ locked: boolean }>
+
+    // Contention is reported immediately. The row may still be uncommitted, so
+    // the caller can retry after PROCESSING rather than waiting on a connection.
+    if (!lock?.locked) return { status: IdempotencyAcquireStatusEnum.PROCESSING }
 
     const record: IdempotencyEntity | null = await repository
       .createQueryBuilder('i')

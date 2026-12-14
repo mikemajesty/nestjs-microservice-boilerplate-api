@@ -2,10 +2,11 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/idempotency.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { DatabaseTransaction } from '@/utils/types'
+
 import { IRepository } from '../repository'
 import type { IdempotencyEntity } from './entity'
 import type {
-  DatabaseTransaction,
   IdempotencyCompleteInput,
   IdempotencyCompleteOutput,
   IdempotencyFailInput,
@@ -33,7 +34,7 @@ export abstract class IIdempotencyRepository extends IRepository<IdempotencyEnti
 export abstract class IIdempotencyTransactionRepository<
   Transaction extends DatabaseTransaction
 > extends IRepository<IdempotencyEntity> {
-  /** Creates or reads the idempotency record within the caller's transaction. */
+  /** Creates or reads the idempotency record within the caller's active READ COMMITTED transaction. */
   abstract tryAcquire(input: IdempotencyTryAcquireInput, transaction: Transaction): Promise<IdempotencyTryAcquireOutput>
 
   /** Completes the record within the caller's transaction. */

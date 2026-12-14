@@ -1,7 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/types.md
  */
-import type { Connection, PaginateModel } from 'mongoose'
+import type { ClientSession, Connection, Model, PaginateModel } from 'mongoose'
+import type { EntityManager } from 'typeorm'
 import type { z } from 'zod'
 
 import type { IEntity } from './domain'
@@ -38,7 +39,7 @@ export type ArrayKeys<T> = {
 export type PredicateType<T> = (item: MakePartial<T>) => boolean
 
 export interface IMongoSchema<T> {
-  repository(connection: Connection): PaginateModel<T>
+  repository(connection: Connection): PaginateModel<T> | Model<T>
 }
 
 export interface IPostgresSchema {
@@ -55,3 +56,5 @@ export type ConditionalDispatch<K extends PropertyKey, R = unknown> = {
   condition: K
   execute: () => R
 }
+
+export type DatabaseTransaction = EntityManager | ClientSession

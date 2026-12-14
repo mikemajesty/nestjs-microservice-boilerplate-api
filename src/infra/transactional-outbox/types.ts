@@ -1,9 +1,21 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
  */
 import { type InferSchema, Schema } from '@/utils/schema'
 
 import { TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from './entity'
+
+export const TransactionalOutboxRepositoryConfigSchema = Schema.object({
+  maxAttempts: Schema.number().int().positive()
+}).strict()
+export type TransactionalOutboxRepositoryConfig = InferSchema<typeof TransactionalOutboxRepositoryConfigSchema>
+
+export const TransactionalOutboxSweeperConfigSchema = Schema.object({
+  maxAttempts: Schema.number().int().positive(),
+  batchSize: Schema.number().int().positive()
+}).strict()
+export type TransactionalOutboxSweeperConfig = InferSchema<typeof TransactionalOutboxSweeperConfigSchema>
 
 const NEXT_ATTEMPT_AT_TOLERANCE_MS = 1_000
 
@@ -65,7 +77,9 @@ export const OutboxEnqueueSchema = Schema.object({
   eventType: Schema.string().trim().min(1).max(255),
   aggregateType: Schema.string().trim().min(1).max(255).optional(),
   aggregateId: Schema.string().trim().min(1).max(255).optional(),
-  payload: Schema.unknown(),
+  payload: Schema.unknown().refine((payload) => payload !== undefined, {
+    message: 'Invalid input: expected nonoptional, received undefined'
+  }),
   occurredAt: Schema.date().optional()
 }).strict()
 
@@ -244,13 +258,11 @@ export type TransactionalOutboxModuleOptions = {
     intervalMs?: number
 
     /**
-     * Maximum number of rows terminalized per sweep query.
+     * Maximum number of rows terminalized per sweep batch.
      *
-     * Each query runs a single `UPDATE ... LIMIT batchSize` (via CTE) so a
-     * large backlog of orphaned rows does not hold locks on the whole table or
-     * generate a huge WAL entry. Within one execution, the sweeper repeats the
-     * query while it keeps returning a full batch, so a backlog drains without
-     * waiting for the next interval.
+     * Each call processes at most `batchSize` rows. The sweeper service requests
+     * another batch while the previous one is full, so a backlog drains without
+     * waiting for the next interval while each operation remains bounded.
      *
      * Tune this only if you observe a large backlog draining too slowly.
      * Defaults to `1_000`.

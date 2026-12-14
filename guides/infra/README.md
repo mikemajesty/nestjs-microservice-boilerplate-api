@@ -14,25 +14,27 @@ src/infra/
 ├── http/               # HTTP client (Axios wrapper)
 ├── logger/             # Structured logging (Pino + Loki)
 ├── repository/         # Database-agnostic repository pattern
+├── transactional-outbox/ # Transactional event persistence over MongoDB and PostgreSQL
 └── secrets/            # Environment variables with Zod validation
 ```
 
 ## Modules
 
-| Guide                                          | Implementation                                                     | Description                                                          |
-| ---------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| [Infra module standards](./standards.md)       | [infra/](../../src/infra/)                                         | File layout, naming, adapters, schemas, registration, and tests      |
-| [Secrets](./secrets.md)                        | [secrets/](../../src/infra/secrets/)                               | Centralized env management with Zod validation, fail-fast on startup |
-| [Logger](./logger.md)                          | [logger/](../../src/infra/logger/)                                 | Pino logger with Loki shipping, auto traceid, cURL on errors         |
-| [HTTP](./http.md)                              | [http/](../../src/infra/http/)                                     | Axios wrapper with retry, better stack traces, builder pattern       |
-| [Email](./email.md)                            | [email/](../../src/infra/email/)                                   | Nodemailer + Handlebars templates, event-driven                      |
-| [Cache](./cache.md)                            | [cache/](../../src/infra/cache/)                                   | ICacheAdapter for Redis and Memory (node-cache)                      |
-| [Cache Aside](./cache-aside.md)                | [cache/aside/](../../src/infra/cache/aside/)                       | Read-through cache with batching, single-flight, and invalidation    |
-| [Distributed Lock](./distributed-lock.md)      | [distributed-lock/](../../src/infra/distributed-lock/)             | Redis lease with owner-safe release and fencing tokens               |
-| [Database overview](./database/README.md)      | [database/](../../src/infra/database/)                             | Connection ownership and database responsibilities                   |
-| [Database schemas](./database/schema.md)       | [database/{mongo,postgres}/schemas/](../../src/infra/database/)    | Shared schema factory pattern and driver-specific usage              |
-| [Database migrations](./database/migration.md) | [database/{mongo,postgres}/migrations/](../../src/infra/database/) | Historical schema and data changes                                   |
-| [Repository](./repository.md)                  | [repository/](../../src/infra/repository/)                         | IRepository pattern for database-agnostic data access                |
+| Guide                                             | Implementation                                                     | Description                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| [Infra module standards](./standards.md)          | [infra/](../../src/infra/)                                         | File layout, naming, adapters, schemas, registration, and tests          |
+| [Secrets](./secrets.md)                           | [secrets/](../../src/infra/secrets/)                               | Centralized env management with Zod validation, fail-fast on startup     |
+| [Logger](./logger.md)                             | [logger/](../../src/infra/logger/)                                 | Pino logger with Loki shipping, auto traceid, cURL on errors             |
+| [HTTP](./http.md)                                 | [http/](../../src/infra/http/)                                     | Axios wrapper with retry, better stack traces, builder pattern           |
+| [Email](./email.md)                               | [email/](../../src/infra/email/)                                   | Nodemailer + Handlebars templates, event-driven                          |
+| [Cache](./cache.md)                               | [cache/](../../src/infra/cache/)                                   | ICacheAdapter for Redis and Memory (node-cache)                          |
+| [Cache Aside](./cache-aside.md)                   | [cache/aside/](../../src/infra/cache/aside/)                       | Read-through cache with batching, single-flight, and invalidation        |
+| [Distributed Lock](./distributed-lock.md)         | [distributed-lock/](../../src/infra/distributed-lock/)             | Redis lease with owner-safe release and fencing tokens                   |
+| [Transactional Outbox](./transactional-outbox.md) | [transactional-outbox/](../../src/infra/transactional-outbox/)     | Atomic event enqueue and lease-based delivery for PostgreSQL and MongoDB |
+| [Database overview](./database/README.md)         | [database/](../../src/infra/database/)                             | Connection ownership and database responsibilities                       |
+| [Database schemas](./database/schema.md)          | [database/{mongo,postgres}/schemas/](../../src/infra/database/)    | Shared schema factory pattern and driver-specific usage                  |
+| [Database migrations](./database/migration.md)    | [database/{mongo,postgres}/migrations/](../../src/infra/database/) | Historical schema and data changes                                       |
+| [Repository](./repository.md)                     | [repository/](../../src/infra/repository/)                         | IRepository pattern for database-agnostic data access                    |
 
 ## Adding a New Infra Module
 
