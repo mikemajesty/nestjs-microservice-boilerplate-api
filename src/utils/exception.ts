@@ -140,6 +140,14 @@ export class ApiForbiddenException extends BaseException {
   }
 }
 
+/** Uses the non-standard 499 Client Closed Request status for caller cancellation. */
+export class ApiRequestCancelledException extends BaseException {
+  static STATUS = 499 as HttpStatus
+  constructor(error?: ApiExceptionOptions) {
+    super(error?.message ?? ApiRequestCancelledException.name, ApiRequestCancelledException.STATUS, error?.metadata)
+  }
+}
+
 export class ApiTimeoutException extends BaseException {
   static STATUS = HttpStatus.REQUEST_TIMEOUT
   constructor(error?: ApiExceptionOptions) {
@@ -254,6 +262,7 @@ const HTTP_STATUS_MAP: Record<number, new ({ message, metadata }: ApiExceptionOp
   [ApiForbiddenException.STATUS]: ApiForbiddenException,
   [ApiNotFoundException.STATUS]: ApiNotFoundException,
   [ApiTimeoutException.STATUS]: ApiTimeoutException,
+  [ApiRequestCancelledException.STATUS]: ApiRequestCancelledException,
   [ApiConflictException.STATUS]: ApiConflictException,
   [ApiUnprocessableEntityException.STATUS]: ApiUnprocessableEntityException,
   [ApiServiceUnavailableException.STATUS]: ApiServiceUnavailableException,

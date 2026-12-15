@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/axios.md
  */
 import { AxiosError } from 'axios'
-import { AxiosConverter } from 'nestjs-convert-to-curl'
+import { AxiosConverter } from 'axios-safe-curl'
 
 import { ApiInternalServerException } from './exception'
 import { DefaultErrorMessage } from './http-status'
@@ -36,7 +36,7 @@ export class AxiosUtils {
     Object.assign(error, {
       message,
       status,
-      curl: AxiosConverter.getCurl(error, SENSITIVE_CURL_DATA)
+      curl: AxiosConverter.toCurl(error, SENSITIVE_CURL_DATA)
     })
   }
 
@@ -110,6 +110,8 @@ export class CustomAxiosError extends AxiosError<AdditionalAxiosErrorData> {
     message?: string
     code?: number | string
   }
+  /** cURL of the failed request with sensitive data masked. Added by `interceptAxiosResponseError`. */
+  curl?: string
 }
 
 type AdditionalAxiosErrorData = {

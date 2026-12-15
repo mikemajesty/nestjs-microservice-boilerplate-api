@@ -285,7 +285,9 @@ fallback does not run and the request fails with `ApiTimeoutException` (408).
 See [Timeout budget](./timeout-budget.md).
 
 The handler's `AbortSignal` is aborted if the caller cancels, the inbound
-`Deadline` expires, or the fallback timeout is reached. Pass it to cancellable
+`Deadline` expires, or the fallback timeout is reached. Caller cancellation rejects
+`execute()` with `ApiRequestCancelledException` (499, the non-standard NGINX
+`Client Closed Request` status), not a timeout. Pass the signal to cancellable
 work so it stops too; otherwise, `execute()` rejects at the limit, but the
 underlying handler work may continue. An asynchronous schema refinement already
 running at that point also cannot be canceled. `.timeout(ms)` only bounds the HTTP call.
@@ -336,18 +338,19 @@ defaults and backoff behavior.
 
 `execute()` throws project exceptions instead of leaking raw Axios errors:
 
-| HTTP status | Exception                         |
-| ----------- | --------------------------------- |
-| 400         | `ApiBadRequestException`          |
-| 401         | `ApiUnauthorizedException`        |
-| 403         | `ApiForbiddenException`           |
-| 404         | `ApiNotFoundException`            |
-| 408         | `ApiTimeoutException`             |
-| 409         | `ApiConflictException`            |
-| 422         | `ApiUnprocessableEntityException` |
-| 502         | `ApiBadGatewayException`          |
-| 503         | `ApiServiceUnavailableException`  |
-| Other       | `ApiInternalServerException`      |
+| HTTP status | Exception                                     |
+| ----------- | --------------------------------------------- |
+| 400         | `ApiBadRequestException`                      |
+| 401         | `ApiUnauthorizedException`                    |
+| 403         | `ApiForbiddenException`                       |
+| 404         | `ApiNotFoundException`                        |
+| 408         | `ApiTimeoutException`                         |
+| 409         | `ApiConflictException`                        |
+| 422         | `ApiUnprocessableEntityException`             |
+| 499         | `ApiRequestCancelledException` (non-standard) |
+| 502         | `ApiBadGatewayException`                      |
+| 503         | `ApiServiceUnavailableException`              |
+| Other       | `ApiInternalServerException`                  |
 
 Errors without an HTTP response fall back to `ApiInternalServerException`,
 except client-side timeouts (`CLIENT_TIMEOUT_CODES`: `ECONNABORTED`,

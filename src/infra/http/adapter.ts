@@ -262,9 +262,6 @@ export abstract class IHttpBuilder<Response = unknown, FallbackData = Response> 
    * `parameters.upstreamIssues`.
    *
    * @remarks
-   * Must be called after the HTTP method configuration, since configuring
-   * a new HTTP method resets the previously assigned response schema.
-   *
    * Schema validation failures are never retried. Invalid upstream data throws
    * `ApiBadGatewayException`; invalid fallback data throws
    * `ApiInternalServerException`.

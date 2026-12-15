@@ -89,7 +89,7 @@
     "luxon": "^3.7.2",
     "mongoose": "^9.13.1",
     "mongoose-paginate-v2": "^1.9.5",
-    "nestjs-convert-to-curl": "^2.0.12",
+    "axios-safe-curl": "^2.0.14",
     "nestjs-i18n": "^10.8.5",
     "node-cache": "^5.1.2",
     "nodemailer": "^10.6.1",

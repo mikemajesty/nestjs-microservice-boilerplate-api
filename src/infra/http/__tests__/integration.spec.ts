@@ -20,6 +20,7 @@ import {
   ApiInternalServerException,
   ApiNotFoundException,
   ApiPayloadTooLargeException,
+  ApiRequestCancelledException,
   ApiServiceUnavailableException,
   ApiTimeoutException,
   ApiUnauthorizedException,
@@ -800,7 +801,10 @@ describe(HttpResilienceService.name, () => {
         const request = http.request().get(server.url, { signal: controller.signal }).circuitBreaker(options).execute()
         await waitFor(() => server.attempts.length === 1, 'the cancellable HTTP request')
         controller.abort()
-        await captureError(request)
+        const error = await captureError(request)
+        expect(error).toBeInstanceOf(ApiRequestCancelledException)
+        expect(error.statusCode).toBe(ApiRequestCancelledException.STATUS)
+        expect(error.parameters.code).toBe('REQUEST_CANCELLED')
 
         server.alwaysReply({ status: 200, body: { ok: true } })
         await expect(http.request().get(server.url).circuitBreaker(options).execute()).resolves.toEqual({ ok: true })
@@ -1149,6 +1153,31 @@ describe(HttpResilienceService.name, () => {
       expect(server.attempts).toHaveLength(0)
     })
 
+    test('when the caller aborts while fallback selection is running, should report cancellation consistently', async () => {
+      server.alwaysReply({ status: 503 })
+      const requestController = new AbortController()
+      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+
+      const error = await captureError(
+        http
+          .request()
+          .get(server.url, { signal: requestController.signal })
+          .fallback({
+            handleIf: () => {
+              requestController.abort()
+              return true
+            },
+            handler
+          })
+          .execute()
+      )
+
+      expect(error).toBeInstanceOf(ApiRequestCancelledException)
+      expect(error.statusCode).toBe(ApiRequestCancelledException.STATUS)
+      expect(error.parameters.code).toBe('REQUEST_CANCELLED')
+      expect(handler).not.toHaveBeenCalled()
+    })
+
     test('when the caller cancels while fallback is running, should abort fallback and reject execution', async () => {
       server.alwaysReply({ status: 503 })
       const requestController = new AbortController()
@@ -1190,7 +1219,10 @@ describe(HttpResilienceService.name, () => {
       await started
       requestController.abort()
 
-      await expect(execution).rejects.toThrow()
+      const error = await captureError(execution)
+      expect(error).toBeInstanceOf(ApiRequestCancelledException)
+      expect(error.statusCode).toBe(ApiRequestCancelledException.STATUS)
+      expect(error.parameters.code).toBe('REQUEST_CANCELLED')
       expect(handler).toHaveBeenCalledTimes(1)
     })
 
@@ -1489,21 +1521,19 @@ describe(HttpResilienceService.name, () => {
       expect(server.attempts).toHaveLength(0)
     })
 
-    test('when the verb changes after fallback, should not keep the previous fallback', async () => {
+    test('when the verb changes after fallback, should keep the previous fallback (no silent reset)', async () => {
       server.alwaysReply({ status: 503 })
       const handler = TestUtils.mockReturnValue<{ a: number }>({ a: 1 })
 
-      const error = await captureError(
-        http
-          .request()
-          .get<{ a: number }>(server.url)
-          .fallback({ handler })
-          .post<{ b: string }>(server.url, {})
-          .execute()
-      )
+      const result = await http
+        .request()
+        .get<{ a: number }>(server.url)
+        .fallback({ handler })
+        .post<{ b: string }>(server.url, {})
+        .execute()
 
-      expect(error).toBeInstanceOf(ApiServiceUnavailableException)
-      expect(handler).not.toHaveBeenCalled()
+      expect(result).toEqual({ a: 1 })
+      expect(handler).toHaveBeenCalled()
     })
 
     test('when the request body exceeds maxRequestSize, should not use the fallback by default', async () => {
@@ -1827,6 +1857,21 @@ describe(HttpResilienceService.name, () => {
       expect(elapsedMs).toBeLessThan(400 + TIMING_TOLERANCE_MS)
     })
 
+    test('when raw Axios timeout is zero, should still cap the request to an active deadline', async () => {
+      server.alwaysReply({ status: 200, delayMs: 1500 })
+      const deadlineMs = 1200
+
+      const { result: error, elapsedMs } = await measure(() =>
+        Deadline.fromTimeout(deadlineMs).run(() =>
+          captureError(http.request().get(server.url, { timeout: 0 }).execute())
+        )
+      )
+
+      expect(error).toBeInstanceOf(ApiTimeoutException)
+      expect(server.attempts).toHaveLength(1)
+      expect(elapsedMs).toBeLessThan(deadlineMs + TIMING_TOLERANCE_MS)
+    })
+
     test('when the inbound deadline has expired, should fail fast with a timeout error', async () => {
       server.alwaysReply({ status: 200, delayMs: 1500 })
 
@@ -1896,7 +1941,7 @@ describe(HttpResilienceService.name, () => {
           })
           .execute()
       )
-      const curl = (error.cause as { curl?: string }).curl
+      const curl = (error.cause as CustomAxiosError).curl
 
       expect(curl).toEqual(expect.stringContaining('john'))
       expect(curl).toEqual(expect.stringContaining('page=1'))
@@ -1985,8 +2030,6 @@ describe(HttpResilienceService.name, () => {
 
     it.each([
       [400, ApiBadRequestException],
-      [401, ApiUnauthorizedException],
-      [403, ApiForbiddenException],
       [404, ApiNotFoundException],
       [409, ApiConflictException],
       [422, ApiUnprocessableEntityException],
@@ -1999,6 +2042,65 @@ describe(HttpResilienceService.name, () => {
       const error = await captureError(http.request().get(server.url).execute())
 
       expect(error).toBeInstanceOf(ExceptionClass)
+    })
+
+    test('when upstream returns 401, should convert it to 503 (dependency credentials invalid)', async () => {
+      server.alwaysReply({ status: 401 })
+
+      const error = await captureError(http.request().get(server.url).execute())
+
+      expect(error).toBeInstanceOf(ApiServiceUnavailableException)
+      expect(error.statusCode).toBe(503)
+      expect(error.parameters.upstreamStatus).toBe(401)
+    })
+
+    test('when upstream returns 403, should convert it to 503 (dependency credentials invalid)', async () => {
+      server.alwaysReply({ status: 403 })
+
+      const error = await captureError(http.request().get(server.url).execute())
+
+      expect(error).toBeInstanceOf(ApiServiceUnavailableException)
+      expect(error.statusCode).toBe(503)
+      expect(error.parameters.upstreamStatus).toBe(403)
+    })
+
+    test('when upstream returns 401 with propagateAuth and a user token, should keep 401', async () => {
+      server.alwaysReply({ status: 401 })
+      const context = { [TRACEID_HEADER]: 'trace', authorization: 'Bearer user-token' }
+
+      const error = await RequestContextStore.run(context, () =>
+        captureError(http.request().get(server.url).propagateAuthorization().execute())
+      )
+
+      expect(error).toBeInstanceOf(ApiUnauthorizedException)
+      expect(error.statusCode).toBe(401)
+      expect(error.parameters.upstreamStatus).toBe(401)
+    })
+
+    test('when upstream returns 403 with propagateAuth and a user token, should keep 403', async () => {
+      server.alwaysReply({ status: 403 })
+      const context = { [TRACEID_HEADER]: 'trace', authorization: 'Bearer user-token' }
+
+      const error = await RequestContextStore.run(context, () =>
+        captureError(http.request().get(server.url).propagateAuthorization().execute())
+      )
+
+      expect(error).toBeInstanceOf(ApiForbiddenException)
+      expect(error.statusCode).toBe(403)
+      expect(error.parameters.upstreamStatus).toBe(403)
+    })
+
+    test('when upstream returns 401 with propagateAuth but no user token, should convert to 503', async () => {
+      server.alwaysReply({ status: 401 })
+      const context = { [TRACEID_HEADER]: 'trace' } // no authorization
+
+      const error = await RequestContextStore.run(context, () =>
+        captureError(http.request().get(server.url).propagateAuthorization().execute())
+      )
+
+      expect(error).toBeInstanceOf(ApiServiceUnavailableException)
+      expect(error.statusCode).toBe(503)
+      expect(error.parameters.upstreamStatus).toBe(401)
     })
 
     it.each([
@@ -2285,12 +2387,22 @@ describe(HttpResilienceService.name, () => {
       expect(error.statusCode).toBe(502)
     })
 
-    test('when the request verb changes, should reset the response schema', async () => {
+    test('when the request verb changes, should keep the response schema (no silent reset)', async () => {
+      server.alwaysReply({ status: 200, body: { id: 1, name: 'john' } })
+
+      // Schema configured on GET persists when switching to POST; response is validated against it.
+      const user = await http.request().get(server.url).schema(UserSchema).post(server.url, {}).execute()
+
+      expect(user).toEqual({ id: 1, name: 'JOHN' })
+    })
+
+    test('when the request verb changes and response does not match schema, should throw 502', async () => {
       server.alwaysReply({ status: 200, body: { anything: true } })
 
-      const result = await http.request().get(server.url).schema(UserSchema).post(server.url, {}).execute()
+      const error = await captureError(http.request().get(server.url).schema(UserSchema).post(server.url, {}).execute())
 
-      expect(result).toEqual({ anything: true })
+      expect(error).toBeInstanceOf(ApiBadGatewayException)
+      expect(error.statusCode).toBe(502)
     })
 
     test('when deriving a builder, should not affect its source builder', async () => {
@@ -2469,11 +2581,36 @@ describe(HttpResilienceService.name, () => {
           }, 50)
         )
       ])
-      await request.execute()
+      const lateRequest = request.header('x-late', 'late')
+      await lateRequest.execute()
 
       expect(inFlight).toEqual({ ok: true })
       expect(server.attempts[0].headers['x-late']).toBeUndefined()
       expect(server.attempts[1].headers['x-late']).toBe('late')
+    })
+
+    test('configuration methods return a copy and do not mutate the original builder', async () => {
+      server.alwaysReply({ status: 200, body: { ok: true } })
+      const base = http.request().get(server.url)
+
+      const withHeader = base.header('x-extra', 'extra')
+      const withTimeout = base.timeout(500)
+      const withRetry = base.retry({ retries: 1 })
+
+      // Original builder must be unchanged
+      await base.execute()
+      expect(server.attempts[0].headers['x-extra']).toBeUndefined()
+      expect(server.attempts[0].headers['x-timeout']).toBeUndefined()
+
+      // Copies carry their own configuration
+      await withHeader.execute()
+      expect(server.attempts[1].headers['x-extra']).toBe('extra')
+
+      await withTimeout.execute()
+      expect(server.attempts[2].headers['x-extra']).toBeUndefined()
+
+      await withRetry.execute()
+      expect(server.attempts[3].headers['x-extra']).toBeUndefined()
     })
   })
 

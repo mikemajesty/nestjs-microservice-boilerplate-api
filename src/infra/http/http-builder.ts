@@ -13,6 +13,7 @@ import {
   ApiBadGatewayException,
   ApiInternalServerException,
   ApiPayloadTooLargeException,
+  ApiRequestCancelledException,
   ApiServiceUnavailableException,
   ApiTimeoutException,
   BaseException,
@@ -27,7 +28,14 @@ import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import type { BaseZodType, InferSchema, InferSchemaInput } from '@/utils/schema'
 
 import type { IHttpBuilder } from './adapter'
-import type { HttpCircuitBreakerInput, HttpData, HttpFallbackInput, HttpMethod, HttpRetryInput, HttpSend } from './types'
+import type {
+  HttpCircuitBreakerInput,
+  HttpData,
+  HttpFallbackInput,
+  HttpMethod,
+  HttpRetryInput,
+  HttpSend
+} from './types'
 
 export class HttpBuilder<Response = unknown, FallbackData = Response> implements IHttpBuilder<Response, FallbackData> {
   private requestConfig: HttpBuilderRequestConfig
@@ -64,14 +72,16 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     }
   }
 
+  private clone(): this {
+    return new HttpBuilder(this.axiosInstance, this.send, this.requestConfig) as this
+  }
+
   get<NextResponse = Response>(url: string, config?: AxiosRequestConfig): HttpBuilder<NextResponse> {
     const builder = new HttpBuilder<NextResponse>(this.axiosInstance, this.send, this.requestConfig)
     builder.requestConfig.method = 'GET'
     builder.requestConfig.url = url
     builder.requestConfig.data = undefined
     builder.requestConfig.axiosConfig = { ...builder.requestConfig.axiosConfig, ...config }
-    builder.requestConfig.responseSchema = undefined
-    builder.requestConfig.fallback = undefined
 
     return builder
   }
@@ -86,8 +96,6 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     builder.requestConfig.url = url
     builder.requestConfig.data = data
     builder.requestConfig.axiosConfig = { ...builder.requestConfig.axiosConfig, ...config }
-    builder.requestConfig.responseSchema = undefined
-    builder.requestConfig.fallback = undefined
 
     return builder
   }
@@ -102,8 +110,6 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     builder.requestConfig.url = url
     builder.requestConfig.data = data
     builder.requestConfig.axiosConfig = { ...builder.requestConfig.axiosConfig, ...config }
-    builder.requestConfig.responseSchema = undefined
-    builder.requestConfig.fallback = undefined
 
     return builder
   }
@@ -118,8 +124,6 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     builder.requestConfig.url = url
     builder.requestConfig.data = data
     builder.requestConfig.axiosConfig = { ...builder.requestConfig.axiosConfig, ...config }
-    builder.requestConfig.responseSchema = undefined
-    builder.requestConfig.fallback = undefined
 
     return builder
   }
@@ -130,20 +134,20 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     builder.requestConfig.url = url
     builder.requestConfig.data = undefined
     builder.requestConfig.axiosConfig = { ...builder.requestConfig.axiosConfig, ...config }
-    builder.requestConfig.responseSchema = undefined
-    builder.requestConfig.fallback = undefined
 
     return builder
   }
 
   headers(headers: Record<string, string>): this {
-    this.requestConfig.headers = { ...this.requestConfig.headers, ...headers }
-    return this
+    const builder = this.clone()
+    builder.requestConfig.headers = { ...builder.requestConfig.headers, ...headers }
+    return builder
   }
 
   header(key: string, value: string): this {
-    this.requestConfig.headers[`${key}`] = value
-    return this
+    const builder = this.clone()
+    builder.requestConfig.headers[key] = value
+    return builder
   }
 
   timeout(ms: number): this {
@@ -153,18 +157,21 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
         metadata: { code: `HTTP_INVALID_TIMEOUT` }
       })
     }
-    this.requestConfig.axiosConfig.timeout = ms
-    return this
+    const builder = this.clone()
+    builder.requestConfig.axiosConfig.timeout = ms
+    return builder
   }
 
   maxResponseSize(bytes: number): this {
-    this.requestConfig.axiosConfig.maxContentLength = toAxiosSizeLimit(bytes, 'maxResponseSize')
-    return this
+    const builder = this.clone()
+    builder.requestConfig.axiosConfig.maxContentLength = toAxiosSizeLimit(bytes, 'maxResponseSize')
+    return builder
   }
 
   maxRequestSize(bytes: number): this {
-    this.requestConfig.axiosConfig.maxBodyLength = toAxiosSizeLimit(bytes, 'maxRequestSize')
-    return this
+    const builder = this.clone()
+    builder.requestConfig.axiosConfig.maxBodyLength = toAxiosSizeLimit(bytes, 'maxRequestSize')
+    return builder
   }
 
   retry({ retries, retryStatusCodes, retryBudgetMs }: HttpRetryInput): this {
@@ -187,13 +194,14 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       })
     }
 
-    const retryConfig = { ...this.requestConfig.retryConfig, retries }
+    const builder = this.clone()
+    const retryConfig = { ...builder.requestConfig.retryConfig, retries }
 
-    if (retryStatusCodes !== undefined) retryConfig.retryStatusCodes = retryStatusCodes
+    if (retryStatusCodes !== undefined) retryConfig.retryStatusCodes = [...retryStatusCodes]
     if (retryBudgetMs !== undefined) retryConfig.retryBudgetMs = retryBudgetMs
 
-    this.requestConfig.retryConfig = retryConfig
-    return this
+    builder.requestConfig.retryConfig = retryConfig
+    return builder
   }
 
   circuitBreaker(input: HttpCircuitBreakerInput): this {
@@ -204,11 +212,12 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       })
     }
 
-    this.requestConfig.circuitBreakerConfig = {
+    const builder = this.clone()
+    builder.requestConfig.circuitBreakerConfig = {
       ...input,
       slidingWindow: input.slidingWindow ? { ...input.slidingWindow } : undefined
     }
-    return this
+    return builder
   }
 
   fallback(input: HttpFallbackInput<FallbackData>): this {
@@ -219,13 +228,15 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       })
     }
 
-    this.requestConfig.fallback = input
-    return this
+    const builder = this.clone()
+    builder.requestConfig.fallback = input
+    return builder
   }
 
   propagateAuthorization(): this {
-    this.requestConfig.propagateAuth = true
-    return this
+    const builder = this.clone()
+    builder.requestConfig.propagateAuth = true
+    return builder
   }
 
   schema<Schema extends BaseZodType>(schema: Schema): HttpBuilder<InferSchema<Schema>, InferSchemaInput<Schema>> {
@@ -247,7 +258,8 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     const callerSignal = this.getCallerAbortSignal()
 
     const headers = {
-      ...this.getPropagationHeaders(requestContext, deadline),
+      ...this.getPropagationHeaders(requestContext),
+      ...(this.requestConfig.axiosConfig.headers as Record<string, string>),
       ...this.requestConfig.headers
     }
 
@@ -306,7 +318,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
         }
 
         const duration = Date.now() - startTime
-        throw this.convertToApiException(error as CustomAxiosError, duration)
+        throw this.convertToApiException(error as CustomAxiosError, duration, isCancellationError || isCallerCancelled)
       }
     )
 
@@ -335,7 +347,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     const fallbackTimeout = this.resolveFallbackTimeout({ deadline, timeoutMs: fallback.timeoutMs })
 
     if (callerSignal?.aborted) {
-      throw this.convertToApiException(error as CustomAxiosError, Date.now() - startTime)
+      throw this.convertToApiException(error as CustomAxiosError, Date.now() - startTime, true)
     }
 
     if (callerSignal) signals.push(callerSignal)
@@ -369,7 +381,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     })
 
     if (callerSignal?.aborted) {
-      throw this.convertToApiException(error as CustomAxiosError, Date.now() - startTime)
+      throw this.convertToApiException(error as CustomAxiosError, Date.now() - startTime, true)
     }
 
     return result
@@ -384,18 +396,19 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
   }: RaceFallbackWithCallerSignalInput<T>): Promise<T> {
     if (!callerSignal) return fallbackResult
 
-    if (callerSignal.aborted) {
-      controller.abort()
-      return Promise.reject(this.convertToApiException(requestError as CustomAxiosError, Date.now() - startTime))
-    }
-
     const callerAborted = new Promise<never>((_, reject) => {
       const onAbort = () => {
         controller.abort()
-        reject(this.convertToApiException(requestError as CustomAxiosError, Date.now() - startTime))
+        reject(this.convertToApiException(requestError as CustomAxiosError, Date.now() - startTime, true))
       }
 
+      // Add the listener first, then check aborted to avoid a TOCTOU race where
+      // an abort fires between the check and the addEventListener.
       callerSignal.addEventListener('abort', onAbort, { once: true })
+
+      if (callerSignal.aborted) {
+        onAbort()
+      }
 
       fallbackResult.then(
         () => callerSignal.removeEventListener('abort', onAbort),
@@ -542,11 +555,14 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
   }
   private resolveTimeoutMs(deadline: RequestDeadline | undefined): number {
     const configuredTimeout =
-      this.requestConfig.axiosConfig.timeout ||
-      this.axiosInstance.defaults.timeout ||
+      this.requestConfig.axiosConfig.timeout ??
+      this.axiosInstance.defaults.timeout ??
       TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
-    return deadline ? Math.min(configuredTimeout, TimeoutBudget.getDependencyRemainingMs(deadline)) : configuredTimeout
+    if (!deadline) return configuredTimeout
+
+    const remainingMs = TimeoutBudget.getDependencyRemainingMs(deadline)
+    return configuredTimeout > 0 ? Math.min(configuredTimeout, remainingMs) : remainingMs
   }
 
   private getStatusWithoutResponse(error: CustomAxiosError): number {
@@ -561,18 +577,11 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     return ApiInternalServerException.STATUS
   }
 
-  private getPropagationHeaders(
-    context: RequestContext | undefined,
-    deadline: RequestDeadline | undefined
-  ): Record<string, string> {
+  private getPropagationHeaders(context: RequestContext | undefined): Record<string, string> {
     const headers: Record<string, string> = {}
 
     if (context?.[TRACEID_HEADER]) {
       headers[TRACEID_HEADER] = context[TRACEID_HEADER]
-    }
-
-    if (deadline) {
-      headers[REQUEST_DEADLINE_HEADER] = String(deadline.expiresAt)
     }
 
     if (this.requestConfig.propagateAuth && context?.authorization) {
@@ -582,7 +591,20 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     return headers
   }
 
-  private convertToApiException(error: unknown, duration: number): BaseException {
+  private convertToApiException(error: unknown, duration: number, isCancelled = false): BaseException {
+    if (isCancelled) {
+      return new ApiRequestCancelledException({
+        message: 'Request was cancelled',
+        metadata: {
+          context: this.constructor.name,
+          duration,
+          url: this.requestConfig.url,
+          method: this.requestConfig.method,
+          code: 'REQUEST_CANCELLED'
+        }
+      })
+    }
+
     if (error instanceof CircuitOpenError) {
       return new ApiServiceUnavailableException({
         message: error.message,
@@ -610,8 +632,16 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     )
     const message = AxiosUtils.extractErrorMessage(axiosError)
 
+    // 401/403 with a propagated user token: the client needs to know to re-authenticate.
+    // Without propagateAuth, or without a user token in the context, these are our own
+    // dependency credentials being invalid/expired -> 503.
+    const requestContext = RequestContextStore.getCurrent()
+    const sentUserToken = this.requestConfig.propagateAuth && Boolean(requestContext?.authorization)
+    const keepAuthStatus = sentUserToken && [401, 403].includes(upstreamStatus)
+    const status = keepAuthStatus ? upstreamStatus : (UPSTREAM_STATUS_TRANSLATION[upstreamStatus] ?? upstreamStatus)
+
     return exceptionFromStatus({
-      status: UPSTREAM_STATUS_TRANSLATION[upstreamStatus] ?? upstreamStatus,
+      status,
       message,
       metadata: {
         context: this.constructor.name,
@@ -619,7 +649,13 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
         url: this.requestConfig.url,
         method: this.requestConfig.method,
         upstreamStatus,
-        cause: { ...axiosError, config: undefined, response: undefined, request: undefined },
+        cause: {
+          code: axiosError.code,
+          message: axiosError.message,
+          status: axiosError.response?.status,
+          statusText: axiosError.response?.statusText,
+          curl: axiosError.curl
+        },
         code: axiosError.code?.toString() ?? 'HTTP_DEPENDENCY_ERROR'
       }
     })
@@ -628,7 +664,11 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
 
 // Upstream statuses that would mislead our own client if forwarded as is.
 // A dependency rate-limiting us means we are unavailable, not that our client is being limited.
+// 401/403 mean our credentials to the dependency are invalid/expired,
+// not that the caller's session is invalid (unless we propagate the user's token).
 const UPSTREAM_STATUS_TRANSLATION: Record<number, number> = {
+  [HttpStatus.UNAUTHORIZED]: ApiServiceUnavailableException.STATUS,
+  [HttpStatus.FORBIDDEN]: ApiServiceUnavailableException.STATUS,
   [HttpStatus.TOO_MANY_REQUESTS]: ApiServiceUnavailableException.STATUS
 }
 
