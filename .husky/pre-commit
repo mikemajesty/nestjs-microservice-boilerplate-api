@@ -10,5 +10,6 @@ npx jscpd ./src \
 --threshold 2 \
 --reporters console,silent,html \
 --output .jscpd
+git add .jscpd/jscpd-report.html
 
 echo '\nI Know What You Did Last Commit\n'

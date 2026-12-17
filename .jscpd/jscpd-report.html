@@ -79,7 +79,7 @@
           </div>
           <div class="stat-card stat-green">
             <h3>Total Lines of Code</h3>
-            <div class="val">19968</div>
+            <div class="val">19994</div>
           </div>
           <div class="stat-card stat-yellow">
             <h3>Number of Clones</h3>
@@ -112,7 +112,7 @@
             <tr>
               <td><a href="#typescript-clones">typescript</a></td>
               <td>216</td>
-              <td>19968</td>
+              <td>19994</td>
               <td>25</td>
               <td>321 (1.61%)</td>
               <td>1840 (1.90%)</td>
@@ -121,7 +121,7 @@
             <tr style="font-weight: 700;">
               <td>Total</td>
               <td>216</td>
-              <td>19968</td>
+              <td>19994</td>
               <td>25</td>
               <td>321 (1.61%)</td>
               <td>1840 (1.90%)</td>
@@ -1529,8 +1529,8 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              main.ts (Line 107:61 - Line 117:12),
-              main.ts (Line 126:56 - Line 135:10)
+              main.ts (Line 112:61 - Line 122:12),
+              main.ts (Line 131:56 - Line 140:10)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-19" onclick="toggle(this.dataset.code)">Show code</button>
@@ -1539,17 +1539,17 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">main.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">107
-108
-109
-110
-111
-112
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">112
 113
 114
 115
 116
-117</pre><pre class="code-text"><code class="language-typescript">    (request: FastifyRequest&#60;{ Querystring: LanguageQuery }&#62;, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
+117
+118
+119
+120
+121
+122</pre><pre class="code-text"><code class="language-typescript">    (request: FastifyRequest&#60;{ Querystring: LanguageQuery }&#62;, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
       if (isNoContentRoute(request.raw.url)) {
         reply.status(204).send()
         return done()
@@ -1564,16 +1564,16 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">main.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">126
-127
-128
-129
-130
-131
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">131
 132
 133
 134
-135</pre><pre class="code-text"><code class="language-typescript">  fastify.addHook(&#39;onRequest&#39;, (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
+135
+136
+137
+138
+139
+140</pre><pre class="code-text"><code class="language-typescript">  fastify.addHook(&#39;onRequest&#39;, (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
     if (isNoContentRoute(request.raw.url)) {
       reply.status(204).send()
       return done()
