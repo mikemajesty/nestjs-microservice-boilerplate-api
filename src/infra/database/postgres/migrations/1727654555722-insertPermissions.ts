@@ -1,3 +1,7 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/migration.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import { PermissionEntity } from '@/core/permission/entity/permission'
 import { UUIDUtils } from '@/utils/uuid'
 import { MigrationInterface, QueryDeepPartialEntity, QueryRunner } from 'typeorm'

@@ -1,18 +1,17 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter } from '@/infra/logger'
 import { IRoleCreate } from '@/modules/role/interfaces'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
-import type { RoleEntity} from '../../entity/role';
+import type { RoleEntity } from '../../entity/role'
 import { RoleEntitySchema, RoleExistsException } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
-import type { RoleCreateInput, RoleCreateOutput} from '../role-create';
+import type { RoleCreateInput, RoleCreateOutput } from '../role-create'
 import { RoleCreateSchema, RoleCreateUsecase } from '../role-create'
 
 describe(RoleCreateUsecase.name, () => {
@@ -43,7 +42,7 @@ describe(RoleCreateUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleCreateInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -54,12 +53,10 @@ describe(RoleCreateUsecase.name, () => {
     )
   })
 
-  const mock = new ZodMockSchema(RoleCreateSchema)
-  const input = mock.generate()
+  const input = Schema.mock(RoleCreateSchema).generate()
 
   test('when role exists, should expect an error', async () => {
-    const mock = new ZodMockSchema(RoleEntitySchema)
-    const role = mock.generate<RoleEntity>({
+    const role = Schema.mock(RoleEntitySchema).generate<RoleEntity>({
       overrides: {
         permissions: []
       }

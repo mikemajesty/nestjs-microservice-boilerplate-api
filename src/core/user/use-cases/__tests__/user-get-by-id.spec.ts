@@ -1,18 +1,17 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { IUserGetById } from '@/modules/user/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
-import type { UserGetByIdInput} from '../user-get-by-id';
+import type { UserGetByIdInput } from '../user-get-by-id'
 import { UserGetByIdUsecase } from '../user-get-by-id'
 
 describe(UserGetByIdUsecase.name, () => {
@@ -41,7 +40,7 @@ describe(UserGetByIdUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as UserGetByIdInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -58,16 +57,14 @@ describe(UserGetByIdUsecase.name, () => {
     await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(ApiNotFoundException)
   })
 
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
-  const roles = roleMock.generateMany(2, {
+  const roles = Schema.mock(RoleEntitySchema).generateMany(2, {
     overrides: {
       permissions: []
     },
     factory: (data) => new RoleEntity(data)
   })
 
-  const userMock = new ZodMockSchema(UserEntitySchema)
-  const user = userMock.generate({
+  const user = Schema.mock(UserEntitySchema).generate({
     overrides: {
       roles
     },

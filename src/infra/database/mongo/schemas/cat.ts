@@ -1,14 +1,14 @@
 /**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose'
 import mongoose, { Document, PaginateModel,Schema as MongooseSchema } from 'mongoose'
 import paginate from 'mongoose-paginate-v2'
 
 import { CatEntity } from '@/core/cat/entity/cat'
+import { MongoRepositoryModelSessionType } from '@/utils/mongoose'
 import { IMongoSchema } from '@/utils/types'
-
-export type CatDocument = Document & CatEntity
 
 @Schema({
   collection: 'cats',
@@ -17,7 +17,7 @@ export type CatDocument = Document & CatEntity
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class Cat implements IMongoSchema<CatDocument> {
+export class Cat implements IMongoSchema<CatMongoModel> {
   @Prop({ type: String })
   _id!: string
 
@@ -33,11 +33,11 @@ export class Cat implements IMongoSchema<CatDocument> {
   @Prop({ type: Date, default: null })
   deletedAt!: Date
 
-  repository(connection: mongoose.Connection): PaginateModel<CatDocument> {
-    type Model = PaginateModel<CatDocument>
-
-    const repository = connection.model<CatDocument, Model>(this.constructor.name, CatSchema as MongooseSchema)
-    return repository
+  repository(connection: mongoose.Connection): CatMongoModelRepository {
+    return connection.model<CatMongoModel, PaginateModel<CatMongoModel>>(
+      this.constructor.name,
+      CatSchema as MongooseSchema
+    )
   }
 }
 
@@ -59,3 +59,6 @@ CatSchema.virtual('id').get(function () {
 })
 
 export { CatSchema }
+
+export type CatMongoModel = Document & CatEntity
+export type CatMongoModelRepository = MongoRepositoryModelSessionType<PaginateModel<CatMongoModel>>

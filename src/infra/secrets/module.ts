@@ -1,3 +1,7 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/secrets.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 
@@ -5,8 +9,8 @@ import { ApiInternalServerException } from '@/utils/exception'
 import { ZodException, ZodExceptionIssue } from '@/utils/schema'
 
 import { ISecretsAdapter } from './adapter'
-import { SecretsSchema } from './schema'
 import { SecretsService } from './service'
+import { SecretsSchema } from './types'
 
 @Module({
   imports: [

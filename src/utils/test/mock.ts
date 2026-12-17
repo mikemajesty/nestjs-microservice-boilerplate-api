@@ -1,12 +1,11 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/mock.md
  */
-import { PermissionEntitySchema } from '@/core/permission/entity/permission'
 import { ICacheAdapter } from '@/infra/cache'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { IDataBaseAdapter } from '@/infra/database'
+import { IDatabaseAdapter } from '@/infra/database'
 import { IDistributedLockAdapter } from '@/infra/distributed-lock'
-import { IEmailAdapter, SendEmailOutput } from '@/infra/email'
+import { EmailSendOutput, IEmailAdapter } from '@/infra/email'
 import { IHttpAdapter, IHttpBuilder } from '@/infra/http'
 import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '@/infra/idempotency/adapter'
 import { AppHttpLogger, ILoggerAdapter } from '@/infra/logger'
@@ -14,13 +13,10 @@ import { IRepository } from '@/infra/repository'
 import { ISecretsAdapter } from '@/infra/secrets'
 import { EnvEnum } from '@/infra/secrets/types'
 import { faker } from '@faker-js/faker'
-import { MockOptions, ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { SpanStatus } from '@opentelemetry/api'
 import { IEntity } from '../domain'
 import { ApiTracingInput, TracingType, UserRequest } from '../request'
 import { TestUtils } from './utils'
-
-export { MockOptions, ZodMockSchema }
 
 export class MockUtils {
   static faker: typeof faker = faker
@@ -29,7 +25,7 @@ export class MockUtils {
 
   static ObjectId = () => faker.string.hexadecimal({ length: 24, casing: 'lower', prefix: '' })
 
-  static Date = () => faker.date.past()
+  static Date = () => faker.date.future()
 
   static ISODate = () => faker.date.past().toISOString()
 
@@ -63,10 +59,6 @@ export class MockUtils {
     }
   }
 
-  static PermissionName(): string {
-    return PermissionEntitySchema.pick({ name: true }).parse({ name: 'name:permission' }).name
-  }
-
   static User = (): UserRequest => {
     const user: UserRequest = { email: 'test', name: 'test', id: this.UUID(), sid: this.UUID() }
     return user
@@ -98,6 +90,7 @@ export class MockInfraUtils {
       warn: TestUtils.mockReturnValue(),
       ...input
     }
+
     return AssumeComplete<ILoggerAdapter>(mock)
   }
 
@@ -148,21 +141,21 @@ export class MockInfraUtils {
 
   static Email = (input?: MockInfraInput<IEmailAdapter>): MockInfraOutput<IEmailAdapter> => {
     const mock: IEmailAdapter = {
-      send: TestUtils.mockResolvedValue<SendEmailOutput>(),
+      send: TestUtils.mockResolvedValue<EmailSendOutput>(),
       ...input
     }
 
     return AssumeComplete<IEmailAdapter>(mock)
   }
 
-  static Database = (input?: MockInfraInput<IDataBaseAdapter>): MockInfraOutput<IDataBaseAdapter> => {
-    const mock: IDataBaseAdapter = {
+  static Database = (input?: MockInfraInput<IDatabaseAdapter>): MockInfraOutput<IDatabaseAdapter> => {
+    const mock: IDatabaseAdapter = {
       getConnection: TestUtils.mockImplementation(),
       getDatabase: TestUtils.mockImplementation(),
       ...input
     }
 
-    return AssumeComplete<IDataBaseAdapter>(mock)
+    return AssumeComplete<IDatabaseAdapter>(mock)
   }
 
   static Cache = (input?: MockInfraInput<ICacheAdapter>): MockInfraOutput<ICacheAdapter> => {
@@ -181,9 +174,4 @@ export class MockInfraUtils {
     }
     return AssumeComplete<ICacheAsideAdapter>(mock)
   }
-}
-
-export type MockUtilsLoggerInput = {
-  enableAllLogger?: boolean
-  enableErrorLogger?: boolean
 }

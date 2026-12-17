@@ -1,22 +1,28 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import { Injectable } from '@nestjs/common'
 import Redis, { ChainableCommander } from 'ioredis'
 
-import { ErrorType, ILoggerAdapter } from '@/infra/logger'
-import { WithErrorContext } from '@/utils/decorators'
+import type { ErrorType } from '@/infra/logger'
+import { ILoggerAdapter } from '@/infra/logger'
+import { ValidateSchema, WithErrorContext } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { AnyType } from '@/utils/types'
+import type { AnyType } from '@/utils/types'
 
 import { ICacheAdapter } from '../adapter'
-import { CacheMemorySetType } from '../memory'
-import { CacheEvalInput, CacheKeyArgument, CacheKeyValue, CacheSetConfigInput, CacheSetNXInput } from '../types'
-import { CacheRedisKeyArgument, CacheRedisSetConfigInput, CacheRedisValueArgument } from './types'
-
-export const CacheSetNXInputSchema = Schema.object({
-  key: Schema.string(),
-  value: Schema.string(),
-  ttlSeconds: Schema.number().positive()
-})
+import type { CacheEvalInput, CacheKeyArgument, CacheKeyValue, CacheSetIfAbsentInput, CacheSetItem } from '../types'
+import {
+  CacheEvalSchema,
+  CacheKeyArgumentSchema,
+  CacheKeyValueSchema,
+  CacheSetIfAbsentSchema,
+  CacheSetItemSchema
+} from '../types'
+import type { CacheRedisKeyArgument, CacheRedisSetInput, CacheRedisValueArgument } from './types'
+import { CacheRedisKeyArgumentSchema, CacheRedisSetSchema, CacheRedisValueArgumentSchema } from './types'
 
 @Injectable()
 export class CacheRedisService implements ICacheAdapter<Redis> {
@@ -29,15 +35,15 @@ export class CacheRedisService implements ICacheAdapter<Redis> {
     this.client = client
   }
 
-  async mSet<TSet extends CacheMemorySetType = CacheMemorySetType>(model: TSet[] = []): Promise<boolean> {
-    if (model.length === 0) return true
+  @ValidateSchema(Schema.array(CacheSetItemSchema))
+  async mSet(items: CacheSetItem[]): Promise<boolean> {
+    if (items.length === 0) return true
 
     const pipeline = this.client.pipeline()
 
-    for (const { key, val, ttl } of model) {
+    for (const { key, val, ttl } of items) {
       const serialized = typeof val === 'string' ? val : JSON.stringify(val)
-
-      if (ttl && ttl > 0) {
+      if (ttl != null && ttl > 0) {
         pipeline.set(key, serialized, 'EX', ttl)
       } else {
         pipeline.set(key, serialized)
@@ -48,20 +54,15 @@ export class CacheRedisService implements ICacheAdapter<Redis> {
     return results !== null && results.every(([err]) => err === null)
   }
 
-  async set<
-    TKey extends CacheRedisKeyArgument = CacheRedisKeyArgument,
-    TValue extends CacheRedisValueArgument = CacheRedisValueArgument,
-    TConf extends CacheSetConfigInput = CacheRedisSetConfigInput
-  >(key: TKey, value: TValue, config?: TConf): Promise<void> {
+  @ValidateSchema(CacheRedisSetSchema)
+  async set(input: CacheRedisSetInput): Promise<void> {
     const args: (string | number)[] = []
 
-    const options = config as CacheRedisSetConfigInput
-    if (options?.EX != null) args.push('EX', options.EX)
-    if (options?.PX != null) args.push('PX', options.PX)
-    if (options?.NX) args.push('NX')
-    if (options?.XX) args.push('XX')
+    const config = input.config
+    if (config && 'ttlSeconds' in config) args.push('EX', config.ttlSeconds)
+    if (config && 'ttlMilliseconds' in config) args.push('PX', config.ttlMilliseconds)
 
-    await this.client.call('SET', key as CacheRedisKeyArgument, value as CacheRedisValueArgument, ...args)
+    await this.client.call('SET', input.key, input.value, ...args)
   }
 
   async ping(): Promise<string> {
@@ -80,34 +81,35 @@ export class CacheRedisService implements ICacheAdapter<Redis> {
     }
   }
 
-  async hGet<TKey = CacheRedisKeyArgument, TArs = CacheRedisKeyArgument>(
-    key: TKey,
-    field: TArs
-  ): Promise<unknown | unknown[]> {
-    return await this.client.hget(key as string, field as string)
+  @ValidateSchema(CacheRedisKeyArgumentSchema, CacheRedisKeyArgumentSchema)
+  async hGet(key: CacheRedisKeyArgument, field: CacheRedisKeyArgument): Promise<string | null> {
+    return this.client.hget(key, field)
   }
 
-  async hSet<TKey = CacheRedisKeyArgument, TField = CacheRedisKeyArgument, TValue = CacheRedisValueArgument>(
-    key: TKey,
-    field: TField,
-    value: TValue
+  @ValidateSchema(CacheRedisKeyArgumentSchema, CacheRedisKeyArgumentSchema, CacheRedisValueArgumentSchema)
+  async hSet(
+    key: CacheRedisKeyArgument,
+    field: CacheRedisKeyArgument,
+    value: CacheRedisValueArgument
   ): Promise<number> {
-    return await this.client.hset(key as string, field as string, value as CacheRedisValueArgument)
+    return this.client.hset(key, field, value)
   }
 
-  async hGetAll(key: CacheKeyArgument): Promise<unknown | unknown[]> {
-    return await this.client.hgetall(key)
+  @ValidateSchema(CacheRedisKeyArgumentSchema)
+  async hGetAll(key: CacheRedisKeyArgument): Promise<Record<string, string>> {
+    return this.client.hgetall(key)
   }
 
-  async mGet<T = string>(keys: CacheKeyArgument[]): Promise<(T | null)[]> {
-    if (!keys?.length) return []
-    const values = await this.client.mget(...keys)
-    return values.map((v) => (v === undefined ? null : v)) as (T | null)[]
+  @ValidateSchema(Schema.array(CacheKeyArgumentSchema))
+  async mGet(keys: CacheKeyArgument[]): Promise<(string | null)[]> {
+    if (keys.length === 0) return []
+    return this.client.mget(...keys)
   }
 
-  async getTtl(key: CacheRedisKeyArgument): Promise<number | undefined> {
-    const ttl = await this.client.ttl(key)
-    return ttl >= 0 ? ttl : undefined
+  @ValidateSchema(CacheKeyArgumentSchema)
+  async getTtl(key: CacheKeyArgument): Promise<number | undefined> {
+    const ttlMilliseconds = await this.client.pttl(key)
+    return ttlMilliseconds >= 0 ? ttlMilliseconds : undefined
   }
 
   @WithErrorContext()
@@ -130,17 +132,16 @@ export class CacheRedisService implements ICacheAdapter<Redis> {
     return this.client
   }
 
+  @ValidateSchema(CacheRedisKeyArgumentSchema)
   async get(key: CacheRedisKeyArgument): Promise<string | null> {
     return this.client.get(key)
   }
 
-  async del(key: CacheKeyArgument | CacheKeyArgument[]): Promise<void> {
-    if (Array.isArray(key)) {
-      if (key.length === 0) return
-      await this.client.del(...key)
-      return
-    }
-    await this.client.del(key)
+  @ValidateSchema(Schema.union([CacheKeyArgumentSchema, Schema.array(CacheKeyArgumentSchema)]))
+  async del(key: CacheKeyArgument | CacheKeyArgument[]): Promise<boolean> {
+    if (Array.isArray(key) && key.length === 0) return false
+    const deleted = Array.isArray(key) ? await this.client.del(...key) : await this.client.del(key)
+    return deleted > 0
   }
 
   async multiExec(commands: Array<[string, ...AnyType[]]>): Promise<void> {
@@ -170,30 +171,36 @@ export class CacheRedisService implements ICacheAdapter<Redis> {
     }
   }
 
-  async setMulti(redisList: CacheKeyValue[]): Promise<void> {
-    if (!redisList?.length) return
+  @ValidateSchema(Schema.array(CacheKeyValueSchema))
+  async setMulti(values: CacheKeyValue[]): Promise<void> {
+    if (values.length === 0) return
 
     const multi: ChainableCommander = this.client.multi()
-    for (const model of redisList) {
-      multi.set(model.key, model.value as CacheRedisValueArgument)
+    for (const { key, value } of values) {
+      multi.set(key, value)
     }
     await multi.exec()
   }
 
-  async pExpire(key: CacheKeyArgument, milliseconds: number): Promise<void> {
-    await this.client.pexpire(key, milliseconds)
+  @ValidateSchema(CacheKeyArgumentSchema, Schema.number().int().positive())
+  async pExpire(key: CacheKeyArgument, milliseconds: number): Promise<boolean> {
+    return (await this.client.pexpire(key, milliseconds)) === 1
   }
 
-  async has(key: string | number): Promise<boolean> {
+  @ValidateSchema(CacheKeyArgumentSchema)
+  async has(key: CacheKeyArgument): Promise<boolean> {
     const exists = await this.client.exists(String(key))
     return exists > 0
   }
 
-  async setNX({ key, value, ttlSeconds }: CacheSetNXInput): Promise<boolean> {
+  @ValidateSchema(CacheSetIfAbsentSchema)
+  @WithErrorContext()
+  async setIfAbsent({ key, value, ttlSeconds }: CacheSetIfAbsentInput): Promise<boolean> {
     const result = await this.client.set(key, value, 'EX', ttlSeconds, 'NX')
     return result === 'OK'
   }
 
+  @ValidateSchema(CacheEvalSchema)
   @WithErrorContext()
   async eval({ script, keys, args }: CacheEvalInput): Promise<unknown> {
     return this.client.eval(script, keys.length, ...keys, ...args)

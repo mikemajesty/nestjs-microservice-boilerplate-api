@@ -1,0 +1,93 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
+ */
+import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common'
+import type { SchedulerRegistry } from '@nestjs/schedule'
+
+import type { ILoggerAdapter } from '@/infra/logger'
+import { ApiInternalServerException } from '@/utils/exception'
+import { type InferSchema, Schema } from '@/utils/schema'
+
+import type { ITransactionalOutboxSweeperAdapter } from './adapter'
+
+/** With `0` or `NaN`, `setInterval` fires every ~1ms. */
+export const TransactionalOutboxSweeperServiceConfigSchema = Schema.object({
+  intervalMs: Schema.number().int().positive(),
+  dbConnectionName: Schema.string().trim().min(1)
+}).strict()
+
+export type TransactionalOutboxSweeperServiceConfig = InferSchema<typeof TransactionalOutboxSweeperServiceConfigSchema>
+
+/**
+ * Schedules the outbox sweeper on a fixed interval.
+ *
+ * Runs never overlap: a tick that fires while a sweep is in progress is
+ * skipped. On shutdown, the interval is cleared and the in-flight sweep is
+ * awaited, so it does not fail against a closing database connection.
+ */
+export class TransactionalOutboxSweeperService implements OnModuleInit, OnModuleDestroy {
+  private readonly intervalName: string
+
+  private readonly intervalMs: number
+
+  private inFlight: Promise<void> | null = null
+
+  private stopped = false
+
+  constructor(
+    private readonly sweeper: ITransactionalOutboxSweeperAdapter,
+    private readonly logger: ILoggerAdapter,
+    private readonly scheduler: SchedulerRegistry,
+    config: TransactionalOutboxSweeperServiceConfig
+  ) {
+    const { intervalMs, dbConnectionName } = TransactionalOutboxSweeperServiceConfigSchema.parse(config)
+    this.intervalMs = intervalMs
+    this.intervalName = `transactional-outbox-sweeper:${dbConnectionName}`
+  }
+
+  onModuleInit(): void {
+    const interval = setInterval(() => this.tick(), this.intervalMs)
+    interval.unref()
+    this.scheduler.addInterval(this.intervalName, interval)
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    this.stopped = true
+    this.scheduler.deleteInterval(this.intervalName)
+    await this.inFlight
+  }
+
+  private tick(): void {
+    if (this.inFlight || this.stopped) return
+
+    this.inFlight = this.runOnce().finally(() => {
+      this.inFlight = null
+    })
+  }
+
+  private async runOnce(): Promise<void> {
+    try {
+      let total = 0
+      let batch: number
+
+      do {
+        batch = (await this.sweeper.sweepExhausted()).length
+        total += batch
+      } while (batch === this.sweeper.batchSize && !this.stopped)
+
+      if (total > 0) {
+        this.logger.warn({
+          message: `outbox sweeper moved ${total} event(s) to FAILED/EXHAUSTED`,
+          metadata: { code: 'OUTBOX_SWEEPER_SWEPT', count: total }
+        })
+      }
+    } catch (error) {
+      this.logger.error(
+        new ApiInternalServerException({
+          message: 'outbox sweeper failed',
+          metadata: { cause: error, code: 'OUTBOX_SWEEPER_FAILED' }
+        })
+      )
+    }
+  }
+}

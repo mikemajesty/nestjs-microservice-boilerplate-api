@@ -46,7 +46,7 @@ export const BaseEntity = <T>() => {
     }
 
     deactivate(): this {
-      Object.assign(this, { deletedAt: DateUtils.now() })
+      Object.assign(this, { deletedAt: DateUtils.currentDate() })
       this.touch()
       return this
     }
@@ -96,13 +96,13 @@ export const BaseEntity = <T>() => {
     }
 
     ensureTimestamps(): void {
-      const now = DateUtils.now({ type: 'js' }) as Date
+      const now = DateUtils.currentDate()
       if (this.createdAt === undefined) Object.assign(this, { createdAt: now })
       if (this.updatedAt === undefined) Object.assign(this, { updatedAt: now })
     }
 
     touch(): void {
-      Object.assign(this, { updatedAt: DateUtils.now({ type: 'js' }) })
+      Object.assign(this, { updatedAt: DateUtils.currentDate() })
     }
 
     set<K extends keyof EntityKeys<T>>(key: K, value: EntityKeys<T>[K] | undefined | null): this {
@@ -145,7 +145,7 @@ export const BaseEntity = <T>() => {
     addEvent<R>(event: AddEventInput<R>): void {
       const domainEvent: DomainEvent<R> = {
         ...event,
-        occurredAt: DateUtils.now()
+        occurredAt: DateUtils.currentDate()
       }
       eventsMap.get(this)!.push(domainEvent)
     }
@@ -169,8 +169,8 @@ export const BaseEntity = <T>() => {
 
 export interface IEntity {
   readonly id: string
-  readonly createdAt?: Date | null
-  readonly updatedAt?: Date | null
+  readonly createdAt?: Date
+  readonly updatedAt?: Date
   readonly deletedAt?: Date | null
   toData(): unknown
 }

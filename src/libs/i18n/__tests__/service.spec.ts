@@ -1,0 +1,36 @@
+import type { I18nService as Service } from 'nestjs-i18n'
+
+import { Locale } from '@/utils/locale'
+
+import type { I18nTranslations } from '../languages/i18n.generated'
+import { I18nService } from '../service'
+
+describe(I18nService.name, () => {
+  const translate = jest.fn()
+  const service = new I18nService({ translate } as unknown as Service<I18nTranslations>)
+
+  beforeEach(() => {
+    translate.mockReset()
+    translate.mockReturnValue('Hola')
+  })
+
+  afterEach(() => {
+    Locale.setDefault('en-US')
+  })
+
+  test.each([
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es-ES', 'es']
+  ] as const)('uses the request locale %s as translation language %s', (locale, language) => {
+    Locale.run(locale, () => service.translate({ key: 'info.HELLO' }))
+
+    expect(translate).toHaveBeenCalledWith('info.HELLO', { returnObjects: true, lang: language })
+  })
+
+  test('uses an explicitly provided translation language over the request locale', () => {
+    Locale.run('es-ES', () => service.translate({ key: 'info.HELLO', options: { lang: 'pt' } }))
+
+    expect(translate).toHaveBeenCalledWith('info.HELLO', { lang: 'pt', returnObjects: true })
+  })
+})

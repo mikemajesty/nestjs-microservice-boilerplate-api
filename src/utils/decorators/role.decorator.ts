@@ -3,7 +3,7 @@
  */
 import { SetMetadata } from '@nestjs/common'
 
-import type { PermissionEntity} from '@/core/permission/entity/permission';
+import type { PermissionEntity } from '@/core/permission/entity/permission'
 import { PermissionEntitySchema } from '@/core/permission/entity/permission'
 
 import { ApiInternalServerException } from '../exception'

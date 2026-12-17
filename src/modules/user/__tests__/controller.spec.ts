@@ -12,10 +12,10 @@ import type { RoleEnum } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import type { UserChangePasswordInput } from '@/core/user/use-cases/user-change-password'
-import type { UserCreateInput, UserCreateOutput } from '@/core/user/use-cases/user-create'
+import { type UserCreateOutput,UserCreateSchema } from '@/core/user/use-cases/user-create'
 import type { UserGetByIdOutput } from '@/core/user/use-cases/user-get-by-id'
 import type { UserListOutput } from '@/core/user/use-cases/user-list'
-import type { UserUpdateInput, UserUpdateOutput } from '@/core/user/use-cases/user-update'
+import { type UserUpdateOutput,UserUpdateSchema } from '@/core/user/use-cases/user-update'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
@@ -24,6 +24,7 @@ import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import type { UserRequest } from '@/utils/request'
+import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
@@ -166,17 +167,16 @@ describe(UserController.name, () => {
   })
 
   it(`/POST /v1/users`, async () => {
-    const user: UserCreateInput = {
-      name: MockUtils.faker.person.fullName(),
-      email: MockUtils.faker.internet.email(),
-      password: MockUtils.faker.internet.password(),
-      roles: userFixture.entity.roles.map((r) => r.name) as RoleEnum[]
-    }
+    const input = Schema.mock(UserCreateSchema).generate({
+      overrides: {
+        roles: userFixture.entity.roles.map((r) => r.name) as RoleEnum[]
+      }
+    })
 
     const response = await request(app.getHttpServer())
       .post('/users')
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(user)
+      .send(input)
       .expect(201)
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserCreateOutput>('id'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserCreateOutput>('created'), true)
@@ -205,15 +205,15 @@ describe(UserController.name, () => {
   })
 
   it(`/PUT /v1/users/:id`, async () => {
-    const body = { name: 'Updated Name' } as UserUpdateInput
+    const input = Schema.mock(UserUpdateSchema).generate()
     const user = userFixture.entity
     const response = await request(app.getHttpServer())
       .put(`/users/${user.id}`)
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(body)
+      .send(input)
       .expect(200)
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserUpdateOutput>('id'), user.id)
-    expect(response.body).toHaveProperty(TestUtils.nameOf<UserUpdateOutput>('name'), body.name)
+    expect(response.body).toHaveProperty(TestUtils.nameOf<UserUpdateOutput>('name'), input.name)
   })
 
   it(`/PUT /v1/users/:id not found`, async () => {

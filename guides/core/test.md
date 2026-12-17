@@ -82,10 +82,10 @@ await TestUtils.expectZodError(
 )
 ```
 
-Import `ZodExceptionIssue` from `@/utils/schema`; import `TestUtils`,
-`MockUtils`, and `ZodMockSchema` from `@/utils/test`. Match issue order and
-messages to the actual schema. If exact wording is not part of the contract,
-use a message matcher but still assert the expected field paths.
+Import `ZodExceptionIssue` and `Schema` from `@/utils/schema`; import
+`TestUtils` and `MockUtils` from `@/utils/test`. Match issue order and messages
+to the actual schema. If exact wording is not part of the contract, use a
+message matcher but still assert the expected field paths.
 
 `expectZodError` fails if the callback completes without throwing and
 rethrows errors that are not Zod errors. It reports the first segment of each
@@ -93,13 +93,13 @@ issue path; see [TestUtils](../tests/utils.md).
 
 ## Valid inputs and entity fixtures
 
-Use `ZodMockSchema` from `@/utils/test` to generate valid input from the same
+Use `Schema` from `@/utils/schema` to generate valid input from the same
 schema used by `@ValidateSchema`. This is the standard for valid `core`
 use-case inputs, especially when schemas contain many fields. Use `overrides`
 for values that drive the scenario:
 
 ```typescript
-const input = new ZodMockSchema(CatCreateSchema).generate({
+const input = Schema.mock(CatCreateSchema).generate({
   overrides: { name: 'Milo' }
 })
 
@@ -114,7 +114,7 @@ needs actual entity methods; use `generateMany` for collections and `.clone()`
 when independent entity instances are needed:
 
 ```typescript
-const entity = new ZodMockSchema(CatEntitySchema).generate({
+const entity = Schema.mock(CatEntitySchema).generate({
   factory: (data) => new CatEntity(data)
 })
 ```
@@ -133,4 +133,4 @@ business edge cases for each use case. The coverage configuration targets
 adding assertions that do not verify behavior.
 
 See [Test Standards](../tests/standards.md), [TestUtils](../tests/utils.md),
-and [MockUtils/ZodMockSchema](../tests/mock.md).
+and [MockUtils/Schema.mock](../tests/mock.md).

@@ -7,6 +7,7 @@ import { IUserRepository } from '@/core/user/repository/user'
 import { LoginUsecase } from '@/core/user/use-cases/user-login'
 import { RefreshTokenUsecase } from '@/core/user/use-cases/user-refresh-token'
 import { HttpModule } from '@/infra/http'
+import { LoggerModule } from '@/infra/logger'
 import { SecretsModule } from '@/infra/secrets'
 import { ISessionAdapter, SessionLibModule } from '@/libs/session'
 import { TokenLibModule } from '@/libs/token'
@@ -16,7 +17,7 @@ import { LoginController } from './controller'
 import { ILogin, IRefreshToken } from './interfaces'
 
 @Module({
-  imports: [TokenLibModule, SessionLibModule, UserModule, SecretsModule, HttpModule],
+  imports: [TokenLibModule, SessionLibModule, UserModule, SecretsModule, LoggerModule, HttpModule],
   controllers: [LoginController],
   providers: [
     {

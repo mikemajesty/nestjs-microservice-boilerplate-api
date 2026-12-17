@@ -107,7 +107,7 @@ src/infra/email/
 ### 1️⃣ Emit Event (in Use Case)
 
 ```typescript
-import { SendEmailInput } from '@/infra/email'
+import { EmailSendInput } from '@/infra/email'
 import { IEventAdapter } from '@/libs/event'
 import { EventNameEnum } from '@/libs/event/types'
 
@@ -121,7 +121,7 @@ export class UserCreateUsecase implements IUsecase {
     const user = await this.userRepository.create(entity.toData())
 
     // ✅ Fires event and returns immediately
-    this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
+    this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
       email: input.email,
       subject: 'Welcome',
       template: 'welcome',        // Name of .handlebars file
@@ -144,7 +144,7 @@ export class EmailService implements IEmailAdapter {
     private readonly transporter: Transporter<SMTPTransport.SentMessageInfo>
   ) {}
 
-  async send(input: SendEmailInput): Promise<SendEmailOutput> {
+  async send(input: EmailSendInput): Promise<EmailSendOutput> {
     // 1. Reads template from filesystem
     const source = fs.readFileSync(
       path.join(__dirname, `/templates/${input.template}.handlebars`), 
@@ -173,7 +173,7 @@ export class EmailService implements IEmailAdapter {
 
   // 👇 This decorator listens to the event automatically
   @OnEvent(EventNameEnum.SEND_EMAIL)
-  async handleSendEmailEvent(payload: SendEmailInput) {
+  async handleSendEmailEvent(payload: EmailSendInput) {
     await this.send(payload)
     this.logger.info({ message: 'email sended successfully.' })
   }
@@ -222,18 +222,18 @@ sequenceDiagram
 ```typescript
 // adapter.ts
 export abstract class IEmailAdapter {
-  abstract send(input: SendEmailInput): Promise<SendEmailOutput>
+  abstract send(input: EmailSendInput): Promise<EmailSendOutput>
 }
 
 // Types
-export type SendEmailInput = {
+export type EmailSendInput = {
   subject: string
   email: string
   template: string
   payload: object
 }
 
-export type SendEmailOutput = SMTPTransport.SentMessageInfo
+export type EmailSendOutput = SMTPTransport.SentMessageInfo
 ```
 
 ---
@@ -286,7 +286,7 @@ EMAIL_FROM=noreply@yourapp.com
 
 ```typescript
 // src/core/user/use-cases/user-create.ts
-this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
+this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
   email: input.email,
   subject: 'Welcome',
   template: 'welcome',
@@ -299,7 +299,7 @@ this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
 
 ```typescript
 // src/core/reset-password/use-cases/reset-password-send-email.ts
-this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
+this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
   email: user.email,
   subject: 'Reset password',
   template: 'reque-reset-password',
@@ -315,7 +315,7 @@ this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
 
 ```typescript
 // src/core/reset-password/use-cases/reset-password-confirm.ts
-this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
+this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
   email: user.email,
   subject: 'Password changed',
   template: 'reset-password',
@@ -346,7 +346,7 @@ this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
 ### 2️⃣ Emit event in use case
 
 ```typescript
-this.event.emit<SendEmailInput>(EventNameEnum.SEND_EMAIL, {
+this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
   email: customer.email,
   subject: 'Order Confirmed! 🎉',
   template: 'order-confirmation',

@@ -1,21 +1,28 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Injectable } from '@nestjs/common'
 import NodeCache from 'node-cache'
 
 import { ILoggerAdapter } from '@/infra/logger'
+import { ValidateSchema } from '@/utils/decorators'
 import { ApiNotImplementedException } from '@/utils/exception'
+import { Schema } from '@/utils/schema'
+import { AnyType } from '@/utils/types'
 
 import { ICacheAdapter } from '../adapter'
-import { CacheRedisKeyArgument } from '../redis/types'
-import { CacheSetConfigInput } from '../types'
-import {
-  CacheMemoryKeyArgument,
-  CacheMemorySetConfigInput,
-  CacheMemorySetType,
-  CacheMemoryValueArgument
-} from './types'
+import type {
+  CacheEvalInput,
+  CacheKeyArgument,
+  CacheKeyValue,
+  CacheSetIfAbsentInput,
+  CacheSetItem,
+  CacheValueArgument
+} from '../types'
+import { CacheKeyArgumentSchema, CacheSetItemSchema } from '../types'
+import type { CacheMemoryConnectConfigInput, CacheMemoryKeyArgument, CacheMemorySetInput } from './types'
+import { CacheMemoryConnectConfigSchema, CacheMemorySetSchema } from './types'
 
 @Injectable()
 export class CacheMemoryService implements ICacheAdapter<NodeCache> {
@@ -23,12 +30,17 @@ export class CacheMemoryService implements ICacheAdapter<NodeCache> {
 
   constructor(private readonly logger: ILoggerAdapter) {}
 
-  getTtl(key: CacheRedisKeyArgument): number | undefined {
-    return this.client.getTtl(key as CacheMemoryKeyArgument)
+  @ValidateSchema(CacheKeyArgumentSchema)
+  getTtl(key: CacheKeyArgument): number | undefined {
+    const expiresAt = this.client.getTtl(this.toMemoryKey(key))
+    if (expiresAt === undefined || expiresAt === 0) return undefined
+    return Math.max(0, expiresAt - Date.now())
   }
 
-  connect(config?: NodeCache.Options): NodeCache {
-    this.client = new NodeCache(config || { stdTTL: 3600, checkperiod: 3600 })
+  @ValidateSchema(CacheMemoryConnectConfigSchema.optional())
+  connect(config?: CacheMemoryConnectConfigInput): NodeCache {
+    const options = config === undefined ? { stdTTL: 3600, checkperiod: 3600 } : config
+    this.client = new NodeCache(options)
     this.logger.log('🎯 cacheMemory connected!')
     return this.client
   }
@@ -37,84 +49,111 @@ export class CacheMemoryService implements ICacheAdapter<NodeCache> {
     return 'PONG'
   }
 
-  mSet<TSet extends CacheMemorySetType = CacheMemorySetType>(model: TSet[]): boolean {
-    return this.client.mset(model)
+  @ValidateSchema(Schema.array(CacheSetItemSchema))
+  mSet(items: CacheSetItem[]): boolean {
+    const serializedItems = items.map(({ key, val, ttl }) => ({
+      key,
+      val: typeof val === 'string' ? val : JSON.stringify(val),
+      ttl
+    }))
+    return this.client.mset(serializedItems)
   }
 
-  mGet(keys: CacheRedisKeyArgument[]): (string | null)[] {
-    const stringKeys = keys.map((key) => key.toString())
+  @ValidateSchema(Schema.array(CacheKeyArgumentSchema))
+  mGet(keys: CacheKeyArgument[]): (string | null)[] {
+    const stringKeys = keys.map((key) => this.toMemoryKey(key))
     const result = this.client.mget(stringKeys)
-    return stringKeys.map((key) => (result[key] as string) ?? null)
+    return stringKeys.map((key) => (result[key] as string | undefined) ?? null)
   }
 
-  has(key: string | number): boolean {
-    return this.client.has(key)
+  @ValidateSchema(CacheKeyArgumentSchema)
+  has(key: CacheKeyArgument): boolean {
+    return this.client.has(this.toMemoryKey(key))
   }
 
-  set<
-    TKey = CacheMemoryKeyArgument,
-    TValue = CacheMemoryValueArgument,
-    TConf extends CacheSetConfigInput = CacheMemorySetConfigInput
-  >(key: TKey, value: TValue, config?: TConf): void {
-    const options = config as CacheMemorySetConfigInput
-    this.client.set(key as CacheMemoryKeyArgument, value, options?.ttlSeconds as number)
+  @ValidateSchema(CacheMemorySetSchema)
+  set(input: CacheMemorySetInput): void {
+    const { key, value, config } = input
+    const memoryKey = this.toMemoryKey(key)
+    if (config?.ttlSeconds !== undefined) {
+      this.client.set(memoryKey, value, config.ttlSeconds)
+    } else {
+      this.client.set(memoryKey, value)
+    }
   }
 
-  del<TKey = CacheMemoryKeyArgument | CacheMemoryKeyArgument[]>(key: TKey | TKey[]): boolean {
+  @ValidateSchema(Schema.union([CacheKeyArgumentSchema, Schema.array(CacheKeyArgumentSchema)]))
+  del(key: CacheKeyArgument | CacheKeyArgument[]): boolean {
     if (Array.isArray(key)) {
       if (key.length === 0) return false
-
-      return !!this.client.del(key as CacheMemoryKeyArgument[])
+      return this.client.del(key.map((item) => this.toMemoryKey(item))) > 0
     }
 
-    return !!this.client.del(key as CacheMemoryKeyArgument)
+    return this.client.del(this.toMemoryKey(key)) > 0
   }
 
-  get<TKey = CacheMemoryKeyArgument>(key: TKey): string {
-    return this.client.get(key as CacheMemoryKeyArgument) as string
+  @ValidateSchema(CacheKeyArgumentSchema)
+  get(key: CacheKeyArgument): string | null {
+    const value = this.client.get(this.toMemoryKey(key))
+    return value === undefined ? null : (value as string)
   }
 
-  pExpire<TCache = CacheMemoryKeyArgument>(key: TCache, ttl: number): boolean {
-    return this.client.ttl(key as CacheMemoryKeyArgument, ttl)
+  @ValidateSchema(CacheKeyArgumentSchema, Schema.number().int().positive())
+  pExpire(key: CacheKeyArgument, milliseconds: number): boolean {
+    return this.client.ttl(this.toMemoryKey(key), milliseconds / 1000)
   }
 
-  hGet(): never {
-    throw this.throwError(`hGet`)
+  hGet(_key: CacheKeyArgument, _field: CacheKeyArgument): never {
+    void _key
+    void _field
+    throw this.throwError('hGet')
   }
 
-  hSet(): never {
-    throw this.throwError(`hSet`)
+  hSet(_key: CacheKeyArgument, _field: CacheKeyArgument, _value: CacheValueArgument): never {
+    void _key
+    void _field
+    void _value
+    throw this.throwError('hSet')
   }
 
-  hGetAll(): never {
-    throw this.throwError(`hGetAll`)
+  hGetAll(_key: CacheKeyArgument): never {
+    void _key
+    throw this.throwError('hGetAll')
   }
 
-  setMulti(): never {
-    throw this.throwError(`setMulti`)
+  setMulti(_values: CacheKeyValue[]): never {
+    void _values
+    throw this.throwError('setMulti')
   }
 
-  setNX(): never {
-    throw this.throwError(`setNX`)
+  setIfAbsent(_input: CacheSetIfAbsentInput): never {
+    void _input
+    throw this.throwError('setIfAbsent')
   }
 
-  eval(): never {
-    throw this.throwError(`eval`)
+  eval(_input: CacheEvalInput): never {
+    void _input
+    throw this.throwError('eval')
   }
 
-  multiExec(): never {
-    throw this.throwError(`multiExec`)
+  multiExec(_commands: Array<[string, ...AnyType[]]>): never {
+    void _commands
+    throw this.throwError('multiExec')
   }
 
-  throwError(method: string) {
+  private toMemoryKey(key: CacheKeyArgument | CacheMemoryKeyArgument): string {
+    return String(key)
+  }
+
+  private throwError(method: string): ApiNotImplementedException {
     return new ApiNotImplementedException({
       message: `${method} is not supported by ${this.constructor.name}`,
       metadata: {
-        code: `METHOD_NOT_IMPLEMENTED`,
+        code: 'METHOD_NOT_IMPLEMENTED',
         context: this.constructor.name,
         details: [
           `The ${method} operation requires backend features that are not available in an in-memory cache.`,
-          `node-cache stores plain key/value pairs and does not support atomic or structured commands.`,
+          'node-cache stores plain key/value pairs and does not support atomic or structured commands.',
           `Use the Redis (CacheRedisService) when ${method} is required.`
         ]
       }

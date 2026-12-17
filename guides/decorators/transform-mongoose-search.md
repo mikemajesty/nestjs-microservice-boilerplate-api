@@ -20,7 +20,7 @@ handling, formats, and special `id` mapping are unchanged.
 export class CatRepository {
   async paginate(input: CatListInput): Promise<CatListOutput> {
     const allowedFilterFields = ['name', 'breed', 'age']
-    const where: FilterQuery<CatDocument> = { 
+    const where: FilterQuery<CatMongoModel> = { 
       $or: [],
       $and: [],
       deletedAt: null

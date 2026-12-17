@@ -126,7 +126,7 @@ The pattern involves 3 layers:
 │  2. MODULE LAYER (src/modules/{entity}/repository.ts)                      │
 │     ┌─────────────────────────────────────────────────────────────────┐    │
 │     │  class CatRepository                                            │    │
-│     │    extends MongoRepository<CatDocument>  ◄── Database specific  │    │
+│     │    extends MongoRepository<CatMongoModel>  ◄── Database specific  │    │
 │     │    implements ICatRepository                                    │    │
 │     └─────────────────────────────────────────────────────────────────┘    │
 │                                    │                                        │
@@ -158,8 +158,8 @@ export abstract class ICatRepository extends IRepository<CatEntity> {
 ```typescript
 // src/modules/cat/repository.ts
 @Injectable()
-export class CatRepository extends MongoRepository<CatDocument, CatEntity> implements ICatRepository {
-  constructor(@InjectModel(Cat.name) readonly entity: MongoRepositoryModelSessionType<PaginateModel<CatDocument>>) {
+export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> implements ICatRepository {
+  constructor(@InjectModel(Cat.name) readonly entity: CatMongoModelRepository) {
     super(entity, CatEntity)
   }
 
@@ -180,9 +180,9 @@ export class CatRepository extends MongoRepository<CatDocument, CatEntity> imple
 {
   provide: ICatRepository,
   useFactory: async (connection: Connection) => {
-    type Model = mongoose.PaginateModel<CatDocument>
-    const repository: MongoRepositoryModelSessionType<PaginateModel<CatDocument>> =
-      connection.model<CatDocument, Model>(Cat.name, CatSchema as Schema)
+    type Model = mongoose.PaginateModel<CatMongoModel>
+    const repository: CatMongoModelRepository =
+      connection.model<CatMongoModel, Model>(Cat.name, CatSchema as Schema)
     repository.connection = connection
     return new CatRepository(repository)
   },
@@ -206,15 +206,13 @@ export class RoleRepository extends TypeORMRepository<Model, RoleEntity> impleme
     return this.applyPagination(input)
   }
 }
-
-type Model = RoleSchema & RoleEntity
 ```
 
 ```typescript
 // src/modules/role/module.ts
 {
   provide: IRoleRepository,
-  useFactory: (repository: Repository<RoleSchema & RoleEntity>) => {
+  useFactory: (repository: RolePostgresModelRepository) => {
     return new RoleRepository(repository)
   },
   inject: [new RoleSchema().repository()]
@@ -563,6 +561,61 @@ Find all documents with relations.
 ```typescript
 const users = await this.userRepository.findAllWithJoin({ status: 'active' }, { roles: true })
 ```
+
+## Fencing Tokens
+
+Use fencing tokens when a lock holder could pause past its lease and resume after another worker has acquired the lock. Every protected write must use `applyFencedUpdate`, which atomically compares the stored token with the supplied token, applies the patch, and stores that token. A direct write through the transaction handle bypasses the check.
+
+`updateWithFencingToken` can use either token source:
+
+- Omit the third argument and the repository allocates a token from its database sequence/counter. This is useful when fencing is managed entirely by the repository.
+- Pass the `bigint` returned by `tryAcquireLock` as the third argument to validate the Redis-issued token at the database. This connects the lock lease to the protected write.
+
+Do not mix database-generated and Redis-issued tokens on the same resource and fencing field; their independent sequences are not comparable. Use the same Redis lock key for all owners that can write that resource.
+
+```typescript
+const lock = await distributedLock.tryAcquireLock({ key: `order:${orderId}`, ttlSeconds: 30 })
+if (!lock) return
+
+try {
+  await orderRepository.updateWithFencingToken(
+    'fencingToken',
+    async ({ applyFencedUpdate }) => {
+      await applyFencedUpdate({ criteria: { id: orderId }, patch: { status: 'processed' } })
+    },
+    lock.fencingToken
+  )
+} finally {
+  await lock.release()
+}
+```
+
+If the criteria match no record, the repository throws `ApiNotFoundException`. If the record already accepted a newer token, it throws `ApiFencingTokenRejectedError`. Callback writes roll back on failure; generated database tokens and Redis tokens remain consumed, so gaps are expected.
+
+The PostgreSQL implementation uses a database sequence when no token is supplied. MongoDB uses a shared counter with majority write concern. When a token is supplied, both adapters skip their local counter and use the supplied `bigint`.
+
+## Optimistic Locking
+
+Optimistic locking prevents a write from silently replacing a newer update. The caller reads the entity's numeric version and supplies it as `expectedVersion`. PostgreSQL then compares that value and writes the patch plus the incremented version in one atomic `UPDATE`.
+
+The version must be a mapped, numeric, non-primary-key column. The criteria must identify the record; an empty criteria object is rejected. On conflict, the repository throws `ApiOptimisticLockRejectedError`, and the caller should reload the entity before retrying.
+
+The PostgreSQL implementation is available. The MongoDB implementation is not implemented yet.
+
+```typescript
+const user = await userRepository.findById(userId)
+if (!user) throw new ApiNotFoundException()
+
+await userRepository.updateWithOptimisticLock('version', async ({ applyOptimisticUpdate }) => {
+  await applyOptimisticUpdate({
+    criteria: { id: user.id },
+    expectedVersion: user.version,
+    patch: { name: updatedName }
+  })
+})
+```
+
+Each `applyOptimisticUpdate` call is individually atomic. Multiple calls in one callback are not an atomic batch; the method does not start a transaction.
 
 ### Update Operations
 

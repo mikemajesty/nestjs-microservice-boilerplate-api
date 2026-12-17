@@ -25,10 +25,49 @@ export class ExchangeRateService {
 
 Fifty requests asking for `USD` at the same moment trigger **one** HTTP call; all fifty get its result.
 
-| Method | What it does |
-|--------|--------------|
-| `run({ key, operation })` | Runs `operation`, or joins the one already running for `key` |
-| `forget(key)` | Releases `key` now: the next `run()` starts fresh; current waiters keep the old operation |
+| Method                                     | What it does                                                                              |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `run({ key, operation, signal? })`         | Runs `operation`, or joins the one already running for `key`                              |
+| `runDetailed({ key, operation, signal? })` | Same as `run()`, returning `{ value, joined }`                                            |
+| `forget(key)`                              | Releases `key` now: the next `run()` starts fresh; current waiters keep the old operation |
+
+---
+
+## `signal`: stop waiting without cancelling the others
+
+Each caller can pass its own `AbortSignal`. When it aborts, **that caller** rejects with
+`signal.reason`; the operation keeps running and the other waiters still receive its result. If the
+signal is already aborted, the call rejects without starting or joining an operation.
+
+With `@nestjs/resilience`, take the signal from `@Signal()` or `ResilienceContext.signal`, so a
+request's `@Timeout` only drops that request:
+
+```typescript
+getRate(currency: string, signal?: AbortSignal): Promise<number> {
+  return this.singleFlight.run({
+    key: `exchange-rate:${currency}`,
+    operation: () => this.http.get(`/rates/${currency}`),
+    signal
+  })
+}
+```
+
+**Do not pass a caller's signal into the shared operation.** The operation serves every waiter; if it
+uses the signal of the caller that started it, that caller's timeout cancels the work for everyone
+who joined. To bound the operation itself, give it its own timeout inside `operation`.
+
+Aborting does not release the key: calls that arrive afterwards still join the running operation.
+
+## `runDetailed`: started or joined
+
+`runDetailed` returns `{ value, joined }`. `joined` is `false` for the call that started the
+operation and `true` for calls that joined it. Use it for metrics or logs, such as counting how
+many calls deduplication saved:
+
+```typescript
+const { value, joined } = await this.singleFlight.runDetailed({ key, operation })
+if (joined) this.metrics.increment('exchange_rate.deduplicated')
+```
 
 ---
 
@@ -96,7 +135,8 @@ sees the old data, and becomes the one everyone joins.
   accident. Share the instance only when you want calls to be deduplicated together.
 - **Process-local.** With N instances of the application, up to N operations run at once. Deduplicating
   across instances needs a distributed lock.
-- **No timeout.** A stuck operation keeps all its waiters stuck. Bound it inside the operation.
+- **No timeout on the operation.** A stuck operation keeps waiters without a `signal` stuck. Each
+  caller can stop waiting with its own `signal`; to bound the operation itself, add a timeout inside it.
 
 ## Cautions
 
@@ -107,8 +147,9 @@ sees the old data, and becomes the one everyone joins.
   mutates it, the others see the change. Return immutable data or copy it before changing.
 - **One failure fails everyone at once.** A slow dependency that times out rejects all waiters together.
   That is usually what you want (one failed call instead of fifty), but expect error spikes in groups.
-- **A caller giving up does not cancel the work.** If one waiter's request is aborted, the operation keeps
-  running for the others.
+- **A caller giving up does not cancel the work.** When a waiter's `signal` aborts, only that waiter
+  rejects; the operation keeps running for the others. See
+  [`signal`](#signal-stop-waiting-without-cancelling-the-others).
 - **Writes can make an in-flight read stale.** Call `forget(key)` right after the write; see
   [`forget`: after a write](#forget-after-a-write).
 
@@ -121,9 +162,10 @@ sees the old data, and becomes the one everyone joins.
 
 ## Differences from Go
 
-| Go `singleflight.Group` | `SingleFlight` | Why |
-|-------------------------|----------------|-----|
-| `Do(key, fn)` returns `(v, err, shared)` | `run()` returns a `Promise` | Promises already carry value or error; `shared` had no use here |
-| `DoChan` | — | A `Promise` is already the async channel |
-| `Forget(key)` | `forget(key)` | Same semantics |
-| Panic in `fn` is re-panicked in every caller | A synchronous throw becomes a rejection for every caller | JS equivalent |
+| Go `singleflight.Group`                      | `SingleFlight`                                             | Why                                                                                                                                                                                  |
+| -------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Do(key, fn)` returns `(v, err, shared)`     | `run()` returns a `Promise`; `runDetailed()` adds `joined` | Promises already carry value or error. Go's `shared` is also `true` for the starter once others join; `joined` only marks the calls that joined, which is known when the call starts |
+| `DoChan`                                     | —                                                          | A `Promise` is already the async channel                                                                                                                                             |
+| `Forget(key)`                                | `forget(key)`                                              | Same semantics                                                                                                                                                                       |
+| Callers cannot stop waiting early            | `signal` per call                                          | A request timeout drops only that request, not the shared work                                                                                                                       |
+| Panic in `fn` is re-panicked in every caller | A synchronous throw becomes a rejection for every caller   | JS equivalent                                                                                                                                                                        |

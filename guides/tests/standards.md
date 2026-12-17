@@ -99,12 +99,12 @@ End-to-end tests use the route-oriented variant described in
 
 ### Generated data
 
-- **Any type inferred from a Zod schema is generated with `ZodMockSchema`**,
+- **Any type inferred from a Zod schema is generated with `Schema.mock`**,
   not written by hand. It builds every field automatically; only custom types
   the schema cannot describe need manual values:
 
   ```typescript
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
+  const roleMock = Schema.mock(RoleEntitySchema)
   const roles = roleMock.generateMany(2, {
     overrides: {
       permissions: []
@@ -172,9 +172,9 @@ target. Cover validation, each dependency result that changes the flow
 
 ### Running
 
-Run one suite with `npm test -- --runInBand path/to/file.spec.ts`.
-`test/initialization.ts` checks Docker for every suite, so Docker must be
-running even for unit tests.
+Run unit tests with `npm run test:unit`, integration tests with
+`npm run test:integration`, or E2E tests with `npm run test:e2e`. The
+integration and E2E commands check that Docker is running before starting Jest.
 
 ## Unit tests with the Nest lifecycle
 
@@ -273,7 +273,7 @@ test('when no input is specified, should expect an error', async () => {
 - Valid inputs for the remaining tests are generated from the same schema:
 
   ```typescript
-  const input = new ZodMockSchema(UserCreateSchema).generate()
+  const input = Schema.mock(UserCreateSchema).generate()
   ```
 
 ### Scenarios
@@ -604,7 +604,7 @@ it(`/POST /v1/users with an ended session (logout) should return 401`, ...)
   expect(errorResponse.body).toHaveProperty(TestUtils.nameOf<BaseException>('message'))
   ```
 
-- Build valid payloads with `ZodMockSchema` from the input schema, overriding
+- Build valid payloads with `Schema.mock()` from the input schema, overriding
   values that must match seeded data.
 
 See also [Module controller tests](../modules/test.md) and
@@ -616,5 +616,5 @@ See also [Module controller tests](../modules/test.md) and
 - [Core use-case tests](../core/test.md)
 - [Module controller tests](../modules/test.md)
 - [TestUtils](./utils.md)
-- [MockUtils, MockInfraUtils and ZodMockSchema](./mock.md)
+- [MockUtils, MockInfraUtils and Schema.mock](./mock.md)
 - [Testcontainers](./containers.md)

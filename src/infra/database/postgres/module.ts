@@ -1,14 +1,18 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/README.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import path from 'path'
 import { DataSource, DataSourceOptions } from 'typeorm'
 
-import { LoggerService } from '@/infra/logger'
+import { LoggerService } from '@/infra/logger/service'
 import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import { ISecretsAdapter, SecretsModule } from '@/infra/secrets'
 
 import { name } from '../../../../package.json'
-import { PostgresConnectionName } from '../enum'
+import { PostgresConnectionName } from '../types'
 import { POSTGRES_POOL_OPTIONS } from './pool-options'
 import { PostgresService } from './service'
 
@@ -17,7 +21,7 @@ const logger = new LoggerService()
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
-      name: PostgresConnectionName.POSTGRES,
+      name: PostgresConnectionName.PRIMARY,
       useFactory: ({ POSTGRES: { POSTGRES_URL }, IS_LOCAL }: ISecretsAdapter) => {
         const conn = new PostgresService().getConnection({ URI: POSTGRES_URL })
         logger.log(

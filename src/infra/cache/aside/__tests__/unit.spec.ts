@@ -1,6 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache-aside.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 
 import type { ICacheAdapter } from '@/infra/cache'
@@ -9,19 +10,13 @@ import { ApiServiceUnavailableException } from '@/utils/exception'
 import { JitterUtils } from '@/utils/jitter'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
 
-import {
-  CacheAsideException,
-  CacheAsideService,
-  DEFAULT_NULL_TTL_SECONDS,
-  NULL_SENTINEL,
-  TAG_PREFIX
-} from '../service'
+import { CacheAsideException, CacheAsideService, DEFAULT_NULL_TTL_SECONDS, NULL_SENTINEL, TAG_PREFIX } from '../service'
 
 describe(CacheAsideService.name, () => {
   const key = 'role:id:1'
   const ttlSeconds = 60
   const loaded = { id: '1' }
-  const cachedNull = JSON.stringify(NULL_SENTINEL)
+  const cachedNull = NULL_SENTINEL
   const redisError = new ApiServiceUnavailableException({ message: 'Redis unavailable' })
 
   // Removes the random jitter so the written TTLs are deterministic.
@@ -180,7 +175,11 @@ describe(CacheAsideService.name, () => {
     cache.multiExec = TestUtils.mockResolvedValue<void>()
 
     await expect(
-      service.readThroughMany([key], () => new Map([[key, null]]), { ttlSeconds, cacheNullResults: true, nullTtlSeconds: 10 })
+      service.readThroughMany([key], () => new Map([[key, null]]), {
+        ttlSeconds,
+        cacheNullResults: true,
+        nullTtlSeconds: 10
+      })
     ).resolves.toEqual([null])
 
     expect(cache.multiExec).toHaveBeenCalledWith([['set', key, cachedNull, 'PX', 10_000]])
@@ -287,6 +286,17 @@ describe(CacheAsideService.name, () => {
     expect(loader).toHaveBeenCalledTimes(1)
   })
 
+  test('when cached data is available with unserializable single-flight options, should return it without loading', async () => {
+    cache.get = TestUtils.mockResolvedValue<string | null>(JSON.stringify(loaded))
+    const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
+
+    await expect(
+      service.readThroughSingleFlight(key, loader, { ttlSeconds: BigInt(ttlSeconds) as unknown as number })
+    ).resolves.toEqual(loaded)
+
+    expect(loader).not.toHaveBeenCalled()
+  })
+
   test('when single-flight cache options cannot be serialized, should expect an error', async () => {
     cache.get = TestUtils.mockResolvedValue<string | null>(null)
     const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
@@ -308,7 +318,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when keys are invalidated, should delete them', async () => {
-    cache.del = TestUtils.mockResolvedValue<void>()
+    cache.del = TestUtils.mockResolvedValue<boolean>(true)
 
     await expect(service.invalidate(key)).resolves.toBeUndefined()
 
@@ -316,7 +326,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when no keys are invalidated, should not call the cache', async () => {
-    cache.del = TestUtils.mockResolvedValue<void>()
+    cache.del = TestUtils.mockResolvedValue<boolean>(true)
 
     await expect(service.invalidateMany([])).resolves.toBeUndefined()
 
@@ -324,7 +334,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when key invalidation fails, should tolerate the cache error', async () => {
-    cache.del = TestUtils.mockRejectedValue<void>(redisError)
+    cache.del = TestUtils.mockRejectedValue<boolean>(redisError)
 
     await expect(service.invalidate(key)).resolves.toBeUndefined()
 
@@ -390,7 +400,8 @@ describe(CacheAsideService.name, () => {
     expect(cache.multiExec).toHaveBeenCalledWith([
       ['set', key, JSON.stringify(loaded), 'PX', 60_000],
       ['hSet', `${TAG_PREFIX}${tag}`, key, '1'],
-      ['pExpire', `${TAG_PREFIX}${tag}`, 30_000]
+      ['pExpire', `${TAG_PREFIX}${tag}`, 60_000, 'NX'],
+      ['pExpire', `${TAG_PREFIX}${tag}`, 60_000, 'GT']
     ])
   })
 })

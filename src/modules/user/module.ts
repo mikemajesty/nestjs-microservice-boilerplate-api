@@ -2,8 +2,6 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/module.md
  */
 import { Module } from '@nestjs/common'
-import { TypeOrmModule } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
 
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
@@ -14,22 +12,21 @@ import { UserGetByIdUsecase } from '@/core/user/use-cases/user-get-by-id'
 import { UserListUsecase } from '@/core/user/use-cases/user-list'
 import { UserUpdateUsecase } from '@/core/user/use-cases/user-update'
 import { CacheAsideModule, ICacheAsideAdapter } from '@/infra/cache/aside'
-import { PostgresConnectionName } from '@/infra/database'
-import { UserSchema } from '@/infra/database/postgres/schemas/user'
+import { TypeOrmUserModule, UserPostgresModelRepository, UserSchema } from '@/infra/database/postgres/schemas/user'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
-import { EventLibModule, IEventAdapter } from '@/libs/event'
+import { IInProcessEventEmitterAdapter, InProcessEventEmitterLibModule } from '@/libs/event-emitter'
 import { ISessionAdapter, SessionLibModule } from '@/libs/session'
 
 import { RoleModule } from '../role/module'
 import { UserController } from './controller'
 import { IUserChangePassword, IUserCreate, IUserDelete, IUserGetById, IUserList, IUserUpdate } from './interfaces'
-import { UserModel, UserRepository } from './repository'
+import { UserRepository } from './repository'
 
 @Module({
   imports: [
     LoggerModule,
-    EventLibModule,
-    TypeOrmModule.forFeature([UserSchema], PostgresConnectionName.POSTGRES),
+    InProcessEventEmitterLibModule,
+    TypeOrmUserModule,
     RoleModule,
     CacheAsideModule,
     SessionLibModule
@@ -38,7 +35,7 @@ import { UserModel, UserRepository } from './repository'
   providers: [
     {
       provide: IUserRepository,
-      useFactory: (repository: Repository<UserModel>) => {
+      useFactory: (repository: UserPostgresModelRepository) => {
         return new UserRepository(repository)
       },
       inject: [new UserSchema().repository()]
@@ -48,12 +45,12 @@ import { UserModel, UserRepository } from './repository'
       useFactory: (
         userRepository: IUserRepository,
         loggerService: ILoggerAdapter,
-        event: IEventAdapter,
+        event: IInProcessEventEmitterAdapter,
         roleRepository: IRoleRepository
       ) => {
         return new UserCreateUsecase(userRepository, loggerService, event, roleRepository)
       },
-      inject: [IUserRepository, ILoggerAdapter, IEventAdapter, IRoleRepository]
+      inject: [IUserRepository, ILoggerAdapter, IInProcessEventEmitterAdapter, IRoleRepository]
     },
     {
       provide: IUserUpdate,

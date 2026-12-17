@@ -1,15 +1,17 @@
-# MockUtils, MockInfraUtils and ZodMockSchema
+# MockUtils, MockInfraUtils and Schema.mock
 
 `src/utils/test/mock.ts` provides generated values (`MockUtils`),
-infrastructure test doubles (`MockInfraUtils`) and schema-based data
-(`ZodMockSchema`). Import them through the project's barrel:
+infrastructure test doubles (`MockInfraUtils`), and
+[`Schema.mock`](../utils/schema.md) generates schema-based test data.
+Import the test helpers through the project's barrel:
 
 ```typescript
-import { MockInfraOutput, MockInfraUtils, MockOptions, MockUtils, ZodMockSchema } from '@/utils/test'
+import { MockInfraOutput, MockInfraUtils, MockUtils } from '@/utils/test'
+import { Schema } from '@/utils/schema'
 ```
 
-Do not import `ZodMockSchema` directly from `@mikemajesty/zod-mock-schema` in
-tests. The local barrel is the project's stable import surface.
+Use `Schema.mock()` in tests rather than importing the underlying
+`ZodMockSchema` implementation directly.
 
 ## MockUtils
 
@@ -26,7 +28,6 @@ tests. The local barrel is the project's stable import surface.
 | `Array(item, length?)` | Array repeating the given item (default length 3)                      |
 | `User()`               | `UserRequest` with generated `id` and `sid`, and `test` name/email     |
 | `Tracing()`            | `ApiTracingInput` with a no-op tracing object and a generated `User()` |
-| `PermissionName()`     | A permission name already normalized by the permission entity schema   |
 | `faker`                | The shared Faker instance, for values not covered above                |
 
 ```typescript
@@ -56,7 +57,7 @@ properties override the defaults, and returns `MockInfraOutput<Port>`
 | `Logger(input?)`          | `ILoggerAdapter`                                            | every method silenced, `logger` mocked from `pino-http` |
 | `Cache(input?)`           | `ICacheAdapter`                                             | `connect` and `client`                                  |
 | `Email(input?)`           | `IEmailAdapter`                                             | `send` resolves                                         |
-| `Database(input?)`        | `IDataBaseAdapter`                                          | `getConnection` and `getDatabase`                       |
+| `Database(input?)`        | `IDatabaseAdapter`                                          | `getConnection` and `getDatabase`                       |
 | `Secret(input?)`          | `ISecretsAdapter`                                           | `ENV` is always `EnvEnum.TEST`                          |
 | `Http(input?)`            | `IHttpAdapter`                                              | `request()` returns the input as the `IHttpBuilder`     |
 | `Repository<R>(input?)`   | the given repository                                        | none                                                    |
@@ -89,31 +90,48 @@ test('...', async () => {
 - Values passed in the input are created with `TestUtils`, like any other
   mock.
 
-## ZodMockSchema
+## Schema.mock
 
-Any type inferred from a Zod schema is generated with `ZodMockSchema`, in
-tests of **any folder**. Generated fields stay tied to the schema instead of
-requiring a manually maintained object literal. This is the standard for valid
-input of use cases validated by `@ValidateSchema`.
+Generate values from Zod schemas with `Schema.mock()` in tests of **any
+folder**. Generated fields stay tied to the schema instead of requiring a
+manually maintained object literal. This is the standard for valid input of
+use cases validated by `@ValidateSchema`.
 
 ```typescript
-const input = new ZodMockSchema(UserCreateSchema).generate()
+const input = Schema.mock(UserCreateSchema).generate()
 ```
 
-Use `overrides` for values relevant to the scenario, and `factory` when the
-test needs a real class instance with entity behavior:
+Use `overrides` for values relevant to the scenario. By default, generation
+returns a plain object with the schema's fields; it does not have the entity's
+prototype methods. Use `factory` when the repository/use case contract returns
+an entity instance or the test exercises entity behavior:
 
 ```typescript
-const roles = new ZodMockSchema(RoleEntitySchema).generateMany(2, {
+const password = Schema.mock(UserPasswordEntitySchema).generate({
   overrides: {
-    permissions: []
+    password: PasswordFixture.MASKED.hash
   },
+  factory: (data) => new UserPasswordEntity(data)
+})
+```
+
+For example, `UserChangePassword` calls `verifyPassword()` and
+`changePassword()` on the password entity returned through the user
+repository. Without the factory, the generated plain object has neither
+method, so the test fails at runtime. If the scenario only reads or asserts
+the generated data, a factory is unnecessary.
+
+For collections of entity fixtures, the same rule applies:
+
+```typescript
+const roles = Schema.mock(RoleEntitySchema).generateMany(2, {
+  overrides: { permissions: [] },
   factory: (data) => new RoleEntity(data)
 })
 ```
 
 - `generate(options?)` builds one value and `generateMany(count, options?)` a
-  list; `options` is `MockOptions` (`overrides`, `factory`).
+  list; generation options include `overrides` and `factory`.
 - **Always override relations** (`permissions: []`, `roles: []`). Relations
   between schemas are generated randomly; leaving them to the generator makes
   the test pass or fail by chance.
@@ -130,7 +148,7 @@ keep significant fields explicit through `overrides`, so the test shows why
 that value matters:
 
 ```typescript
-const order = new ZodMockSchema(OrderCreateSchema).generate({
+const order = Schema.mock(OrderCreateSchema).generate({
   overrides: {
     total: 50_000,
     currency: 'USD'

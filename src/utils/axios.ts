@@ -1,26 +1,16 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/axios.md
  */
-import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { AxiosError } from 'axios'
-import type { IAxiosRetryConfigExtended } from 'axios-retry';
-import axiosRetry from 'axios-retry'
-import { AxiosConverter } from 'nestjs-convert-to-curl'
-
-import type { ILoggerAdapter } from '@/infra/logger'
+import { AxiosConverter } from 'axios-safe-curl'
 
 import { ApiInternalServerException } from './exception'
-import { DEFAULT_RETRY_STATUS, DefaultErrorMessage, NETWORK_RETRY_CODES } from './http-status'
+import { DefaultErrorMessage } from './http-status'
 import { ObjectUtils } from './object'
-import { Deadline } from './request/deadline'
-import { TimeoutBudget } from './request/timeout-budget'
 
 const RESPONSE_SIZE_EXCEEDED_REGEX = /maxContentLength size of -?\d+ exceeded/
 
 const REQUEST_SIZE_EXCEEDED_REGEX = /Request body larger than maxBodyLength limit/
-
-// Largest share of the remaining retry budget that a single backoff delay may use.
-const RETRY_DELAY_BUDGET_FRACTION = 0.8
 
 export type PayloadLimit = 'request' | 'response'
 
@@ -46,7 +36,7 @@ export class AxiosUtils {
     Object.assign(error, {
       message,
       status,
-      curl: AxiosConverter.getCurl(error, SENSITIVE_CURL_DATA)
+      curl: AxiosConverter.toCurl(error, SENSITIVE_CURL_DATA)
     })
   }
 
@@ -79,7 +69,7 @@ export class AxiosUtils {
     return status ?? ApiInternalServerException.STATUS
   }
 
-  private static extractErrorMessage(error: CustomAxiosError): string {
+  static extractErrorMessage(error: CustomAxiosError): string {
     const messageCandidates = [
       ObjectUtils.reach(error, (e) => e.response.data.description),
       ObjectUtils.reach(error, (e) => e.response.data.error.message),
@@ -90,136 +80,6 @@ export class AxiosUtils {
     ]
 
     return messageCandidates.find(Boolean) as string
-  }
-
-  static requestRetry = ({ axios, logger, status: statusRetry = DEFAULT_RETRY_STATUS }: RequestRetry): void => {
-    axiosRetry(axios, {
-      shouldResetTimeout: true,
-      retries: 0,
-      retryBudgetMs: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
-
-      // `canScheduleRetry` (called from `retryCondition`) already picked the delay that fits the budget.
-      retryDelay: (retryCount: number, error: AxiosError | CustomAxiosError) => {
-        return error.config?.['axios-retry']?.nextRetryDelayMs ?? this.getRetryDelay(retryCount)
-      },
-
-      retryCondition: (error) => {
-        if (this.getPayloadLimitExceeded(error)) return false
-
-        const retryConfig = error.config?.['axios-retry']
-
-        if (retryConfig?.retries === undefined || retryConfig.retries <= 0) return false
-
-        const status = this.extractErrorStatus(error as CustomAxiosError)
-        const isNetworkError = NETWORK_RETRY_CODES.includes(error.code as string)
-        const isRetryableStatus = (retryConfig.status ?? statusRetry).includes(status)
-
-        if (!isNetworkError && !isRetryableStatus) return false
-
-        return this.canScheduleRetry(error, logger)
-      },
-
-      // Runs once per retry, after the delay is chosen and before waiting for it.
-      onRetry: (retryCount, error, requestConfig) => {
-        const axiosError = error as CustomAxiosError
-        const delayMs = requestConfig['axios-retry']?.nextRetryDelayMs
-
-        logger.warn({
-          message: `Retry scheduled: attempt ${retryCount}`,
-          metadata: {
-            code: 'HTTP_RETRY_SCHEDULED',
-            cause: this.toLogCause(error),
-            delayMs: delayMs === undefined ? undefined : Math.round(delayMs),
-            status: this.extractErrorStatus(axiosError),
-            statusText: ObjectUtils.reach(axiosError, (e) => e.response.data.message) ?? error.message,
-            url: requestConfig.url,
-            method: requestConfig.method?.toUpperCase()
-          }
-        })
-      },
-
-      onMaxRetryTimesExceeded: (error, retryCount) => {
-        logger.warn({
-          message: `All retry attempts failed after ${retryCount} retries`,
-          metadata: {
-            code: 'HTTP_RETRY_ATTEMPTS_EXHAUSTED',
-            cause: this.toLogCause(error),
-            url: error.config?.url,
-            method: error.config?.method?.toUpperCase(),
-            status: this.extractErrorStatus(error as CustomAxiosError)
-          }
-        })
-      }
-    })
-
-    axios.interceptors.request.use((config) => this.trackRetryOperation(config))
-  }
-
-  private static trackRetryOperation = (config: InternalAxiosRequestConfig): InternalAxiosRequestConfig => {
-    const retryConfig = config['axios-retry']
-
-    if (!retryConfig?.retryCount) {
-      config['axios-retry'] = { ...retryConfig, operationStartedAt: Date.now() }
-      return config
-    }
-
-    const remainingBudget = Math.max(1, this.getRemainingRetryBudgetMs(retryConfig))
-    config.timeout = config.timeout ? Math.min(config.timeout, remainingBudget) : remainingBudget
-
-    return config
-  }
-
-  private static getRemainingRetryBudgetMs = (retryConfig: IAxiosRetryConfigExtended | undefined): number => {
-    const now = Date.now()
-    const configuredBudget = Math.min(
-      retryConfig?.retryBudgetMs ?? TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
-      TimeoutBudget.DEPENDENCY_TIMEOUT_MS
-    )
-    const elapsed = now - (retryConfig?.operationStartedAt ?? now)
-    const remainingBudget = configuredBudget - elapsed
-    const deadline = Deadline.getCurrent()
-
-    return deadline ? Math.min(remainingBudget, deadline.remainingMs()) : remainingBudget
-  }
-
-  // Natural backoff with full jitter, uncapped. `canScheduleRetry` caps it after checking that it fits the budget.
-  private static getRetryDelay = (retryCount: number): number => {
-    return Math.random() * this.getRetryDelayMaximum(retryCount)
-  }
-
-  private static getRetryDelayMaximum = (retryCount: number): number => {
-    return 2 ** retryCount * 1000
-  }
-
-  private static canScheduleRetry = (error: AxiosError | CustomAxiosError, logger: ILoggerAdapter): boolean => {
-    const retryConfig = error.config?.['axios-retry']
-    const remainingBudget = this.getRemainingRetryBudgetMs(retryConfig)
-    const retryAfter = AxiosUtils.parseRetryAfterMs(error.response?.headers?.['retry-after'])
-    const naturalDelay = retryAfter ?? this.getRetryDelay((retryConfig?.retryCount ?? 0) + 1)
-
-    // Whether a retry is worth scheduling is decided by the natural delay, not the capped one:
-    // if the natural backoff does not fit the remaining budget, give up instead of retrying early.
-    if (naturalDelay >= remainingBudget) {
-      logger.warn({
-        message: 'Retry budget exhausted',
-        metadata: {
-          code: 'HTTP_RETRY_BUDGET_EXHAUSTED',
-          cause: this.toLogCause(error),
-          remainingBudget,
-          nextRetryDelay: naturalDelay,
-          retryAfter,
-          url: error.config?.url,
-          method: error.config?.method?.toUpperCase()
-        }
-      })
-      return false
-    }
-
-    // The delay fits; cap it so a single wait never takes more than RETRY_DELAY_BUDGET_FRACTION of the budget.
-    const scheduledDelay = Math.min(naturalDelay, remainingBudget * RETRY_DELAY_BUDGET_FRACTION)
-    if (retryConfig) retryConfig.nextRetryDelayMs = scheduledDelay
-
-    return true
   }
 
   // Never log the AxiosError itself: its toJSON includes `config`, with request headers
@@ -250,19 +110,8 @@ export class CustomAxiosError extends AxiosError<AdditionalAxiosErrorData> {
     message?: string
     code?: number | string
   }
-}
-
-declare module 'axios-retry' {
-  interface IAxiosRetryConfig {
-    operationStartedAt?: number
-    nextRetryDelayMs?: number
-  }
-}
-
-type RequestRetry = {
-  status?: number[]
-  logger: ILoggerAdapter
-  axios: AxiosInstance
+  /** cURL of the failed request with sensitive data masked. Added by `interceptAxiosResponseError`. */
+  curl?: string
 }
 
 type AdditionalAxiosErrorData = {

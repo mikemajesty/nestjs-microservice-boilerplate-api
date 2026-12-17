@@ -1,3 +1,7 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache-aside.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import { Module } from '@nestjs/common'
 
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
@@ -12,10 +16,7 @@ import { CacheAsideService } from './service'
   providers: [
     {
       provide: ICacheAsideAdapter,
-      useFactory: async (logger: ILoggerAdapter, redisCache: ICacheAdapter) => {
-        const cacheService = new CacheAsideService(logger, redisCache)
-        return cacheService
-      },
+      useFactory: (logger: ILoggerAdapter, redisCache: ICacheAdapter) => new CacheAsideService(logger, redisCache),
       inject: [ILoggerAdapter, ICacheAdapter]
     }
   ],

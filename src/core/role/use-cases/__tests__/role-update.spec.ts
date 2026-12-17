@@ -1,18 +1,17 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { ILoggerAdapter } from '@/infra/logger'
 import type { CreatedModel } from '@/infra/repository'
 import { IRoleUpdate } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IRoleRepository } from '../../repository/role'
-import type { RoleUpdateInput} from '../role-update';
+import type { RoleUpdateInput } from '../role-update'
 import { RoleUpdateSchema, RoleUpdateUsecase } from '../role-update'
 import { RoleEntity, RoleEntitySchema, RoleExistsException } from './../../entity/role'
 
@@ -44,7 +43,7 @@ describe(RoleUpdateUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleUpdateInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -55,8 +54,7 @@ describe(RoleUpdateUsecase.name, () => {
     )
   })
 
-  const roleRoleGetByIdSchemaMock = new ZodMockSchema(RoleUpdateSchema)
-  const input: RoleUpdateInput = roleRoleGetByIdSchemaMock.generate()
+  const input: RoleUpdateInput = Schema.mock(RoleUpdateSchema).generate()
 
   test('when role not found, should expect an error', async () => {
     repository.findById = TestUtils.mockResolvedValue<RoleEntity>(null)
@@ -64,8 +62,7 @@ describe(RoleUpdateUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const roleEntityMock = new ZodMockSchema(RoleEntitySchema)
-  const role: RoleEntity = roleEntityMock.generate({
+  const role: RoleEntity = Schema.mock(RoleEntitySchema).generate({
     overrides: {
       permissions: []
     },

@@ -65,6 +65,12 @@ import type { BaseZodType, ZodExceptionIssue } from '../schema'
  * // When validation fails, all issues are collected and reported
  * // in a single ApiBadRequestException with code VALIDATE_SCHEMA.
  */
+const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
 export function ValidateSchema(...schemas: BaseZodType[]) {
   if (schemas?.length === 0 || !schemas) {
     throw new ApiBadRequestException({ message: 'At least one schema must be provided' })
@@ -80,19 +86,13 @@ export function ValidateSchema(...schemas: BaseZodType[]) {
         if (index >= args.length) return
 
         try {
-          const validatedData = schema.parse(args[index]) as Record<string, unknown>
+          const validatedData: unknown = schema.parse(args[index])
+          if (!isPlainRecord(validatedData)) {
+            args[index] = validatedData
+            return
+          }
 
-          const cleanedData = Object.keys(validatedData).reduce(
-            (acc, key) => {
-              if (validatedData[key] !== undefined) {
-                acc[key] = validatedData[key]
-              }
-              return acc
-            },
-            {} as Record<string, unknown>
-          )
-
-          args[index] = cleanedData
+          args[index] = Object.fromEntries(Object.entries(validatedData).filter(([, value]) => value !== undefined))
         } catch (error) {
           errors.push(...(error as { issues: ZodExceptionIssue[] }).issues)
         }

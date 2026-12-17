@@ -4,9 +4,9 @@
 import { AssertionError } from 'node:assert'
 
 import { ApiBadRequestException, BaseException } from '@/utils/exception'
-import { ZodException, ZodExceptionIssue } from '@/utils/schema'
+import type { ZodExceptionIssue } from '@/utils/schema'
+import { ZodException } from '@/utils/schema'
 import { Provider } from '@nestjs/common'
-import { AnyFunction } from '../types'
 
 const isZodExceptionIssue = (value: unknown): value is ZodExceptionIssue => {
   return (
@@ -29,6 +29,11 @@ const getZodIssues = (error: unknown): ZodExceptionIssue[] | undefined => {
 
   const details = error.parameters?.details
   return isZodExceptionIssues(details) ? details : undefined
+}
+
+type ZodExceptionAssertionIssue = {
+  message: string
+  path: ZodExceptionIssue['path'][number] | undefined
 }
 
 export class TestUtils {
@@ -66,7 +71,9 @@ export class TestUtils {
     return jest.fn().mockReturnValue(mock as NoInfer<Partial<T>> | null)
   }
 
-  static mockImplementation<T = void>(mock?: (...args: unknown[]) => Partial<NoInfer<T>> | null): jest.Mock<any> {
+  static mockImplementation<T = void>(
+    mock?: (...args: unknown[]) => Partial<NoInfer<T>> | null
+  ): jest.Mock<any> | jest.Mock<Promise<any>> {
     return jest.fn().mockImplementation(mock)
   }
 
@@ -98,7 +105,10 @@ export class TestUtils {
     jest.restoreAllMocks()
   }
 
-  static expectZodError = async (callback: AnyFunction, expected: AnyFunction) => {
+  static expectZodError = async (
+    callback: () => unknown,
+    expected: (issues: ZodExceptionAssertionIssue[]) => void
+  ): Promise<void> => {
     try {
       await callback()
     } catch (error) {

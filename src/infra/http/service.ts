@@ -1,11 +1,16 @@
 /**
- * Experimental: same `IHttpAdapter` as `HttpService`, with retries run by a `@nestjs/resilience`
- * `RetryPolicy` instead of `axios-retry`. Not wired into `HttpModule`; it exists to check whether
- * the package covers every behavior of the current HTTP client (see the shared integration suite).
+ * HTTP adapter implementation using Axios and `@nestjs/resilience` for retries and circuit breaking.
  *
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/http.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import { RetryPolicy } from '@nestjs/resilience'
+import {
+  CircuitBreakerPolicy,
+  CircuitOpenError,
+  isClientError,
+  ResiliencePolicy,
+  RetryPolicy
+} from '@nestjs/resilience'
 import type { AxiosInstance, AxiosRequestConfig, AxiosResponse, CreateAxiosDefaults } from 'axios'
 import axios from 'axios'
 import axiosBetterStacktrace from 'axios-better-stacktrace'
@@ -14,16 +19,19 @@ import https from 'https'
 import type { CustomAxiosError } from '@/utils/axios'
 import { AxiosUtils } from '@/utils/axios'
 import { ByteSize } from '@/utils/byte-size'
+import { ApiInternalServerException } from '@/utils/exception'
 import { DEFAULT_RETRY_STATUS, NETWORK_RETRY_CODES } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
 import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
+import { UUIDUtils } from '@/utils/uuid'
 
 import type { ILoggerAdapter } from '../logger'
 import type { IHttpAdapter, IHttpBuilder } from './adapter'
+import { CircuitBreakerHttpEvents } from './circuit-breaker-events'
 import { HttpBuilder } from './http-builder'
+import type { HttpCircuitBreakerInput, HttpRetryInput, HttpSendInput } from './types'
 
-// Largest share of the remaining retry budget that a single backoff delay may use.
 const RETRY_DELAY_BUDGET_FRACTION = 0.8
 
 export class HttpResilienceService implements IHttpAdapter {
@@ -32,14 +40,22 @@ export class HttpResilienceService implements IHttpAdapter {
   static readonly DEFAULT_MAX_REQUEST_SIZE_BYTES = ByteSize.fromMegabytes(10)
 
   private axios: AxiosInstance
+  private readonly circuitBreakerServiceId = UUIDUtils.v4()
+  private readonly circuitBreakers = new Map<string, CircuitBreakerPolicy>()
+  private readonly recordCircuitBreakerOutcome = (error: unknown): boolean => {
+    const isLocalRequestLimit =
+      error instanceof Error && AxiosUtils.getPayloadLimitExceeded(error as CustomAxiosError) === 'request'
+    return !isLocalRequestLimit && !isClientError(error)
+  }
 
   constructor(
     private readonly loggerService: ILoggerAdapter,
+    private readonly circuitBreakerEvents: CircuitBreakerHttpEvents = new CircuitBreakerHttpEvents(),
     options: CreateAxiosDefaults = {}
   ) {
     const defaults: CreateAxiosDefaults = {
-      proxy: false,
-      httpsAgent: new https.Agent({ keepAlive: true }),
+      proxy: options.proxy ?? false,
+      httpsAgent: options.httpsAgent ?? new https.Agent({ keepAlive: true }),
       timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
       maxContentLength: HttpResilienceService.DEFAULT_MAX_RESPONSE_SIZE_BYTES,
       maxBodyLength: HttpResilienceService.DEFAULT_MAX_REQUEST_SIZE_BYTES
@@ -59,119 +75,219 @@ export class HttpResilienceService implements IHttpAdapter {
   }
 
   request(): IHttpBuilder<unknown> {
-    return new HttpBuilder(this.axios, undefined, (config) => this.send(config))
+    return new HttpBuilder(this.axios, (config) => this.send(config))
   }
 
-  private async send(config: AxiosRequestConfig): Promise<AxiosResponse> {
-    // Once per operation, not per attempt.
-    this.warnUnlimitedPayloadSize(config)
-
-    const { 'axios-retry': retryInput, ...requestConfig } = config
+  private async send({
+    config: requestConfig,
+    retry: retryInput,
+    circuitBreaker: circuitBreakerInput
+  }: HttpSendInput): Promise<AxiosResponse> {
+    this.warnUnlimitedPayloadSize(requestConfig)
     const retries = retryInput?.retries ?? 0
+    const circuitBreaker = circuitBreakerInput ? this.getCircuitBreaker(circuitBreakerInput) : undefined
+    const hasRetryPolicy = retries > 0 || retryInput?.retryBudgetMs !== undefined
+    const executionOptions: { signal?: AbortSignal } = {}
+    const callerSignal = requestConfig.signal
 
-    if (retries <= 0) return this.axios(requestConfig)
+    if (callerSignal instanceof AbortSignal) executionOptions.signal = callerSignal
 
-    const operationStartedAt = Date.now()
-    const retryableStatus = retryInput?.status ?? DEFAULT_RETRY_STATUS
-    const configuredBudget = Math.min(
-      retryInput?.retryBudgetMs ?? TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
-      TimeoutBudget.DEPENDENCY_TIMEOUT_MS
-    )
+    if (!hasRetryPolicy && !circuitBreaker) return this.axios(requestConfig)
 
-    const getRemainingBudgetMs = (): number => {
-      const remaining = configuredBudget - (Date.now() - operationStartedAt)
-      const deadline = Deadline.getCurrent()
-      return deadline ? Math.min(remaining, deadline.remainingMs()) : remaining
+    if (!hasRetryPolicy && circuitBreaker) {
+      return circuitBreaker.execute(({ signal }) => this.axios({ ...requestConfig, signal }), executionOptions)
     }
 
-    // `retryIf` decides and picks the delay; `backoff` (called right after it) returns that delay.
-    // `attempt` is 1-based and is the attempt that just failed (same value in `retryIf` and `backoff`).
-    let nextDelayMs = 0
-    // `backoff` is not called on the final failed attempt, so `retryIf` records whether the last
-    // possible retry was actually scheduled; the `catch` uses it to log "attempts exhausted".
-    let lastRetryScheduled = false
-
-    const policy = new RetryPolicy({
-      name: 'http',
-      attempts: retries + 1,
-      retryIf: (error, attempt) => {
-        const axiosError = error as CustomAxiosError
-        if (AxiosUtils.getPayloadLimitExceeded(axiosError)) return false
-
-        const isNetworkError = NETWORK_RETRY_CODES.includes(axiosError.code as string)
-        if (!isNetworkError && !retryableStatus.includes(AxiosUtils.extractErrorStatus(axiosError))) return false
-
-        const remainingBudget = getRemainingBudgetMs()
-        const retryAfter = AxiosUtils.parseRetryAfterMs(axiosError.response?.headers?.['retry-after'])
-        const naturalDelay = retryAfter ?? Math.random() * 2 ** attempt * 1000
-
-        // A retry is worth scheduling only if the natural delay fits the remaining budget.
-        if (naturalDelay >= remainingBudget) {
-          this.loggerService.warn({
-            message: 'Retry budget exhausted',
-            metadata: {
-              code: 'HTTP_RETRY_BUDGET_EXHAUSTED',
-              cause: AxiosUtils.toLogCause(axiosError),
-              remainingBudget,
-              nextRetryDelay: naturalDelay,
-              retryAfter,
-              url: requestConfig.url,
-              method: requestConfig.method?.toUpperCase()
-            }
-          })
-          return false
-        }
-
-        nextDelayMs = Math.min(naturalDelay, remainingBudget * RETRY_DELAY_BUDGET_FRACTION)
-        // `attempt === retries` means this schedules the last allowed retry; if it fails, `last` is true.
-        if (attempt === retries) lastRetryScheduled = true
-        return true
-      },
-      backoff: (attempt, error) => {
-        const axiosError = error as CustomAxiosError
-
-        this.loggerService.warn({
-          message: `Retry scheduled: attempt ${attempt}`,
-          metadata: {
-            code: 'HTTP_RETRY_SCHEDULED',
-            cause: AxiosUtils.toLogCause(axiosError),
-            delayMs: Math.round(nextDelayMs),
-            status: AxiosUtils.extractErrorStatus(axiosError),
-            statusText: ObjectUtils.reach(axiosError, (e) => e.response.data.message) ?? axiosError.message,
-            url: requestConfig.url,
-            method: requestConfig.method?.toUpperCase()
-          }
-        })
-
-        return nextDelayMs
-      }
-    })
+    const context = this.createRetryContext({ config: requestConfig, retryInput, retries })
+    const retryPolicy = this.createRetryPolicy(context)
+    const policy = circuitBreaker ? ResiliencePolicy.wrap(retryPolicy, circuitBreaker) : retryPolicy
 
     try {
-      return await policy.execute(({ signal, attempt }) => {
-        // Retries get whatever is left of the budget as their timeout (the first attempt keeps its own).
-        const timeout =
-          attempt === 1
-            ? requestConfig.timeout
-            : Math.min(requestConfig.timeout ?? Infinity, Math.max(1, getRemainingBudgetMs()))
-        return this.axios({ ...requestConfig, timeout, signal })
-      })
+      return await policy.execute(({ signal }) => this.executeAttempt({ context, signal }), executionOptions)
     } catch (error) {
-      if (lastRetryScheduled) {
-        const axiosError = error as CustomAxiosError
-        this.loggerService.warn({
-          message: `All retry attempts failed after ${retries} retries`,
-          metadata: {
-            code: 'HTTP_RETRY_ATTEMPTS_EXHAUSTED',
-            cause: AxiosUtils.toLogCause(axiosError),
-            url: requestConfig.url,
-            method: requestConfig.method?.toUpperCase(),
-            status: AxiosUtils.extractErrorStatus(axiosError)
-          }
-        })
-      }
+      if (!(error instanceof CircuitOpenError)) this.warnRetryExhausted(context, error)
       throw error
     }
+  }
+
+  private getCircuitBreaker(input: HttpCircuitBreakerInput): CircuitBreakerPolicy {
+    if (typeof input.name !== 'string' || !input.name.trim()) {
+      throw new ApiInternalServerException({
+        message: 'circuitBreaker: expected a non-empty name',
+        metadata: { name: input.name, code: 'HTTP_CIRCUIT_BREAKER_INVALID_NAME' }
+      })
+    }
+
+    const internalName = `http:${this.circuitBreakerServiceId}:${input.name}`
+    let candidate: CircuitBreakerPolicy
+    try {
+      candidate = new CircuitBreakerPolicy({
+        ...input,
+        name: internalName,
+        recordIf: input.recordIf ?? this.recordCircuitBreakerOutcome
+      })
+    } catch (error) {
+      throw new ApiInternalServerException({
+        message: 'Invalid HTTP circuit breaker configuration.',
+        metadata: {
+          code: 'HTTP_CIRCUIT_BREAKER_INVALID_OPTIONS',
+          name: input.name,
+          cause: error
+        }
+      })
+    }
+
+    const existing = this.circuitBreakers.get(input.name)
+    if (existing) {
+      if (!sameCircuitBreakerOptions(existing.options, candidate.options)) {
+        throw new ApiInternalServerException({
+          message: `Circuit breaker '${input.name}' was already configured with different options.`,
+          metadata: { code: 'HTTP_CIRCUIT_BREAKER_CONFIG_CONFLICT', name: input.name }
+        })
+      }
+      return existing
+    }
+
+    this.circuitBreakers.set(input.name, candidate)
+    this.circuitBreakerEvents.registerBreaker(candidate.name, input.name)
+    return candidate
+  }
+
+  private createRetryContext({ config, retryInput, retries }: CreateRetryContextInput): RetryContext {
+    return {
+      config,
+      retries,
+      retryableStatus: retryInput?.retryStatusCodes ?? DEFAULT_RETRY_STATUS,
+      operationStartedAt: Date.now(),
+      configuredBudget: Math.min(
+        retryInput?.retryBudgetMs ?? TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
+        TimeoutBudget.DEPENDENCY_TIMEOUT_MS
+      ),
+      nextDelayMs: 0,
+      lastRetryScheduled: false
+    }
+  }
+
+  private createRetryPolicy(context: RetryContext): RetryPolicy {
+    return new RetryPolicy({
+      name: 'http',
+      attempts: context.retries + 1,
+
+      retryIf: (error, attempt) => {
+        const axiosError = error as CustomAxiosError
+
+        if (!this.shouldRetry({ error: axiosError, context })) return false
+
+        const shouldRetry = this.calculateRetryDelay({ error: axiosError, attempt, context })
+
+        if (shouldRetry && attempt === context.retries) {
+          context.lastRetryScheduled = true
+        }
+
+        return shouldRetry
+      },
+
+      backoff: (attempt, error) => {
+        this.warnRetryScheduled({ error: error as CustomAxiosError, attempt, context })
+        return context.nextDelayMs
+      }
+    })
+  }
+
+  private shouldRetry({ error, context }: ShouldRetryInput): boolean {
+    if (AxiosUtils.getPayloadLimitExceeded(error)) return false
+
+    const isNetworkError = NETWORK_RETRY_CODES.includes(error.code as string)
+    const status = AxiosUtils.extractErrorStatus(error)
+
+    return isNetworkError || context.retryableStatus.includes(status)
+  }
+
+  private calculateRetryDelay({ error, attempt, context }: CalculateRetryDelayInput): boolean {
+    const remainingBudget = this.getRemainingBudgetMs(context)
+    const retryAfter = AxiosUtils.parseRetryAfterMs(error.response?.headers?.['retry-after'])
+    const naturalDelay = retryAfter ?? Math.random() * 2 ** attempt * 1000
+
+    if (naturalDelay >= remainingBudget) {
+      this.warnRetryBudgetExhausted({ error, context, remainingBudget, nextRetryDelay: naturalDelay, retryAfter })
+      return false
+    }
+
+    context.nextDelayMs = Math.min(naturalDelay, remainingBudget * RETRY_DELAY_BUDGET_FRACTION)
+
+    return true
+  }
+
+  private getRemainingBudgetMs(context: RetryContext): number {
+    const remaining = context.configuredBudget - (Date.now() - context.operationStartedAt)
+    const deadline = Deadline.getCurrent()
+
+    return deadline ? Math.min(remaining, TimeoutBudget.getDependencyRemainingMs(deadline)) : remaining
+  }
+
+  private executeAttempt({ context, signal }: ExecuteAttemptInput): Promise<AxiosResponse> {
+    const configuredTimeout = context.config.timeout || Infinity
+    const remainingBudget = this.getRemainingBudgetMs(context)
+    const timeout = Math.min(configuredTimeout, Math.max(1, remainingBudget))
+
+    return this.axios({
+      ...context.config,
+      timeout,
+      signal
+    })
+  }
+
+  private warnRetryBudgetExhausted({
+    context,
+    error,
+    nextRetryDelay,
+    remainingBudget,
+    retryAfter
+  }: WarnRetryBudgetExhaustedInput): void {
+    this.loggerService.warn({
+      message: 'Retry budget exhausted',
+      metadata: {
+        code: 'HTTP_RETRY_BUDGET_EXHAUSTED',
+        cause: AxiosUtils.toLogCause(error),
+        remainingBudget,
+        nextRetryDelay,
+        retryAfter,
+        url: context.config.url,
+        method: context.config.method?.toUpperCase()
+      }
+    })
+  }
+
+  private warnRetryScheduled({ attempt, context, error }: WarnRetryScheduledInput): void {
+    this.loggerService.warn({
+      message: `Retry scheduled: attempt ${attempt}`,
+      metadata: {
+        code: 'HTTP_RETRY_SCHEDULED',
+        cause: AxiosUtils.toLogCause(error),
+        delayMs: Math.round(context.nextDelayMs),
+        status: AxiosUtils.extractErrorStatus(error),
+        statusText: ObjectUtils.reach(error, (e) => e.response.data.message) ?? error.message,
+        url: context.config.url,
+        method: context.config.method?.toUpperCase()
+      }
+    })
+  }
+
+  private warnRetryExhausted(context: RetryContext, error: unknown): void {
+    if (!context.lastRetryScheduled) return
+
+    const axiosError = error as CustomAxiosError
+
+    this.loggerService.warn({
+      message: `All retry attempts failed after ${context.retries} retries`,
+      metadata: {
+        code: 'HTTP_RETRY_ATTEMPTS_EXHAUSTED',
+        cause: AxiosUtils.toLogCause(axiosError),
+        url: context.config.url,
+        method: context.config.method?.toUpperCase(),
+        status: AxiosUtils.extractErrorStatus(axiosError)
+      }
+    })
   }
 
   private warnUnlimitedPayloadSize(config: AxiosRequestConfig): void {
@@ -192,3 +308,47 @@ export class HttpResilienceService implements IHttpAdapter {
     })
   }
 }
+
+const sameCircuitBreakerOptions = (
+  first: CircuitBreakerPolicy['options'],
+  second: CircuitBreakerPolicy['options']
+): boolean =>
+  first.failureRateThreshold === second.failureRateThreshold &&
+  first.minimumCalls === second.minimumCalls &&
+  first.openDuration === second.openDuration &&
+  first.halfOpenMaxCalls === second.halfOpenMaxCalls &&
+  first.recordIf === second.recordIf &&
+  first.slidingWindow.type === second.slidingWindow.type &&
+  first.slidingWindow.size === second.slidingWindow.size
+
+type RetryContext = {
+  config: AxiosRequestConfig
+  retries: number
+  retryableStatus: number[]
+  operationStartedAt: number
+  configuredBudget: number
+  nextDelayMs: number
+  lastRetryScheduled: boolean
+}
+
+type WarnRetryBudgetExhaustedInput = {
+  error: CustomAxiosError
+  context: RetryContext
+  remainingBudget: number
+  nextRetryDelay: number
+  retryAfter: number | undefined
+}
+
+type WarnRetryScheduledInput = { error: CustomAxiosError; attempt: number; context: RetryContext }
+
+type ShouldRetryInput = { error: CustomAxiosError; context: RetryContext }
+
+type CalculateRetryDelayInput = { error: CustomAxiosError; attempt: number; context: RetryContext }
+
+type CreateRetryContextInput = {
+  config: AxiosRequestConfig
+  retryInput: HttpRetryInput | undefined
+  retries: number
+}
+
+type ExecuteAttemptInput = { context: RetryContext; signal: AbortSignal }

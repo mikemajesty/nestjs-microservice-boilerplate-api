@@ -144,7 +144,7 @@ For PostgreSQL, use the standard `TypeOrmModule.forFeature()`:
   providers: [
     {
       provide: IUserRepository,
-      useFactory: (repository: Repository<UserSchema & UserEntity>) => {
+      useFactory: (repository: UserPostgresModel) => {
         return new UserRepository(repository)
       },
       inject: [new UserSchema().repository()]
@@ -166,11 +166,11 @@ MongooseModule.forFeature([{ name: Cat.name, schema: CatSchema }])
 {
   provide: ICatRepository,
   useFactory: async (connection: Connection) => {
-    type Model = mongoose.PaginateModel<CatDocument>
+    type Model = mongoose.PaginateModel<CatMongoModel>
 
     // This does the same as MongooseModule.forFeature internally
-    const repository: MongoRepositoryModelSessionType<PaginateModel<CatDocument>> = connection.model<
-      CatDocument,
+    const repository: CatMongoModelRepository = connection.model<
+      CatMongoModel,
       Model
     >(Cat.name, CatSchema as Schema)
 
@@ -193,9 +193,9 @@ MongooseModule.forFeature([{ name: Cat.name, schema: CatSchema }])
 **Key elements:**
 
 - `getConnectionToken(ConnectionName.CATS)` — Gets the specific MongoDB connection
-- `connection.model<CatDocument, Model>()` — Registers the model manually
+- `connection.model<CatMongoModel, Model>()` — Registers the model manually
 - `repository.connection = connection` — Enables transaction support
-- `MongoRepositoryModelSessionType` — Type that includes connection for sessions
+- `CatMongoModelRepository` — Schema-exported alias for the paginated Mongoose model with connection metadata
 
 ---
 
@@ -281,12 +281,11 @@ import { CatGetByIdUsecase } from '@/core/cat/use-cases/cat-get-by-id'
 import { CatListUsecase } from '@/core/cat/use-cases/cat-list'
 import { CatUpdateUsecase } from '@/core/cat/use-cases/cat-update'
 import { CacheRedisModule } from '@/infra/cache/redis'
-import { ConnectionName } from '@/infra/database/enum'
-import { Cat, CatDocument, CatSchema } from '@/infra/database/mongo/schemas/cat'
+import { ConnectionName } from '@/infra/database/types'
+import { Cat, CatMongoModel, CatMongoModelRepository, CatSchema } from '@/infra/database/mongo/schemas/cat'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { TokenLibModule } from '@/libs/token'
 import { AuthenticationMiddleware } from '@/middlewares/middlewares'
-import { MongoRepositoryModelSessionType } from '@/utils/mongoose'
 
 import { ICatCreateAdapter, ICatDeleteAdapter, ICatGetByIdAdapter, ICatListAdapter, ICatUpdateAdapter } from './adapter'
 import { CatController } from './controller'
@@ -299,10 +298,10 @@ import { CatRepository } from './repository'
     {
       provide: ICatRepository,
       useFactory: async (connection: Connection) => {
-        type Model = mongoose.PaginateModel<CatDocument>
+        type Model = mongoose.PaginateModel<CatMongoModel>
 
-        const repository: MongoRepositoryModelSessionType<PaginateModel<CatDocument>> = connection.model<
-          CatDocument,
+        const repository: CatMongoModelRepository = connection.model<
+          CatMongoModel,
           Model
         >(Cat.name, CatSchema as Schema)
 
@@ -361,7 +360,6 @@ export class CatModule implements NestModule {
 ```typescript
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
 
 import { IUserRepository } from '@/core/user/repository/user'
 import { UserEntity } from '@/core/user/entity/user'
@@ -383,7 +381,7 @@ import { UserRepository } from './repository'
   providers: [
     {
       provide: IUserRepository,
-      useFactory: (repository: Repository<UserSchema & UserEntity>) => {
+      useFactory: (repository: UserPostgresModel) => {
         return new UserRepository(repository)
       },
       inject: [new UserSchema().repository()]
@@ -414,4 +412,4 @@ export class UserModule implements NestModule {
 - [Controller](./controller.md) — HTTP entry point
 - [Repository](./repository.md) — Repository implementation
 - [Authentication Middleware](../middlewares/authentication.middleware.md) — Auth middleware
-- [Database](../infra/database.md) — Database configuration
+- [Database](../infra/database/README.md) — Database connections and configuration

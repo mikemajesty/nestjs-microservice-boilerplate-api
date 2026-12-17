@@ -5,11 +5,14 @@
 import { ApiBadGatewayException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
 
-import { SecretsSchema } from '../../infra/secrets/schema'
-import { Deadline } from './deadline'
+import { SecretsSchema } from '../../infra/secrets/types'
+import { Deadline, type RequestDeadline } from './deadline'
 
 export class TimeoutBudget {
   private static readonly DEPENDENCY_SAFETY_MARGIN_MS = 1000
+
+  /** Time kept from a deadline to build and send the response after dependencies return. */
+  static readonly RESPONSE_SAFETY_MARGIN_MS = 200
 
   static readonly HTTP_REQUEST_TIMEOUT_MS = TimeoutBudget.resolveHttpRequestTimeoutMs(
     process.env.HTTP_REQUEST_TIMEOUT_MS
@@ -62,6 +65,20 @@ export class TimeoutBudget {
 
     if (!deadline) return TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
-    return deadline.getTimeoutMs(TimeoutBudget.DEPENDENCY_TIMEOUT_MS)
+    return Math.min(TimeoutBudget.getDependencyRemainingMs(deadline), TimeoutBudget.DEPENDENCY_TIMEOUT_MS)
+  }
+
+  /**
+   * Time dependency work may still use within a deadline: what is left minus
+   * `RESPONSE_SAFETY_MARGIN_MS`, so nothing finishes too close to the deadline for the
+   * response to reach the caller in time. Zero means there is no time left to call anything.
+   */
+  static getDependencyRemainingMs(deadline: RequestDeadline): number {
+    return Math.max(0, deadline.remainingMs() - TimeoutBudget.RESPONSE_SAFETY_MARGIN_MS)
+  }
+
+  /** Deadline to propagate downstream, already discounting our own response margin. */
+  static getPropagatedDeadline(deadline: RequestDeadline): number {
+    return deadline.expiresAt - TimeoutBudget.RESPONSE_SAFETY_MARGIN_MS
   }
 }

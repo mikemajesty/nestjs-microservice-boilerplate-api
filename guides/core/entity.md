@@ -164,6 +164,9 @@ class OrderService {
 ### ✅ Rich Entity (Best Practice)
 
 ```typescript
+import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
+import type { MetadataDomainException } from '@/utils/exception'
+
 export class OrderEntity extends BaseEntity<OrderEntity>() {
   items!: Order['items']
   total!: Order['total']
@@ -185,16 +188,38 @@ export class OrderEntity extends BaseEntity<OrderEntity>() {
 
   applyDiscount(percentage: number): void {
     if (percentage < 0 || percentage > 100) {
-      throw new ApiBadRequestException('invalidDiscountPercentage')
+      throw new OrderInvalidDiscountPercentageException({ percentage })
     }
     this.total = this.total * (1 - percentage / 100)
   }
 
   markAsShipped(): void {
     if (this.status !== 'confirmed') {
-      throw new ApiConflictException('onlyConfirmedOrdersCanBeShipped')
+      throw new OrderMustBeConfirmedException({ status: this.status })
     }
     this.status = 'shipped'
+  }
+}
+
+export class OrderInvalidDiscountPercentageException extends ApiBadRequestException {
+  static readonly code = 'ORDER_INVALID_DISCOUNT_PERCENTAGE' as const
+
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: 'Discount percentage must be between 0 and 100',
+      metadata: { ...metadata, code: OrderInvalidDiscountPercentageException.code }
+    })
+  }
+}
+
+export class OrderMustBeConfirmedException extends ApiConflictException {
+  static readonly code = 'ORDER_MUST_BE_CONFIRMED' as const
+
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: 'Only confirmed orders can be shipped',
+      metadata: { ...metadata, code: OrderMustBeConfirmedException.code }
+    })
   }
 }
 ```
@@ -206,6 +231,41 @@ Add methods to your entity when the logic:
 - **Relates to entity state** — Calculations, validations, state transitions
 - **Is reusable** — Used in multiple use cases
 - **Encapsulates rules** — Business invariants that should always be enforced
+
+---
+
+## Domain Exceptions
+
+Domain exceptions belong beside the domain entity they describe, in `src/core/{domain}/entity/{domain}.ts`. This is the project convention even when a use case throws the error and the entity itself never does. Some DDD styles colocate only errors thrown directly by the entity; this project intentionally centralizes all errors by domain. That keeps each domain's error names, status codes, and metadata in one place.
+
+Use a dedicated, semantically named exception when an entity method rejects a business operation. Do not throw a generic `ApiConflictException` or `ApiBadRequestException` for a domain invariant; callers and tests should be able to identify the actual condition, such as `RoleHasAssociationException`.
+
+For use-case errors, reuse the same domain exception when the condition has the same meaning across use cases. In particular, when multiple use cases report the same domain's missing entity, define one `{Domain}NotFoundException`, such as `RoleNotFoundException`, in that entity file. Keep one-off errors generic when no shared domain meaning or caller behavior needs a dedicated type.
+
+Domain exceptions extend the appropriate API exception to preserve its HTTP status, and expose a stable domain code. For example:
+
+```typescript
+export class RoleNotFoundException extends ApiNotFoundException {
+  static readonly code = 'ROLE_NOT_FOUND' as const
+
+  constructor(readonly metadata?: MetadataDomainException) {
+    super({
+      message: 'Role not found',
+      metadata: { ...metadata, code: RoleNotFoundException.code }
+    })
+  }
+}
+```
+
+Use the domain exception from any relevant use case, including a different domain's use case when it needs to report that domain's failure:
+
+```typescript
+if (!role) {
+  throw new RoleNotFoundException({ identifier: roleId })
+}
+```
+
+This centralization is intentional: the exception's location follows the domain it describes, not only the class that happens to throw it.
 
 ---
 

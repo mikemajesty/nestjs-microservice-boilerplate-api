@@ -9,7 +9,7 @@ import { Connection } from 'mongoose'
 import { DataSource } from 'typeorm'
 
 import { ICacheAdapter } from '@/infra/cache'
-import { CacheMemoryService } from '@/infra/cache/memory'
+import { CacheMemoryService } from '@/infra/cache/memory/service'
 import { CacheRedisModule } from '@/infra/cache/redis'
 import { MongoConnectionName, PostgresConnectionName } from '@/infra/database'
 import { PostgresDatabaseModule } from '@/infra/database/postgres'
@@ -42,8 +42,8 @@ import { HealthService } from './service'
         return service
       },
       inject: [
-        getConnectionToken(MongoConnectionName.MONGO),
-        getDataSourceToken(PostgresConnectionName.POSTGRES),
+        getConnectionToken(MongoConnectionName.PRIMARY),
+        getDataSourceToken(PostgresConnectionName.PRIMARY),
         ICacheAdapter<Redis>,
         ILoggerAdapter,
         ISecretsAdapter,

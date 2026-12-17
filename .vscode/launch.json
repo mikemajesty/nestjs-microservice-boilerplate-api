@@ -15,6 +15,7 @@
       "type": "node",
       "request": "launch",
       "name": "Debug: Tests",
+      "runtimeExecutable": "/Users/mike.lima/.nvm/versions/node/v26.13.1/bin/node",
       "program": "${workspaceFolder}/node_modules/jest/bin/jest.js",
       "args": ["-c", "test/jest.config.ts", "--detectOpenHandles", "--runInBand", "${relativeFile}"],
       "env": {

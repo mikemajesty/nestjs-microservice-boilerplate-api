@@ -40,7 +40,7 @@ export class AuthorizationGuard implements CanActivate {
       finishTracingWithError(request, ApiForbiddenException.STATUS, 'AUTH_USER_NOT_AUTHENTICATED')
       throw new AuthorizationException({
         message: 'user is not authenticated',
-        metadata: { context: AuthorizationGuard.name, code: 'AUTH_USER_NOT_AUTHENTICATED' }
+        metadata: { context: this.constructor.name, code: 'AUTH_USER_NOT_AUTHENTICATED' }
       })
     }
 
@@ -50,7 +50,7 @@ export class AuthorizationGuard implements CanActivate {
       finishTracingWithError(request, ApiForbiddenException.STATUS, 'AUTH_USER_HAS_NO_ROLES')
       throw new AuthorizationException({
         message: 'user has no roles assigned',
-        metadata: { context: AuthorizationGuard.name, code: 'AUTH_USER_HAS_NO_ROLES' }
+        metadata: { context: this.constructor.name, code: 'AUTH_USER_HAS_NO_ROLES' }
       })
     }
 
@@ -87,7 +87,7 @@ export class AuthorizationGuard implements CanActivate {
     if (!user) {
       throw new AuthorizationException({
         message: 'user not found',
-        metadata: { context: AuthorizationGuard.name, code: 'AUTH_USER_NOT_FOUND' }
+        metadata: { context: this.constructor.name, code: 'AUTH_USER_NOT_FOUND' }
       })
     }
 
