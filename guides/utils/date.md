@@ -1,481 +1,108 @@
-# Date
+# Date and time
 
-Centralized date manipulation utility that handles timezone-aware operations, consistent formatting, and date calculations throughout the entire application. Eliminates timezone confusion and ensures consistent date handling across all modules.
+`DateUtils` is built on the native Temporal API. The project runs Node.js 26 or newer, where Temporal is available without a polyfill. The TypeScript configuration includes `ESNext.Temporal` so the native types are available at compile time.
 
-## Why Centralized Date Management is Essential
+## Pick the type that describes the value
 
-Working with dates in applications is **notoriously complex** due to:
+- `Temporal.Instant` represents an exact point in time, independent of a timezone. Use it for timestamps, event times, deadlines, and persisted moments.
+- `Temporal.PlainDate` represents a calendar date without a time or timezone. Use it for birthdays, holidays, and billing dates that are defined by date only.
+- `Temporal.ZonedDateTime` represents an exact point viewed in a named timezone. Use it for appointments and calendar operations that follow local time.
+- `Date` is kept at database and library boundaries that expect JavaScript dates. Convert to it explicitly with `DateUtils.toDate()`.
 
-- **Timezone confusion** between client, server, and database
-- **Inconsistent formatting** across different parts of the app
-- **Date arithmetic mistakes** leading to off-by-one errors
-- **UTC vs local time** mixing causing bugs in production
+Do not parse a local wall-clock value such as `2026-03-08T02:30` as an instant. It has no timezone or UTC offset, and it may be ambiguous during a daylight-saving transition. Use an instant string with `Z` or an offset, or resolve a local time with an explicit timezone.
 
-DateUtils solves all of this by providing a **single source of truth** for date operations.
+## API
 
-## Design Principles
-
-### UTC by default, timezone by parameter
-
-`DateUtils` **does not** read a global `APP_TIMEZONE` from the environment. Every date is handled in **UTC** by default, and any method that needs a different timezone accepts it **explicitly** as a parameter.
-
-Why:
-
-- **Deterministic**: same code, same result, regardless of server timezone.
-- **Multi-tenant friendly**: different users can have different timezones.
-- **No hidden state**: no `process.env.TZ` frozen at import time.
-- **Testable**: tests don't need to mock environment variables.
+### Get and convert values
 
 ```typescript
-// Default: UTC
-const iso = DateUtils.now<string>({ type: 'iso' })
-// → '2026-09-17T12:00:00.000Z'
+const instant = DateUtils.currentInstant() // Temporal.Instant
+const databaseDate = DateUtils.currentDate() // Date
 
-// Explicit timezone
-const spTime = DateUtils.now<string>({ type: 'iso', timezone: 'America/Sao_Paulo' })
-// → '2026-09-17T09:00:00.000-03:00'
+const parsedInstant = DateUtils.toInstant('2026-03-08T12:30:00-03:00')
+const plainDate = DateUtils.toPlainDate('2026-03-08')
+const localView = DateUtils.toZonedDateTime(instant, 'America/Sao_Paulo')
+
+const date = DateUtils.toDate(instant)
+const epochMilliseconds = DateUtils.toEpochMilliseconds(instant)
+const iso = DateUtils.toISOString(instant)
 ```
 
-### When to use a timezone
+`toInstant()` accepts a `Date`, a `Temporal.Instant`, or an ISO timestamp with `Z` or an explicit offset. `toPlainDate()` accepts an ISO calendar date or a `Temporal.PlainDate`. These methods reject invalid input instead of silently interpreting it in the server's local timezone.
 
-Only pass a `timezone` when the **user-facing output** needs it. Business logic and persistence should always use **UTC**.
+`toDate()` converts to JavaScript `Date` and therefore has millisecond precision. Keep the `Temporal.Instant` when sub-millisecond precision matters.
 
-| Layer                                | Timezone                         |
-| ------------------------------------ | -------------------------------- |
-| Database                             | UTC                              |
-| Business logic / calculations        | UTC                              |
-| API responses (ISO)                  | UTC                              |
-| Formatted output for a specific user | User's timezone                  |
-| Formatted output for the server      | UTC (or server's tz, explicitly) |
+### Format for people
 
-## API Reference
-
-### `DateUtils.build<T>(input: BuildInput): T`
-
-Parses a date and returns either an ISO string (formatted) or a `Date`.
+Use `format()` with an explicit locale and timezone when displaying a value. It accepts `Intl.DateTimeFormatOptions`, not Luxon format tokens.
 
 ```typescript
-type BuildInput = {
-  date?: Date | string
-  format?: string
-  timezone?: string
-} & { type: 'iso' | 'js' | 'timestamp' }
-```
-
-| Field      | Default                                   | Description                                              |
-| ---------- | ----------------------------------------- | -------------------------------------------------------- |
-| `date`     | `new Date()`                              | Date to parse. Accepts `Date` or ISO string.             |
-| `format`   | `process.env.DATE_FORMAT ?? 'yyyy-MM-dd'` | Luxon format string (only used when `type: 'iso'`).      |
-| `timezone` | `'utc'`                                   | Target timezone. Must be a valid IANA zone.              |
-| `type`     | —                                         | `'iso'` returns formatted string; `'js'` returns `Date`. |
-
-Throws `ApiInternalServerException` if the date string is invalid or the timezone is unknown.
-
-```typescript
-// Formatted string in UTC
-DateUtils.build<string>({
-  date: '2026-09-17T12:00:00Z',
-  format: 'dd/MM/yyyy HH:mm',
-  type: 'iso'
-})
-// → '17/09/2026 12:00'
-
-// Formatted string in a specific timezone
-DateUtils.build<string>({
-  date: new Date(),
-  format: 'dd/MM/yyyy HH:mm',
-  timezone: 'America/Sao_Paulo',
-  type: 'iso'
-})
-// → '17/09/2026 09:00'
-
-// Native Date in UTC
-DateUtils.build<Date>({
-  date: '2026-09-17T12:00:00Z',
-  type: 'js'
+const display = DateUtils.format(instant, {
+  locale: 'pt-BR',
+  timeZone: 'America/Sao_Paulo',
+  dateStyle: 'short',
+  timeStyle: 'short'
 })
 ```
 
-### `DateUtils.now<T>(input?: NowInput): T`
+Formatting is for presentation and should not be used for persistence or comparisons. Use `toISOString()` for a stable UTC string with millisecond precision.
 
-Returns the current date, in UTC by default.
-
-```typescript
-type NowInput = {
-  timezone?: string
-} & { type: 'iso' | 'js' | 'timestamp' }
-```
+### Compare instants
 
 ```typescript
-DateUtils.now<string>({ type: 'iso' })
-// → '2026-09-17T12:00:00.000Z'
+if (DateUtils.isAfter(expiration, DateUtils.currentInstant())) {
+  // The expiration is still in the future.
+}
 
-DateUtils.now<Date>({ type: 'js' })
-// → Date object
-
-DateUtils.now<string>({ type: 'iso', timezone: 'America/Sao_Paulo' })
-// → '2026-09-17T09:00:00.000-03:00'
-```
-
-### `DateUtils.asCustomDate(date?, timezone?): DateTime`
-
-Returns a Luxon `DateTime` converted to the given timezone (UTC by default). Useful when you need Luxon's full API (`diff`, `toFormat`, `plus`, etc).
-
-```typescript
-const dt = DateUtils.asCustomDate(new Date(), 'America/Sao_Paulo')
-dt.toFormat('dd/MM/yyyy HH:mm')
-```
-
-### `DateUtils.isAfter(date, compareTo): boolean`
-
-```typescript
-if (DateUtils.isAfter(appointmentDate, now)) {
-  /* ... */
+if (DateUtils.isBefore(requestedAt, DateUtils.currentInstant())) {
+  // The request time has passed.
 }
 ```
 
-### `DateUtils.isBefore(date, compareTo): boolean`
+The comparison methods accept `Temporal.Instant`, `Date`, or an ISO timestamp with an offset.
+
+### Add elapsed time or calendar days
+
+Use elapsed-time methods for durations such as a timeout or a 30-minute window:
 
 ```typescript
-if (DateUtils.isBefore(appointmentDate, now)) {
-  /* ... */
-}
+const cutoff = DateUtils.subtractElapsedTime(DateUtils.currentInstant(), { minutes: 30 })
+const retryAt = DateUtils.addElapsedTime(cutoff, { seconds: 10 })
 ```
 
-### `DateUtils.addDays(date, days): Date`
+Elapsed-time inputs support hours, minutes, seconds, milliseconds, microseconds, and nanoseconds. They do not accept calendar units such as days.
+
+Use calendar-day methods when the desired result should preserve the local clock time in a timezone:
 
 ```typescript
-const followUp = DateUtils.addDays(appointmentDate, 7)
+const nextLocalDay = DateUtils.addCalendarDays(DateUtils.toInstant('2026-03-07T07:00:00-05:00'), 1, 'America/New_York')
 ```
 
-### `DateUtils.subtractDays(date, days): Date`
+The default timezone for calendar-day arithmetic is UTC. A calendar day in a timezone can represent 23 or 25 elapsed hours across daylight-saving changes. Use `addElapsedTime(..., { hours: 24 })` when the requirement is exactly 24 hours.
+
+### Validate a timezone
 
 ```typescript
-const reminder = DateUtils.subtractDays(appointmentDate, 1)
-```
-
-### `DateUtils.isValidTimezone(timezone): boolean`
-
-Validates an IANA timezone string. Use before passing a user-provided timezone into any other method.
-
-```typescript
-if (!DateUtils.isValidTimezone(input.timezone)) {
+if (!DateUtils.isValidTimeZone(input.timeZone)) {
   throw new ApiBadRequestException('invalidTimezone')
 }
 ```
 
-## Usage Examples
+`toZonedDateTime()`, `format()`, and calendar-day arithmetic validate the supplied timezone and throw `ApiInternalServerException` for an invalid zone.
 
-### Business Hours and Scheduling
+## Application boundaries
 
-```typescript
-export class AppointmentService {
-  async scheduleAppointment(input: ScheduleInput): Promise<AppointmentOutput> {
-    const now = DateUtils.now<Date>({ type: 'js' })
-    const appointmentDate = DateUtils.build<Date>({
-      date: input.requestedDate,
-      type: 'js'
-    })
-
-    if (DateUtils.isBefore(appointmentDate, now)) {
-      throw new ApiBadRequestException('appointmentInPast', {
-        context: 'AppointmentService.scheduleAppointment',
-        details: [
-          {
-            requestedDate: DateUtils.build<string>({
-              date: appointmentDate,
-              format: 'dd/MM/yyyy HH:mm',
-              type: 'iso'
-            }),
-            currentDate: DateUtils.build<string>({
-              date: now,
-              format: 'dd/MM/yyyy HH:mm',
-              type: 'iso'
-            })
-          }
-        ]
-      })
-    }
-
-    const reminderDate = DateUtils.subtractDays(appointmentDate, 1)
-    const followUpDate = DateUtils.addDays(appointmentDate, 7)
-
-    return {
-      appointment: {
-        scheduledFor: appointmentDate,
-        reminderAt: reminderDate,
-        followUpAt: followUpDate
-      }
-    }
-  }
-}
-```
-
-### Report Generation with Date Ranges
+Keep `Temporal.Instant` in date/time logic. Convert to `Date` when calling MongoDB, TypeORM, or another API that expects JavaScript `Date`:
 
 ```typescript
-export class FinancialReportService {
-  async generateMonthlyReport(month: string, year: string): Promise<ReportOutput> {
-    const startDate = DateUtils.build<Date>({
-      date: `${year}-${month.padStart(2, '0')}-01T00:00:00Z`,
-      type: 'js'
-    })
-
-    const endDate = DateUtils.build<Date>({
-      date: `${year}-${month.padStart(2, '0')}-01T00:00:00Z`,
-      type: 'js'
-    })
-
-    const lastDay = DateUtils.addDays(DateUtils.subtractDays(DateUtils.addDays(endDate, 32), endDate.getUTCDate()), 1)
-
-    const transactions = await this.transactionRepository.findByDateRange(startDate, lastDay)
-
-    return {
-      report: {
-        period: DateUtils.build<string>({
-          date: startDate,
-          format: 'MMMM yyyy',
-          type: 'iso'
-        }),
-        generated: DateUtils.build<string>({
-          format: 'dd/MM/yyyy HH:mm:ss',
-          type: 'iso'
-        }),
-        transactions: transactions.map((t) => ({
-          ...t.toData(),
-          dateFormatted: DateUtils.build<string>({
-            date: t.createdAt,
-            format: 'dd/MM/yyyy',
-            type: 'iso'
-          })
-        }))
-      }
-    }
-  }
-}
+const createdAt = DateUtils.toDate(DateUtils.currentInstant())
+const recentlyCreatedAfter = DateUtils.toDate(
+  DateUtils.subtractElapsedTime(DateUtils.currentInstant(), { minutes: 30 })
+)
 ```
 
-### Subscription and Billing Logic
+For a date-only business value, keep `Temporal.PlainDate`; do not convert it to midnight UTC unless the domain explicitly defines that conversion.
 
-```typescript
-export class SubscriptionService {
-  async processSubscriptionRenewal(subscriptionId: string): Promise<RenewalOutput> {
-    const subscription = await this.subscriptionRepository.findById(subscriptionId)
-    const entity = new SubscriptionEntity(subscription)
+## Runtime and formatting configuration
 
-    const now = DateUtils.now<Date>({ type: 'js' })
-    const expiresAt = entity.toData().expiresAt
-
-    const warningDate = DateUtils.subtractDays(expiresAt, 3)
-
-    if (DateUtils.isAfter(now, warningDate) && DateUtils.isBefore(now, expiresAt)) {
-      await this.emailService.sendRenewalWarning({
-        userId: entity.toData().userId,
-        expiresOn: DateUtils.build<string>({
-          date: expiresAt,
-          format: 'dd/MM/yyyy',
-          type: 'iso'
-        })
-      })
-    }
-
-    const nextBillingDate = DateUtils.addDays(expiresAt, 30)
-    const renewedSubscription = entity.renew(nextBillingDate)
-
-    await this.subscriptionRepository.save(renewedSubscription)
-
-    return {
-      subscription: renewedSubscription.toData(),
-      nextBilling: DateUtils.build<string>({
-        date: nextBillingDate,
-        format: 'dd/MM/yyyy',
-        type: 'iso'
-      })
-    }
-  }
-}
-```
-
-### Age Calculation and Validation
-
-```typescript
-export class UserRegistrationService {
-  async validateUserAge(birthDate: string): Promise<boolean> {
-    const birth = DateUtils.build<Date>({ date: birthDate, type: 'js' })
-    const now = DateUtils.now<Date>({ type: 'js' })
-
-    const age = DateUtils.asCustomDate(now).diff(DateUtils.asCustomDate(birth), 'years').years
-
-    if (age < 18) {
-      throw new ApiBadRequestException('userTooYoung', {
-        context: 'UserRegistrationService.validateUserAge',
-        details: [
-          {
-            age: Math.floor(age),
-            birthDate: DateUtils.build<string>({
-              date: birth,
-              format: 'dd/MM/yyyy',
-              type: 'iso'
-            }),
-            minimumAge: 18
-          }
-        ]
-      })
-    }
-
-    return true
-  }
-}
-```
-
-## Multi-Timezone Support
-
-When the app serves users across different timezones, the timezone must come from the **user/request context**, not from a global env var. Store all dates in **UTC** and convert only at the edges.
-
-```typescript
-export class GlobalEventService {
-  async scheduleGlobalEvent(input: GlobalEventInput): Promise<EventOutput> {
-    const organizerTimezone = input.organizerTimezone ?? 'UTC'
-
-    if (!DateUtils.isValidTimezone(organizerTimezone)) {
-      throw new ApiBadRequestException('invalidTimezone', {
-        details: [{ providedTimezone: organizerTimezone }]
-      })
-    }
-
-    const eventDate = DateUtils.asCustomDate(input.eventDateTime, organizerTimezone).toUTC().toJSDate()
-
-    const event = new EventEntity({
-      title: input.title,
-      scheduledAt: eventDate,
-      organizerTimezone
-    })
-
-    const participants = await this.getEventParticipants(input.participantIds)
-
-    const notificationData = participants.map((participant) => ({
-      userId: participant.id,
-      eventTime: DateUtils.build<string>({
-        date: eventDate,
-        format: 'dd/MM/yyyy HH:mm',
-        timezone: participant.timezone,
-        type: 'iso'
-      }),
-      timezone: participant.timezone
-    }))
-
-    return {
-      event: event.toData(),
-      participantNotifications: notificationData
-    }
-  }
-}
-```
-
-## Locale-Aware Formatting
-
-Formatting is a **presentation concern**. Keep the locale in the user context, and build the format string accordingly.
-
-```typescript
-export class NotificationService {
-  async sendDateBasedNotification(userId: string, date: Date): Promise<void> {
-    const user = await this.userRepository.findById(userId)
-    const userEntity = new UserEntity(user)
-    const locale = userEntity.toData().locale ?? 'pt-BR'
-
-    const dateFormat =
-      {
-        'pt-BR': 'dd/MM/yyyy HH:mm',
-        'en-US': 'MM/dd/yyyy hh:mm a',
-        'en-GB': 'dd/MM/yyyy HH:mm'
-      }[locale] ?? 'yyyy-MM-dd HH:mm'
-
-    const formattedDate = DateUtils.build<string>({
-      date,
-      format: dateFormat,
-      timezone: userEntity.toData().timezone,
-      type: 'iso'
-    })
-
-    await this.emailService.send({
-      to: userEntity.toData().email,
-      template: 'date-notification',
-      data: {
-        userName: userEntity.toData().name,
-        eventDate: formattedDate,
-        timezone: userEntity.toData().timezone
-      }
-    })
-  }
-}
-```
-
-## Environment Configuration
-
-`DateUtils` no longer reads a global `APP_TIMEZONE`. Only `DATE_FORMAT` is read from the environment, and it's used as the **default format** when none is provided.
-
-```env
-# .env
-DATE_FORMAT=dd/MM/yyyy
-```
-
-| Variable      | Default        | Purpose                                                   |
-| ------------- | -------------- | --------------------------------------------------------- |
-| `DATE_FORMAT` | `'yyyy-MM-dd'` | Default Luxon format string for `build({ type: 'iso' })`. |
-
-Timezones are **always** passed explicitly. There is no `TZ` or `APP_TIMEZONE` configuration at the utility level.
-
-## Benefits of Centralized Date Management
-
-### Consistency Across Teams
-
-- **Same methods** used by all developers
-- **UTC by default** eliminates timezone bugs
-- **Explicit timezones** at the edges, where they belong
-- **No hidden environment state**
-
-### Production Reliability
-
-- **Deterministic behavior** regardless of server timezone
-- **Date arithmetic** tested once, reused everywhere
-- **Locale-aware formatting** for international users
-- **No environment-based surprises**
-
-### Developer Experience
-
-- **Simple API** for common date operations
-- **Timezone validation** prevents invalid input
-- **Luxon integration** provides powerful date manipulation
-- **Type safety** with clear input/output types
-
-### Maintenance Benefits
-
-- **Single place** to update date logic across the entire app
-- **Easy debugging** when date issues occur
-- **Consistent testing** with predictable date behavior
-- **Future extensibility** for new date features
-
-## Migration Notes
-
-If you're coming from the previous version of `DateUtils`:
-
-| Old                                                   | New                                                      |
-| ----------------------------------------------------- | -------------------------------------------------------- |
-| `process.env.TZ` as global timezone                   | Timezone passed explicitly per call                      |
-| `DateUtils.getJSDate()`                               | `DateUtils.now<Date>({ type: 'js' })`                    |
-| `DateUtils.getISODateString()`                        | `DateUtils.now<string>({ type: 'iso' })`                 |
-| `DateUtils.createJSDate({ date })`                    | `DateUtils.build<Date>({ date, type: 'js' })`            |
-| `DateUtils.getDateStringWithFormat({ date, format })` | `DateUtils.build<string>({ date, format, type: 'iso' })` |
-
-## Summary
-
-| Method                     | Purpose                                          |
-| -------------------------- | ------------------------------------------------ |
-| `build<T>`                 | Parse + format a date (ISO string or `Date`)     |
-| `now<T>`                   | Current date in UTC (or given timezone)          |
-| `asCustomDate`             | Get a Luxon `DateTime` for advanced manipulation |
-| `isAfter` / `isBefore`     | Compare two dates                                |
-| `addDays` / `subtractDays` | Date arithmetic                                  |
-| `isValidTimezone`          | Validate IANA timezone strings                   |
-
-**Default timezone:** `UTC`. **Configurable timezone:** via explicit parameter. **Configurable format:** via `DATE_FORMAT` env var or per-call `format`.
+The project pins Node 26 in `.nvmrc` and the Docker build. `DateUtils` uses the built-in Temporal global, so older Node versions are not supported by this utility. The previous `DATE_FORMAT` environment variable and Luxon token patterns are no longer used. Use `Intl.DateTimeFormatOptions` at display call sites.

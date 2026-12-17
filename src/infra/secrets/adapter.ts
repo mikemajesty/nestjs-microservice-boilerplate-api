@@ -13,8 +13,6 @@ export abstract class ISecretsAdapter {
 
   LOG_LEVEL!: string
 
-  DATE_FORMAT!: string
-
   MONGO!: {
     MONGO_URL: string
     MONGO_DATABASE: string

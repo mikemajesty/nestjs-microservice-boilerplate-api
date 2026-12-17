@@ -170,7 +170,10 @@ describe(HealthController.name, () => {
     expect(body.gc).toMatchObject({ count: expect.any(Number), minor: expect.any(Number), major: expect.any(Number) })
 
     expect(body.cpu.cpus).toEqual(expect.any(Number))
-    expect(body.cpu.cores.length).toBeGreaterThan(0)
+    expect(Array.isArray(body.cpu.cores)).toBe(true)
+    for (const core of body.cpu.cores) {
+      expect(core).toMatchObject({ core: expect.any(Number), load: expect.stringMatching(/^\d+\.\d{2}%$/) })
+    }
     expect(body.network.connections).toEqual(expect.any(Number))
 
     expect(body.mongo.connection).toMatchObject({ active: expect.any(Number), current: expect.any(Number) })

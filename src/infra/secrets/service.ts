@@ -17,7 +17,6 @@ export class SecretsService {
       PORT: this.get<number>('PORT'),
       HOST: this.get('HOST'),
       LOG_LEVEL: this.get('LOG_LEVEL'),
-      DATE_FORMAT: this.get('DATE_FORMAT'),
       MONGO: {
         MONGO_URL: this.get('MONGO_URL'),
         MONGO_DATABASE: this.get('MONGO_DATABASE'),

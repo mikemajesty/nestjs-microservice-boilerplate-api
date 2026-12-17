@@ -23,7 +23,7 @@ export class ResetPasswordRepository
   }
 
   async findByIdUserId(id: string): Promise<ResetPasswordEntity | null> {
-    const date = DateUtils.asCustomDate().minus(1800000).toJSDate()
+    const date = DateUtils.toDate(DateUtils.subtractElapsedTime(DateUtils.currentInstant(), { minutes: 30 }))
     const model = await this.repository.findOne({
       where: { user: { id }, createdAt: MoreThan(date) } as FindOptionsWhere<unknown>
     })

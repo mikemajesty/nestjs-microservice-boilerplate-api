@@ -39,6 +39,11 @@ async function bootstrap() {
       bodyLimit: ByteSize.fromMegabytes(10)
     }),
     {
+      routeConflictPolicy: {
+        duplicate: 'error',
+        shadow: 'warn'
+      },
+      routeResolutionStrategy: 'specificity',
       bufferLogs: true,
       cors: true
     }

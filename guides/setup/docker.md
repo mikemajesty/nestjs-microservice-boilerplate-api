@@ -6,11 +6,11 @@ Docker reference guide for this project.
 
 ## Quick Reference
 
-| Command | Description |
-|---------|-------------|
-| `npm run docker:build` | Build the image |
-| `npm run docker:run` | Run the container |
-| `npm run docker:stop` | Stop the container |
+| Command                | Description        |
+| ---------------------- | ------------------ |
+| `npm run docker:build` | Build the image    |
+| `npm run docker:run`   | Run the container  |
+| `npm run docker:stop`  | Stop the container |
 | `npm run docker:start` | Stop + Build + Run |
 
 ---
@@ -22,7 +22,7 @@ The Dockerfile uses **multi-stage build** for optimization:
 ### Stage 1: Build
 
 ```dockerfile
-FROM node:22.12 AS build
+FROM node:26.13.1 AS build
 ```
 
 - **Full image** (not Alpine): required for SWC which needs glibc
@@ -32,7 +32,7 @@ FROM node:22.12 AS build
 ### Stage 2: Production
 
 ```dockerfile
-FROM node:22.12-alpine AS production
+FROM node:26.13.1-alpine AS production
 ```
 
 - **Alpine**: ~5x smaller image (~150MB vs ~800MB)
@@ -42,15 +42,15 @@ FROM node:22.12-alpine AS production
 
 ### Best Practices Applied
 
-| Practice | Benefit |
-|----------|---------|
-| Multi-stage build | Smaller final image, no devDependencies |
-| Alpine for runtime | Reduces attack surface and size |
-| Non-root user | Security (principle of least privilege) |
-| COPY package*.json first | Better layer caching |
-| npm ci | Reproducible builds |
-| HEALTHCHECK | Orchestration knows if container is healthy |
-| Labels | Metadata for identification |
+| Practice                 | Benefit                                     |
+| ------------------------ | ------------------------------------------- |
+| Multi-stage build        | Smaller final image, no devDependencies     |
+| Alpine for runtime       | Reduces attack surface and size             |
+| Non-root user            | Security (principle of least privilege)     |
+| COPY package*.json first | Better layer caching                        |
+| npm ci                   | Reproducible builds                         |
+| HEALTHCHECK              | Orchestration knows if container is healthy |
+| Labels                   | Metadata for identification                 |
 
 ---
 
@@ -60,30 +60,30 @@ The `docker-compose-infra.yml` manages all local infrastructure:
 
 ### Databases
 
-| Service | Port | Description |
-|---------|------|-------------|
-| MongoDB (primary) | 27017 | Primary replica set node |
-| MongoDB (secondary) | 27018 | Secondary node |
-| MongoDB (tertiary) | 27019 | Tertiary node |
-| PostgreSQL | 5432 | Relational database |
-| Redis | 6379 | Cache and sessions |
+| Service             | Port  | Description              |
+| ------------------- | ----- | ------------------------ |
+| MongoDB (primary)   | 27017 | Primary replica set node |
+| MongoDB (secondary) | 27018 | Secondary node           |
+| MongoDB (tertiary)  | 27019 | Tertiary node            |
+| PostgreSQL          | 5432  | Relational database      |
+| Redis               | 6379  | Cache and sessions       |
 
 ### Observability
 
-| Service | Port | Description |
-|---------|------|-------------|
-| Zipkin | 9411 | Distributed tracing |
-| Prometheus | 9090 | Metrics |
-| Grafana | 3000 | Dashboards |
-| Loki | 3100 | Log aggregation |
+| Service                 | Port      | Description          |
+| ----------------------- | --------- | -------------------- |
+| Zipkin                  | 9411      | Distributed tracing  |
+| Prometheus              | 9090      | Metrics              |
+| Grafana                 | 3000      | Dashboards           |
+| Loki                    | 3100      | Log aggregation      |
 | OpenTelemetry Collector | 4317/4318 | Telemetry collection |
 
 ### Admin UIs
 
-| Service | Port | Description |
-|---------|------|-------------|
-| Mongo Express | 8081 | MongoDB UI |
-| pgAdmin | 16543 | PostgreSQL UI |
+| Service       | Port  | Description   |
+| ------------- | ----- | ------------- |
+| Mongo Express | 8081  | MongoDB UI    |
+| pgAdmin       | 16543 | PostgreSQL UI |
 
 ### Commands
 

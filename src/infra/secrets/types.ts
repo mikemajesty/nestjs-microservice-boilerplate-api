@@ -32,7 +32,6 @@ export const SecretsSchema = () =>
     IS_PRODUCTION: Schema.boolean(),
     JWT_SECRET_KEY: Schema.string(),
     LOG_LEVEL: Schema.enum(LogLevelEnum),
-    DATE_FORMAT: Schema.string(),
     MONGO: Schema.object({
       MONGO_URL: Schema.string(),
       MONGO_DATABASE: Schema.string(),

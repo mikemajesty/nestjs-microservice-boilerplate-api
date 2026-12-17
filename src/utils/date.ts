@@ -1,106 +1,133 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/date.md
  */
-import { DateTime } from 'luxon'
-
 import { ApiInternalServerException } from './exception'
 
 export class DateUtils {
-  private static readonly DEFAULT_DATE_FORMAT = 'yyyy-MM-dd'
-  private static readonly UTC = 'utc'
+  static currentInstant(): Temporal.Instant {
+    return Temporal.Now.instant()
+  }
 
-  static build<T extends Date | string>(input: BuildInput): T {
-    const date = this.parseDate(input?.date)
-    const format = input?.format ?? this.defaultFormat
-    const zone = input?.timezone ?? this.UTC
+  static currentDate(): Date {
+    return this.toDate(this.currentInstant())
+  }
 
-    if (!this.isValidTimezone(zone)) {
-      throw new ApiInternalServerException({ message: `Invalid timezone provided to DateUtils.build: ${zone}` })
+  static toInstant(value: InstantInput): Temporal.Instant {
+    try {
+      if (value instanceof Temporal.Instant) return value
+
+      if (value instanceof Date) {
+        const epochMilliseconds = value.getTime()
+        if (!Number.isFinite(epochMilliseconds)) throw new RangeError('Invalid Date')
+        return Temporal.Instant.fromEpochMilliseconds(epochMilliseconds)
+      }
+
+      return Temporal.Instant.from(value)
+    } catch (cause) {
+      throw new ApiInternalServerException({
+        message: 'Invalid instant. Provide a valid Date or an ISO timestamp with a UTC offset.',
+        metadata: { code: 'DATE_INVALID_INSTANT', cause }
+      })
     }
+  }
 
-    const dateTime = DateTime.fromJSDate(date, { zone: this.UTC }).setZone(zone)
-
-    if (input.type === 'iso') {
-      return dateTime.toFormat(format) as T
+  static toPlainDate(value: PlainDateInput): Temporal.PlainDate {
+    try {
+      return value instanceof Temporal.PlainDate ? value : Temporal.PlainDate.from(value)
+    } catch (cause) {
+      throw new ApiInternalServerException({
+        message: 'Invalid calendar date. Provide a valid ISO date such as 2026-12-17.',
+        metadata: { code: 'DATE_INVALID_PLAIN_DATE', cause }
+      })
     }
-
-    return dateTime.toJSDate() as T
   }
 
-  static asCustomDate(date?: Date | string, timezone?: string): DateTime {
-    const zone = timezone ?? this.UTC
+  static toZonedDateTime(value: InstantInput, timeZone = 'UTC'): Temporal.ZonedDateTime {
+    this.assertValidTimeZone(timeZone)
+    return this.toInstant(value).toZonedDateTimeISO(timeZone)
+  }
 
-    if (!this.isValidTimezone(zone)) {
-      throw new ApiInternalServerException({ message: `Invalid timezone provided to DateUtils.asLuxonDate: ${zone}` })
+  static toDate(value: InstantInput): Date {
+    const date = new Date(this.toInstant(value).epochMilliseconds)
+    if (Number.isNaN(date.getTime())) {
+      throw new ApiInternalServerException({
+        message: 'Instant is outside the JavaScript Date range.',
+        metadata: { code: 'DATE_OUT_OF_RANGE' }
+      })
     }
+    return date
+  }
 
-    if (typeof date === 'string') {
-      return DateTime.fromISO(date, { zone }).setZone(zone)
+  static toEpochMilliseconds(value: InstantInput): number {
+    return this.toInstant(value).epochMilliseconds
+  }
+
+  static toISOString(value: InstantInput): string {
+    return this.toInstant(value).toString({ smallestUnit: 'millisecond' })
+  }
+
+  static format(value: InstantInput, options: DateFormatOptions = {}): string {
+    const { locale = 'en-US', timeZone = 'UTC', ...intlOptions } = options
+    const formatOptions: Intl.DateTimeFormatOptions =
+      Object.keys(intlOptions).length > 0 ? intlOptions : { dateStyle: 'medium', timeStyle: 'medium' }
+
+    return this.toZonedDateTime(value, timeZone).toLocaleString(locale, formatOptions)
+  }
+
+  static isAfter(value: InstantInput, other: InstantInput): boolean {
+    return Temporal.Instant.compare(this.toInstant(value), this.toInstant(other)) > 0
+  }
+
+  static isBefore(value: InstantInput, other: InstantInput): boolean {
+    return Temporal.Instant.compare(this.toInstant(value), this.toInstant(other)) < 0
+  }
+
+  static addElapsedTime(value: InstantInput, duration: ElapsedTime): Temporal.Instant {
+    return this.toInstant(value).add(duration)
+  }
+
+  static subtractElapsedTime(value: InstantInput, duration: ElapsedTime): Temporal.Instant {
+    return this.toInstant(value).subtract(duration)
+  }
+
+  static addCalendarDays(value: InstantInput, days: number, timeZone = 'UTC'): Temporal.Instant {
+    return this.toZonedDateTime(value, timeZone).add({ days }).toInstant()
+  }
+
+  static subtractCalendarDays(value: InstantInput, days: number, timeZone = 'UTC'): Temporal.Instant {
+    return this.toZonedDateTime(value, timeZone).subtract({ days }).toInstant()
+  }
+
+  static isValidTimeZone(timeZone: string): boolean {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone }).format()
+      return true
+    } catch {
+      return false
     }
-
-    return DateTime.fromJSDate(date ?? DateTime.now().toJSDate(), { zone })
   }
 
-  static now<T = string | Date>(input?: NowInput): Required<T> {
-    const zone = input?.timezone ?? this.UTC
-
-    if (input?.type === 'iso') {
-      const date = DateTime.now().setZone(zone).toISO()! as T
-      return date as Required<T>
+  private static assertValidTimeZone(timeZone: string): void {
+    if (!this.isValidTimeZone(timeZone)) {
+      throw new ApiInternalServerException({
+        message: `Invalid timezone provided to DateUtils: ${timeZone}`,
+        metadata: { code: 'DATE_INVALID_TIME_ZONE' }
+      })
     }
-
-    const date = DateTime.now().setZone(zone).toJSDate() as T
-    return date as Required<T>
-  }
-
-  static isAfter(date: Date, compareTo: Date): boolean {
-    return DateTime.fromJSDate(date) > DateTime.fromJSDate(compareTo)
-  }
-
-  static isBefore(date: Date, compareTo: Date): boolean {
-    return DateTime.fromJSDate(date) < DateTime.fromJSDate(compareTo)
-  }
-
-  static addDays(date: Date, days: number): Date {
-    return DateTime.fromJSDate(date).plus({ days }).toJSDate()
-  }
-
-  static subtractDays(date: Date, days: number): Date {
-    return DateTime.fromJSDate(date).minus({ days }).toJSDate()
-  }
-
-  static isValidTimezone(timezone: string): boolean {
-    return DateTime.local().setZone(timezone).isValid
-  }
-
-  private static get defaultFormat(): string {
-    return process.env.DATE_FORMAT ?? this.DEFAULT_DATE_FORMAT
-  }
-
-  private static parseDate(val?: Date | string): Date {
-    if (!val) return new Date()
-    if (val instanceof Date) return val
-
-    const parsed = new Date(val)
-
-    if (isNaN(parsed.getTime())) {
-      throw new ApiInternalServerException({ message: 'Invalid date string provided to DateUtils' })
-    }
-
-    return parsed
   }
 }
 
-type BuildInput = {
-  date?: Date | string
-  format?: string
-  timezone?: string
-} & DateInput
-
-type NowInput = DateInput & {
-  timezone?: string
+type InstantInput = Date | string | Temporal.Instant
+type PlainDateInput = string | Temporal.PlainDate
+type ElapsedTime = {
+  hours?: number
+  minutes?: number
+  seconds?: number
+  milliseconds?: number
+  microseconds?: number
+  nanoseconds?: number
 }
-
-type DateInput = {
-  type: 'iso' | 'js' | 'timestamp'
+type DateFormatOptions = Omit<Intl.DateTimeFormatOptions, 'timeZone'> & {
+  locale?: Intl.LocalesArgument
+  timeZone?: string
 }

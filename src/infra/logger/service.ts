@@ -30,13 +30,11 @@ import {
   LogMessageOptions
 } from './types'
 
-const DATE_FORMAT = 'yyyy-MM-dd HH:mm:ss'
-
 @Injectable()
 export class LoggerService implements ILoggerAdapter {
   static log(message: string) {
     if (SecretsService.Environment === EnvEnum.TEST) return
-    const timestamp = DateUtils.build({ format: DATE_FORMAT, type: 'iso' })
+    const timestamp = DateUtils.toISOString(DateUtils.currentInstant())
     const traceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
     const requestIdentifier = traceId ? ` [${traceId}]` : ''
     // eslint-disable-next-line no-console
@@ -127,7 +125,7 @@ export class LoggerService implements ILoggerAdapter {
         context: ObjectUtils.reach(error, (o) => o.context),
         type: typeError,
         [TRACEID_HEADER]: this.getTraceId(error),
-        createdAt: DateUtils.now({ type: 'iso' }),
+        createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
         application: this.app,
         stack: error.stack?.replace(/\n/g, ''),
         ...error?.parameters,
@@ -165,7 +163,7 @@ export class LoggerService implements ILoggerAdapter {
         context: error?.context,
         type: typeError,
         [TRACEID_HEADER]: this.getTraceId(error),
-        createdAt: DateUtils.now({ type: 'iso' }),
+        createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
         application: this.app,
         stack: error.stack?.replace(/\n/g, '')
       },
@@ -189,7 +187,7 @@ export class LoggerService implements ILoggerAdapter {
       },
       customPrettifiers: {
         time: () => {
-          return `[${DateUtils.build({ format: DATE_FORMAT, type: 'iso' })}]`
+          return `[${DateUtils.toISOString(DateUtils.currentInstant())}]`
         }
       }
     }
@@ -237,7 +235,7 @@ export class LoggerService implements ILoggerAdapter {
           application: this.app,
           context,
           path,
-          createdAt: DateUtils.now({ type: 'iso' })
+          createdAt: DateUtils.toISOString(DateUtils.currentInstant())
         }
       },
       customLogLevel: (_req: AppLoggerRequest, res: AppLoggerResponse, error?: Error): pino.LevelWithSilent => {
@@ -296,7 +294,7 @@ export class LoggerService implements ILoggerAdapter {
     return {
       ...metadata,
       ...(traceId ? { [TRACEID_HEADER]: traceId } : {}),
-      createdAt: DateUtils.now({ type: 'iso' })
+      createdAt: DateUtils.toISOString(DateUtils.currentInstant())
     }
   }
 

@@ -8,6 +8,7 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "target": "es2022",
+    "lib": ["es2022", "esnext.temporal", "dom", "dom.iterable", "dom.asynciterable"],
     "resolveJsonModule": true,
     "sourceMap": true,
     "outDir": "./dist",
