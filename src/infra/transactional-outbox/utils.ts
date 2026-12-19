@@ -79,7 +79,7 @@ export class TransactionalOutboxUtils {
     try {
       const serialized = JSON.stringify(payload)
       if (serialized === undefined) throw new Error('payload does not serialize to JSON')
-      return JSON.parse(serialized) as unknown
+      return JSON.parse(serialized)
     } catch (cause) {
       throw new ApiBadRequestException({
         message: 'outbox payload must be JSON-serializable',

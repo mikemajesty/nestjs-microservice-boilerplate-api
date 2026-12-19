@@ -1,13 +1,14 @@
 import type { I18nService as Service } from 'nestjs-i18n'
 
 import { Locale } from '@/utils/locale'
+import type { DeepPartial } from '@/utils/types'
 
 import type { I18nTranslations } from '../languages/i18n.generated'
 import { I18nService } from '../service'
 
 describe(I18nService.name, () => {
   const translate = jest.fn()
-  const service = new I18nService({ translate } as unknown as Service<I18nTranslations>)
+  const service = new I18nService({ translate } as DeepPartial<Service<I18nTranslations>> as Service<I18nTranslations>)
 
   beforeEach(() => {
     translate.mockReset()

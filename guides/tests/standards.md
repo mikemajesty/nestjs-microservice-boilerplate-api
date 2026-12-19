@@ -352,7 +352,6 @@ describe(CacheAsideService.name, () => {
   comment saying why it exists:
 
   ```typescript
-  // Removes the random jitter so the written TTLs are deterministic.
   const keepTtl = () => TestUtils.spyOn(JitterUtils, 'applyTtl').mockImplementation((ttl) => ttl)
   ```
 

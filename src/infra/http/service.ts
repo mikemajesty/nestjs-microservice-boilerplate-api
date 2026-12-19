@@ -50,7 +50,7 @@ export class HttpResilienceService implements IHttpAdapter {
 
   constructor(
     private readonly loggerService: ILoggerAdapter,
-    private readonly circuitBreakerEvents: CircuitBreakerHttpEvents = new CircuitBreakerHttpEvents(),
+    private readonly circuitBreakerEvents: CircuitBreakerHttpEvents = new CircuitBreakerHttpEvents(loggerService),
     options: CreateAxiosDefaults = {}
   ) {
     const defaults: CreateAxiosDefaults = {

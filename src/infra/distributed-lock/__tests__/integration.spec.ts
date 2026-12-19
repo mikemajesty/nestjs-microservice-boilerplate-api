@@ -18,6 +18,7 @@ import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils } from '@/utils/test'
 import { TestMongoContainer, TestPostgresContainer, TestRedisContainer } from '@/utils/test/e2e'
 
+import type { IDistributedLockAdapter } from '../adapter'
 import { DistributedLockService } from '../service'
 import { DistributedLockTryAcquireLockSchema } from '../types'
 
@@ -100,8 +101,10 @@ describe(DistributedLockService.name, () => {
     synchronize: true,
     logging: false
   }))
+
   let cache: ICacheAdapter
-  let service: DistributedLockService
+  let service: IDistributedLockAdapter
+
   let resourceModel: PaginateModel<LockProtectedResourceDocument>
   let resourceRepository: MongoRepository<LockProtectedResourceDocument, LockProtectedResourceEntity>
   let postgresRepository: TypeORMRepository<PostgresLockProtectedResourceEntity, PostgresLockProtectedResourceEntity>
@@ -116,7 +119,7 @@ describe(DistributedLockService.name, () => {
     resourceModel = mongoContainer
       .getConnection()
       .model<LockProtectedResourceDocument, PaginateModel<LockProtectedResourceDocument>>(
-        'LockProtectedResource',
+        PostgresLockProtectedResourceEntity.name,
         LockProtectedResourceSchema
       )
     resourceRepository = new MongoRepository(resourceModel, LockProtectedResourceEntity)

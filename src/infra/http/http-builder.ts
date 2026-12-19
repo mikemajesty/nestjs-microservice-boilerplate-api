@@ -45,35 +45,15 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     private readonly send: HttpSend = ({ config }) => axiosInstance(config),
     requestConfig?: HttpBuilderRequestConfig
   ) {
-    if (requestConfig) {
-      this.requestConfig = {
-        ...requestConfig,
-        headers: { ...requestConfig.headers },
-        axiosConfig: { ...requestConfig.axiosConfig },
-        retryConfig: requestConfig.retryConfig ? { ...requestConfig.retryConfig } : undefined,
-        circuitBreakerConfig: requestConfig.circuitBreakerConfig
-          ? ({
-              ...requestConfig.circuitBreakerConfig,
-              slidingWindow: requestConfig.circuitBreakerConfig.slidingWindow
-                ? { ...requestConfig.circuitBreakerConfig.slidingWindow }
-                : undefined
-            } as HttpCircuitBreakerInput)
-          : undefined
+    this.requestConfig = HttpBuilder.cloneConfig(
+      requestConfig ?? {
+        method: 'GET',
+        url: '',
+        headers: {},
+        axiosConfig: {},
+        propagateAuth: false
       }
-      return
-    }
-
-    this.requestConfig = {
-      method: 'GET',
-      url: '',
-      headers: {},
-      axiosConfig: {},
-      propagateAuth: false
-    }
-  }
-
-  private clone(): this {
-    return new HttpBuilder(this.axiosInstance, this.send, this.requestConfig) as this
+    )
   }
 
   get<NextResponse = Response>(url: string, config?: AxiosRequestConfig): HttpBuilder<NextResponse> {
@@ -251,31 +231,20 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
   }
 
   async execute(): Promise<Response> {
-    const startTime = Date.now()
+    // Relógio monotônico: só para medir duração, nunca para deadline absoluto.
+    const startedAt = performance.now()
+    const elapsedMs: ElapsedMs = () => Math.round(performance.now() - startedAt)
+
     const requestContext = RequestContextStore.getCurrent()
     const deadline = Deadline.getCurrent()
-    const fallback = this.requestConfig.fallback ? { ...this.requestConfig.fallback } : undefined
+    const fallback = this.requestConfig.fallback && { ...this.requestConfig.fallback }
     const callerSignal = this.getCallerAbortSignal()
 
-    const headers = {
-      ...this.getPropagationHeaders(requestContext),
-      ...(this.requestConfig.axiosConfig.headers as Record<string, string>),
-      ...this.requestConfig.headers
-    }
-
-    if (deadline) {
-      for (const headerName of Object.keys(headers)) {
-        if (headerName.toLowerCase() === REQUEST_DEADLINE_HEADER) {
-          delete headers[headerName]
-        }
-      }
-
-      headers[REQUEST_DEADLINE_HEADER] = String(TimeoutBudget.getPropagatedDeadline(deadline))
-    }
+    const headers = this.buildHeaders(requestContext, deadline)
 
     if (deadline && TimeoutBudget.getDependencyRemainingMs(deadline) <= 0) {
       throw this.createDeadlineExceededException({
-        startTime,
+        elapsedMs,
         message: 'Request deadline exceeded before calling the dependency'
       })
     }
@@ -299,34 +268,54 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
 
         if (fallback && !isCancellationError && !isCallerCancelled) {
           // The handler sees the converted exception, never the raw Axios error with its request config.
-          const handlerError = this.convertToApiException(error as CustomAxiosError, Date.now() - startTime)
+          const handlerError = this.convertToApiException(error as CustomAxiosError, elapsedMs())
           const shouldHandleError = fallback.handleIf
             ? fallback.handleIf(handlerError)
             : this.shouldFallbackByDefault(error as CustomAxiosError)
 
           if (shouldHandleError) {
-            const fallbackData = await this.executeFallback({
+            const data = await this.executeFallback({
               fallback,
               error,
               handlerError,
               deadline,
-              startTime,
+              elapsedMs,
               callerSignal
             })
-            return { kind: 'fallback' as const, data: fallbackData }
+            return { kind: 'fallback' as const, data }
           }
         }
 
-        const duration = Date.now() - startTime
-        throw this.convertToApiException(error as CustomAxiosError, duration, isCancellationError || isCallerCancelled)
+        throw this.convertToApiException(
+          error as CustomAxiosError,
+          elapsedMs(),
+          isCancellationError || isCallerCancelled
+        )
       }
     )
 
-    if (result.kind === 'fallback') {
-      return result.data
-    }
+    if (result.kind === 'fallback') return result.data
 
-    return this.parseResponse(result.response.data, result.response.status, startTime)
+    return this.parseResponse(result.response.data, result.response.status, elapsedMs)
+  }
+
+  private clone(): this {
+    return new HttpBuilder(this.axiosInstance, this.send, this.requestConfig) as this
+  }
+
+  private static cloneConfig(config: HttpBuilderRequestConfig): HttpBuilderRequestConfig {
+    const { retryConfig, circuitBreakerConfig } = config
+
+    return {
+      ...config,
+      headers: { ...config.headers },
+      axiosConfig: { ...config.axiosConfig },
+      retryConfig: retryConfig && { ...retryConfig },
+      circuitBreakerConfig: circuitBreakerConfig && {
+        ...circuitBreakerConfig,
+        slidingWindow: circuitBreakerConfig.slidingWindow && { ...circuitBreakerConfig.slidingWindow }
+      }
+    }
   }
 
   // Request size errors are our own bug, not a dependency failure: a fallback would hide them.
@@ -339,7 +328,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     error,
     handlerError,
     deadline,
-    startTime,
+    elapsedMs,
     callerSignal
   }: ExecuteFallbackInput): Promise<Response> {
     const controller = new AbortController()
@@ -347,7 +336,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     const fallbackTimeout = this.resolveFallbackTimeout({ deadline, timeoutMs: fallback.timeoutMs })
 
     if (callerSignal?.aborted) {
-      throw this.convertToApiException(error as CustomAxiosError, Date.now() - startTime, true)
+      throw this.convertToApiException(error as CustomAxiosError, elapsedMs(), true)
     }
 
     if (callerSignal) signals.push(callerSignal)
@@ -355,12 +344,12 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     const signal = AbortSignal.any(signals)
     const runFallback = (): Promise<Response> =>
       Promise.resolve(fallback.handler(handlerError, { signal })).then((data) =>
-        this.parseFallbackResponse({ data, startTime })
+        this.parseFallbackResponse({ data, elapsedMs })
       )
 
     if (fallbackTimeout.timeoutMs <= 0 && fallbackTimeout.reason === 'deadline') {
       throw this.createDeadlineExceededException({
-        startTime,
+        elapsedMs,
         message: 'Request deadline exceeded before running fallback'
       })
     }
@@ -370,18 +359,18 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       callerSignal,
       controller,
       requestError: error,
-      startTime
+      elapsedMs
     })
     const result = await this.raceFallbackWithTimeout({
       fallbackResult,
       timeoutMs: fallbackTimeout.timeoutMs,
       timeoutReason: fallbackTimeout.reason,
       controller,
-      startTime
+      elapsedMs
     })
 
     if (callerSignal?.aborted) {
-      throw this.convertToApiException(error as CustomAxiosError, Date.now() - startTime, true)
+      throw this.convertToApiException(error as CustomAxiosError, elapsedMs(), true)
     }
 
     return result
@@ -392,14 +381,14 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     callerSignal,
     controller,
     requestError,
-    startTime
+    elapsedMs
   }: RaceFallbackWithCallerSignalInput<T>): Promise<T> {
     if (!callerSignal) return fallbackResult
 
     const callerAborted = new Promise<never>((_, reject) => {
       const onAbort = () => {
         controller.abort()
-        reject(this.convertToApiException(requestError as CustomAxiosError, Date.now() - startTime, true))
+        reject(this.convertToApiException(requestError as CustomAxiosError, elapsedMs(), true))
       }
 
       // Add the listener first, then check aborted to avoid a TOCTOU race where
@@ -424,7 +413,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     timeoutMs,
     timeoutReason,
     controller,
-    startTime
+    elapsedMs
   }: RaceFallbackWithTimeoutInput<T>): Promise<T> {
     const timeoutExceeded = new Promise<never>((_, reject) => {
       const timeout = setTimeout(() => {
@@ -432,7 +421,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
         if (timeoutReason === 'deadline') {
           reject(
             this.createDeadlineExceededException({
-              startTime,
+              elapsedMs,
               message: 'Request deadline exceeded while running fallback'
             })
           )
@@ -441,7 +430,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
 
         reject(
           this.createFallbackTimeoutException({
-            startTime,
+            elapsedMs,
             timeoutMs
           })
         )
@@ -454,6 +443,24 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     })
 
     return Promise.race([fallbackResult, timeoutExceeded])
+  }
+
+  private buildHeaders(requestContext: ReturnType<typeof RequestContextStore.getCurrent>, deadline?: Deadline) {
+    const headers: Record<string, string> = {
+      ...this.getPropagationHeaders(requestContext),
+      ...(this.requestConfig.axiosConfig.headers as Record<string, string>),
+      ...this.requestConfig.headers
+    }
+
+    if (!deadline) return headers
+
+    // Header names are case-insensitive: drop any caller-provided variant before setting ours.
+    for (const name of Object.keys(headers)) {
+      if (name.toLowerCase() === REQUEST_DEADLINE_HEADER) delete headers[name]
+    }
+
+    headers[REQUEST_DEADLINE_HEADER] = String(TimeoutBudget.getPropagatedDeadline(deadline))
+    return headers
   }
 
   private resolveFallbackTimeout({ deadline, timeoutMs }: ResolveFallbackTimeoutInput): ResolveFallbackTimeoutOutput {
@@ -477,14 +484,14 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
   }
 
   private createDeadlineExceededException({
-    startTime,
+    elapsedMs,
     message
   }: CreateDeadlineExceededExceptionInput): ApiTimeoutException {
     return new ApiTimeoutException({
       message,
       metadata: {
         context: this.constructor.name,
-        duration: Date.now() - startTime,
+        duration: elapsedMs(),
         url: this.requestConfig.url,
         method: this.requestConfig.method,
         code: 'REQUEST_DEADLINE_EXPIRED'
@@ -493,14 +500,14 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
   }
 
   private createFallbackTimeoutException({
-    startTime,
+    elapsedMs,
     timeoutMs
   }: CreateFallbackTimeoutExceptionInput): ApiTimeoutException {
     return new ApiTimeoutException({
       message: `Fallback timed out after ${timeoutMs}ms`,
       metadata: {
         context: this.constructor.name,
-        duration: Date.now() - startTime,
+        duration: elapsedMs(),
         url: this.requestConfig.url,
         method: this.requestConfig.method,
         timeoutMs,
@@ -509,7 +516,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     })
   }
 
-  private async parseResponse(data: unknown, status: number, startTime: number): Promise<Response> {
+  private async parseResponse(data: unknown, status: number, elapsedMs: ElapsedMs): Promise<Response> {
     const { responseSchema } = this.requestConfig
 
     if (!responseSchema) return data as Response
@@ -522,7 +529,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       message: 'Dependency response does not match the expected schema',
       metadata: {
         context: this.constructor.name,
-        duration: Date.now() - startTime,
+        duration: elapsedMs(),
         url: this.requestConfig.url,
         method: this.requestConfig.method,
         status,
@@ -532,7 +539,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     })
   }
 
-  private async parseFallbackResponse({ data, startTime }: ParseFallbackResponseInput): Promise<Response> {
+  private async parseFallbackResponse({ data, elapsedMs }: ParseFallbackResponseInput): Promise<Response> {
     const { responseSchema } = this.requestConfig
 
     if (!responseSchema) return data as Response
@@ -545,7 +552,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       message: 'Fallback response does not match the expected schema',
       metadata: {
         context: this.constructor.name,
-        duration: Date.now() - startTime,
+        duration: elapsedMs(),
         url: this.requestConfig.url,
         method: this.requestConfig.method,
         fallbackIssues: result.error.issues,
@@ -703,7 +710,7 @@ type ExecuteFallbackInput = {
   error: unknown
   handlerError: BaseException
   deadline: RequestDeadline | undefined
-  startTime: number
+  elapsedMs: ElapsedMs
   callerSignal: AbortSignal | undefined
 }
 
@@ -712,7 +719,7 @@ type RaceFallbackWithCallerSignalInput<T> = {
   callerSignal: AbortSignal | undefined
   controller: AbortController
   requestError: unknown
-  startTime: number
+  elapsedMs: ElapsedMs
 }
 
 type RaceFallbackWithTimeoutInput<T> = {
@@ -720,7 +727,7 @@ type RaceFallbackWithTimeoutInput<T> = {
   timeoutMs: number
   timeoutReason: FallbackTimeoutReason
   controller: AbortController
-  startTime: number
+  elapsedMs: ElapsedMs
 }
 
 type FallbackTimeoutReason = 'deadline' | 'fallback'
@@ -736,16 +743,18 @@ type ResolveFallbackTimeoutOutput = {
 }
 
 type CreateDeadlineExceededExceptionInput = {
-  startTime: number
+  elapsedMs: ElapsedMs
   message: string
 }
 
 type CreateFallbackTimeoutExceptionInput = {
-  startTime: number
+  elapsedMs: ElapsedMs
   timeoutMs: number
 }
 
 type ParseFallbackResponseInput = {
   data: unknown
-  startTime: number
+  elapsedMs: ElapsedMs
 }
+
+type ElapsedMs = () => number

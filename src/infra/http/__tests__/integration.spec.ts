@@ -40,7 +40,7 @@ import type { ICircuitBreakerHttpEvents, IHttpAdapter } from '../adapter'
 import { CircuitBreakerHttpEvents } from '../circuit-breaker-events'
 import { HttpBuilder } from '../http-builder'
 import { HttpResilienceService } from '../service'
-import type { CircuitBreakerEvent } from '../types'
+import type { CircuitBreakerEvent, HttpFallbackInput } from '../types'
 
 /**
  * Local HTTP server with scripted replies. Every request consumes the next reply in the
@@ -63,7 +63,7 @@ describe(HttpResilienceService.name, () => {
 
   beforeEach(() => {
     TestUtils.clearMocks()
-    circuitBreakerEvents = new CircuitBreakerHttpEvents()
+    circuitBreakerEvents = new CircuitBreakerHttpEvents(logger)
     http = new HttpResilienceService(logger, circuitBreakerEvents)
     TestUtils.spyOn(Math, 'random').mockReturnValue(0)
   })
@@ -383,7 +383,6 @@ describe(HttpResilienceService.name, () => {
         const firstError = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
         expect(firstError.statusCode).toBe(503)
 
-        // One failure is below minimumCalls, so the next request is still admitted.
         await expect(http.request().get(server.url).circuitBreaker(options).execute()).resolves.toEqual({ ok: true })
         await waitFor(() => events.length === 1, 'the circuit-open event')
         expect(events[0]).toEqual({
@@ -542,7 +541,7 @@ describe(HttpResilienceService.name, () => {
       await withCircuitBreakerEvents(async (events) => {
         await expect(http.request().get(server.url).circuitBreaker(options).execute()).resolves.toEqual({ ok: true })
         await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-        // The window is now [failure, failure], because the first success was evicted.
+
         await captureError(http.request().get(server.url).circuitBreaker(options).execute())
         await waitFor(() => events.length === 1, 'the count-window circuit-open event')
         expect(events[0]).toMatchObject({ type: 'circuit-open', name: options.name })
@@ -1556,23 +1555,28 @@ describe(HttpResilienceService.name, () => {
 
     test('when the fallback runs, should receive the converted exception without the request credentials', async () => {
       server.alwaysReply({ status: 503 })
-      const handleIf = TestUtils.mockReturnValue<boolean>(true)
-      const handler = TestUtils.mockReturnValue<string>('fallback')
+
+      const fallbackParams: HttpFallbackInput<unknown> = {
+        handleIf: TestUtils.mockReturnValue<boolean>(true),
+        handler: TestUtils.mockReturnValue<string>('fallback')
+      }
 
       await expect(
         http
           .request()
           .get(server.url)
           .header('authorization', 'Bearer header-secret')
-          .fallback({ handleIf, handler })
+          .fallback(fallbackParams)
           .execute()
       ).resolves.toBe('fallback')
 
-      const [handleIfError] = handleIf.mock.calls[0] as unknown[]
-      const [handlerError] = handler.mock.calls[0] as unknown[]
-      expect(handleIfError).toBeInstanceOf(ApiServiceUnavailableException)
+      const handleIfError = TestUtils.getMockCalls(fallbackParams)(`handleIf`).first().params(0)
+      const handlerError = TestUtils.getMockCalls(fallbackParams)(`handler`).first().params(0)
+
       expect(handlerError).toBeInstanceOf(ApiServiceUnavailableException)
-      expect(JSON.stringify((handlerError as ApiServiceUnavailableException).parameters)).not.toContain('header-secret')
+      expect(handleIfError).toBeInstanceOf(ApiServiceUnavailableException)
+
+      expect(JSON.stringify(handlerError.parameters)).not.toContain('header-secret')
     })
 
     test('when the fallback handler fails, should propagate its error', async () => {
@@ -1773,7 +1777,7 @@ describe(HttpResilienceService.name, () => {
     test('when the inbound deadline expires during retries, should stop retrying', async () => {
       TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
       server.alwaysReply({ status: 503, delayMs: 100 })
-      // 1000ms usable for dependencies after the response margin.
+
       const deadlineMs = 1000 + TimeoutBudget.RESPONSE_SAFETY_MARGIN_MS
 
       const { elapsedMs } = await measure(() =>
@@ -1828,7 +1832,7 @@ describe(HttpResilienceService.name, () => {
 
   describe('timeout', () => {
     test('when a timeout is configured on the HttpResilienceService instance, should respect it', async () => {
-      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(), { timeout: 300 })
+      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(logger), { timeout: 300 })
       server.alwaysReply({ status: 200, delayMs: 1000 })
 
       const { elapsedMs } = await measure(() => captureError(service.request().get(server.url).execute()))
@@ -2226,7 +2230,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when the request overrides the response limit, should allow a larger limit than the instance default', async () => {
-      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(), {
+      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(logger), {
         maxContentLength: ByteSize.fromKilobytes(1)
       })
       server.alwaysReply({ status: 200, body: bodyOfSize(ByteSize.fromKilobytes(4)) })
@@ -2272,7 +2276,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     it.each([Infinity, -1])('should allow an unlimited size with %p and log a warning', async (unlimited) => {
-      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(), {
+      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(logger), {
         maxContentLength: ByteSize.fromKilobytes(1),
         maxBodyLength: 1
       })
@@ -2390,7 +2394,6 @@ describe(HttpResilienceService.name, () => {
     test('when the request verb changes, should keep the response schema (no silent reset)', async () => {
       server.alwaysReply({ status: 200, body: { id: 1, name: 'john' } })
 
-      // Schema configured on GET persists when switching to POST; response is validated against it.
       const user = await http.request().get(server.url).schema(UserSchema).post(server.url, {}).execute()
 
       expect(user).toEqual({ id: 1, name: 'JOHN' })

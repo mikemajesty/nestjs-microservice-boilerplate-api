@@ -19,7 +19,6 @@ describe(CacheAsideService.name, () => {
   const cachedNull = NULL_SENTINEL
   const redisError = new ApiServiceUnavailableException({ message: 'Redis unavailable' })
 
-  // Removes the random jitter so the written TTLs are deterministic.
   const keepTtl = () => TestUtils.spyOn(JitterUtils, 'applyTtl').mockImplementation((ttl) => ttl)
 
   let logger: ILoggerAdapter
@@ -291,7 +290,7 @@ describe(CacheAsideService.name, () => {
     const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
 
     await expect(
-      service.readThroughSingleFlight(key, loader, { ttlSeconds: BigInt(ttlSeconds) as unknown as number })
+      service.readThroughSingleFlight(key, loader, { ttlSeconds: Number(BigInt(ttlSeconds)) })
     ).resolves.toEqual(loaded)
 
     expect(loader).not.toHaveBeenCalled()
@@ -310,7 +309,7 @@ describe(CacheAsideService.name, () => {
 
   test('when storing a loaded value fails, should still return the value', async () => {
     cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    cache.multiExec = TestUtils.mockRejectedValue<void>(redisError)
+    cache.multiExec = TestUtils.mockRejectedValue(redisError)
 
     await expect(service.readThrough(key, () => loaded, { ttlSeconds })).resolves.toEqual(loaded)
 
@@ -359,7 +358,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when tag invalidation fails, should tolerate the cache error', async () => {
-    cache.eval = TestUtils.mockRejectedValue<unknown>(redisError)
+    cache.eval = TestUtils.mockRejectedValue(redisError)
 
     await expect(service.invalidateByTag('permission:id:1')).resolves.toBeUndefined()
 

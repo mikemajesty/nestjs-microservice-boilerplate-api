@@ -8,7 +8,7 @@ import { UserEntity, UserEntitySchema } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import { IUserRepository } from '@/core/user/repository/user'
 import type { CreatedModel, RemovedModel } from '@/infra/repository'
-import type { InProcessEventEmitterOutput } from '@/libs/event-emitter';
+import type { InProcessEventEmitterOutput } from '@/libs/event-emitter'
 import { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
@@ -180,7 +180,7 @@ describe(ResetPasswordConfirmUsecase.name, () => {
 
     await usecase.execute(input)
 
-    const saved = jest.mocked(userRepository.create).mock.calls[0][0] as UserEntity
+    const saved = TestUtils.getMockCalls<IUserRepository>(userRepository)(`create`).first().params(0)
     expect(saved.password.password).not.toBe(input.password)
     await expect(PasswordUtils.compare(input.password, saved.password.password)).resolves.toBe(true)
     expect(session.revokeAll).toHaveBeenCalledWith(storedUser.id)

@@ -25,7 +25,7 @@ import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundExceptio
 import { FilterQuery, MongoRepositoryModelSessionType, MongoUtils } from '@/utils/mongoose'
 import { ObjectUtils } from '@/utils/object'
 import { PaginationInput, PaginationOutput, PaginationUtils } from '@/utils/pagination'
-import { EntityKeys } from '@/utils/types'
+import { AnyType, EntityKeys } from '@/utils/types'
 
 import { IRepository } from '../adapter'
 import {
@@ -296,7 +296,7 @@ export class MongoRepository<
     document: TDoc,
     options?: unknown
   ): Promise<CreatedOrUpdateModel> {
-    const doc = document as { id: string | number }
+    const doc = document as Record<string, AnyType>
     if (!doc['id']) {
       throw new ApiBadRequestException({ message: 'id is required', metadata: { code: 'CREATE_OR_UPDATE_MISSING_ID' } })
     }
@@ -311,7 +311,7 @@ export class MongoRepository<
 
     await this.model.updateOne(
       { _id: doc['id'] },
-      { $set: document as unknown as TModel },
+      { $set: document as Record<string, unknown> },
       options as MongooseUpdateQueryOptions<IEntity>
     )
 
@@ -701,7 +701,7 @@ export class MongoRepository<
 
   private applyFilterWhenFilterParameterIsNotFirstOption(filter?: FilterQuery<TModel>): FilterQuery<TModel> {
     if (!filter) {
-      return { deletedAt: null } as unknown as FilterQuery<TModel>
+      return { deletedAt: null } as Record<string, unknown> as FilterQuery<TModel>
     }
 
     const processedFilter = { ...filter } as Record<string, unknown>

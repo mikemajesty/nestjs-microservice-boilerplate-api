@@ -6,10 +6,11 @@
 import { EventEmitter2 } from '@nestjs/event-emitter'
 
 import type { TransactionalOutboxPostgresModelRepository } from '@/infra/database/postgres/schemas/transactional-outbox'
+import type { ILoggerAdapter } from '@/infra/logger'
 import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
-import type { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import type { DeepPartial } from '@/utils/types'
 
 import { TransactionOutboxStatusEnum } from '../../entity'
 import type { OutboxClaimInput } from '../../types'
@@ -30,7 +31,7 @@ type SqlCall = { query: string; values: unknown[] }
 describe(TransactionalOutboxPostgresRepository.name, () => {
   const validInput = Schema.mock(OutboxClaimSchema).generate({ overrides: { limit: 1, leaseSeconds: 30 } })
 
-  let logger: ReturnType<typeof MockInfraUtils.Logger>
+  let logger: ILoggerAdapter
   let eventEmitter: EventEmitter2
   let events: string[]
 
@@ -51,8 +52,11 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
    * column types and constraints. Stub only Repository.sql to supply that bad
    * SELECT result; all retry SQL decisions remain in the repository under test.
    */
-  const createRepository = (sql: (...args: unknown[]) => Promise<unknown>) => {
-    const repository = { sql } as unknown as TransactionalOutboxPostgresModelRepository
+  const createRepository = (sql: SqlMock) => {
+    const repository: TransactionalOutboxPostgresModelRepository = {
+      sql
+    } as DeepPartial<TransactionalOutboxPostgresModelRepository> as TransactionalOutboxPostgresModelRepository
+
     return new TransactionalOutboxPostgresRepository(
       new InProcessEventEmitterService(eventEmitter),
       repository,
@@ -159,7 +163,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     expect(logger.warn).not.toHaveBeenCalled()
     expect(events).toEqual([])
 
-    const logged = logger.error.mock.calls[0][0] as ApiInternalServerException
+    const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
     expect(logged.parameters.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
     expect(logged.parameters.reason).toContain('eventType')
     expect(JSON.stringify(logged.parameters)).not.toContain('payload-value')
@@ -207,7 +211,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
     await expect(repository.claimPending(validInput)).resolves.toEqual({ events: [] })
 
-    const logged = logger.error.mock.calls[1][0] as ApiInternalServerException
+    const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).order(2).params(0)
     expect(logged.parameters.code).toBe('OUTBOX_DEFER_INVALID_ROW_FAILED')
     expect(logged.getCause()).toBe(databaseError)
   })
@@ -259,3 +263,5 @@ describe(TransactionalOutboxPostgresSweeperRepository.name, () => {
     expect(() => TransactionalOutboxSweeperConfigSchema.parse({ maxAttempts: 1, batchSize: 1, extra: true })).toThrow()
   })
 })
+
+type SqlMock = (...args: unknown[]) => unknown

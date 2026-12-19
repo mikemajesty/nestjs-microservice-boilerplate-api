@@ -4,6 +4,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/README.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { Db} from 'mongodb';
 import { Long } from 'mongodb'
 
 import { TestMongoContainer } from '@/utils/test/e2e'
@@ -16,7 +17,7 @@ const COUNTER_ID = 'global'
 describe(CreateFencingTokenSequence.name, () => {
   const mongo = new TestMongoContainer('fencing_token_migration_test')
   const migration = new CreateFencingTokenSequence()
-  let db: NonNullable<ReturnType<typeof mongo.getConnection>['db']>
+  let db: Db
 
   beforeAll(async () => {
     await mongo.start()

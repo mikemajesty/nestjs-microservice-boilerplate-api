@@ -3,13 +3,15 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { Redis } from 'ioredis'
+
 import type { ICacheAdapter } from '@/infra/cache'
 import type { ILoggerAdapter } from '@/infra/logger'
 import { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import type { MockInfraOutput } from '@/utils/test'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
 
+import type { IDistributedLockAdapter } from '../adapter'
 import { DistributedLockService } from '../service'
 import { type DistributedLockTryAcquireLockInput, DistributedLockTryAcquireLockSchema } from '../types'
 
@@ -18,12 +20,11 @@ describe(DistributedLockService.name, () => {
     overrides: { key: 'job:1', ttlSeconds: 30 }
   })
 
-  let logger: MockInfraOutput<ILoggerAdapter>
-  let cache: MockInfraOutput<ICacheAdapter>
-  let service: DistributedLockService
+  let logger: ILoggerAdapter
+  let cache: ICacheAdapter
+  let service: IDistributedLockAdapter
 
-  // Redis EVAL arguments: [script, numberOfKeys, ...keys, ...args].
-  const getAcquireCall = () => cache.client.eval.mock.calls[0] as unknown[]
+  const getAcquireCall = () => TestUtils.getMockCalls<ICacheAdapter<Redis>>(cache.client)(`eval`).first()
 
   beforeEach(() => {
     logger = MockInfraUtils.Logger()
@@ -98,16 +99,17 @@ describe(DistributedLockService.name, () => {
     await service.tryAcquireLock(input)
     await service.tryAcquireLock(input)
 
-    const firstCall = cache.client.eval.mock.calls[0] as unknown[]
-    const secondCall = cache.client.eval.mock.calls[1] as unknown[]
-    const lockKey = String(firstCall[2])
-    const fencingCounterKey = String(firstCall[3])
+    const invoque = () => TestUtils.getMockCalls<ICacheAdapter<Redis>>(cache.client)(`eval`)
+    const firstCall = invoque().first()
+    const secondCall = invoque().order(1)
+    const lockKey = String(firstCall.params(2))
+    const fencingCounterKey = String(firstCall.params(3))
     const hash = lockKey.match(/^distributed-lock:\{([a-f0-9]{64})\}:lock$/)?.[1]
 
     expect(hash).toBeDefined()
-    expect(lockKey).toBe(secondCall[2])
+    expect(lockKey).toBe(secondCall.params(2))
     expect(fencingCounterKey).toBe(`distributed-lock:{${hash}}:fence`)
-    expect(fencingCounterKey).toBe(secondCall[3])
+    expect(fencingCounterKey).toBe(secondCall.params(3))
   })
   test('when Redis returns a 64-bit fencing token, should preserve it as a bigint', async () => {
     cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('9223372036854775807')
@@ -129,7 +131,8 @@ describe(DistributedLockService.name, () => {
   test('when releasing an acquired lock, should use its owner token', async () => {
     cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(1)
     const acquired = await service.tryAcquireLock(input)
-    const [, , lockKey, , ownerToken] = getAcquireCall()
+    const lockKey = getAcquireCall().params(2)
+    const ownerToken = getAcquireCall().params(4)
 
     await expect(acquired!.release()).resolves.toBeUndefined()
 
@@ -168,7 +171,7 @@ describe(DistributedLockService.name, () => {
       const acquired = await service.tryAcquireLock(input)
 
       await expect(acquired!.release()).resolves.toBeUndefined()
-      const logged = logger.error.mock.calls[0]?.[0] as ApiInternalServerException
+      const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
       expect(logged).toBeInstanceOf(ApiInternalServerException)
       expect(logged.parameters.code).toBe('DISTRIBUTED_LOCK_RELEASE_FAILED')
       const cause = logged.getCause<ApiInternalServerException>()
@@ -199,7 +202,7 @@ describe(DistributedLockService.name, () => {
     expect(logger.error).toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining('Failed to release distributed lock') })
     )
-    const logged = logger.error.mock.calls[0]?.[0] as ApiInternalServerException
+    const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
     expect(logged).toBeInstanceOf(ApiInternalServerException)
     expect(logged.parameters.code).toBe('DISTRIBUTED_LOCK_RELEASE_FAILED')
     expect(logged.getCause()).toBe(redisError)

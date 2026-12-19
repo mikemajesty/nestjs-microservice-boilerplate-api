@@ -11,6 +11,7 @@ import { ApiBadGatewayException, ApiTimeoutException } from '@/utils/exception'
 import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import { TestUtils } from '@/utils/test/utils'
+import type { DeepPartial } from '@/utils/types'
 
 import { RequestTimeoutInterceptor } from '../request-timeout.interceptor'
 
@@ -21,7 +22,7 @@ const createExecutionContext = (deadlineHeader?: string) =>
     switchToHttp: () => ({
       getRequest: () => ({ headers: { 'x-request-deadline': deadlineHeader } })
     })
-  }) as unknown as ExecutionContext
+  }) as DeepPartial<ExecutionContext> as ExecutionContext
 
 describe(RequestTimeoutInterceptor.name, () => {
   const now = 1_000_000

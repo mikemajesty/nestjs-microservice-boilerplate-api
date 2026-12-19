@@ -33,7 +33,7 @@ describe(IdempotencyMongoService.name, () => {
   let service: IIdempotencyAdapter
   let transactionalService: IIdempotencyTransactionalAdapter<ClientSession>
 
-  let model: IdempotencyMongoModelRepository
+  let idempotencyRepository: IdempotencyMongoModelRepository
 
   const createInput = (overrides: Partial<IdempotencyAcquireInput> = {}): IdempotencyAcquireInput =>
     Schema.mock(IdempotencyAcquireSchema).generate({
@@ -79,15 +79,18 @@ describe(IdempotencyMongoService.name, () => {
     const database = mongo.getConnection().db
     if (!database) throw new Error('Expected the MongoDB test database to be available')
     await new CreateIdempotencyIndexes().up(database)
-    model = new IdempotencyMongoRecord().repository(mongo.getConnection())
-    const repository = new IdempotencyMongoRepository(model)
-    service = new IdempotencyMongoService(repository, MockInfraUtils.Logger())
-    transactionalService = service
+    idempotencyRepository = new IdempotencyMongoRecord().repository(mongo.getConnection())
+    const idempotencyService = new IdempotencyMongoService(
+      new IdempotencyMongoRepository(idempotencyRepository),
+      MockInfraUtils.Logger()
+    )
+    service = idempotencyService
+    transactionalService = idempotencyService
   })
 
   afterEach(async () => {
     TestUtils.restoreMocks()
-    await model.deleteMany({})
+    await idempotencyRepository.deleteMany({})
   })
 
   afterAll(async () => {
@@ -110,7 +113,7 @@ describe(IdempotencyMongoService.name, () => {
   test('when a repository call reuses its owner, should classify the stored status and fingerprint', async () => {
     const input = createInput()
     const owner = MockUtils.UUID()
-    const repository = new IdempotencyMongoRepository(model)
+    const repository = new IdempotencyMongoRepository(idempotencyRepository)
     const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
 
     await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
@@ -136,11 +139,19 @@ describe(IdempotencyMongoService.name, () => {
   test('does not change timestamps when an active key is acquired again', async () => {
     const input = createInput()
     await acquireOwner(input)
-    const before = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    const before = await idempotencyRepository.findOne({
+      scope: input.scope,
+      namespace: input.namespace,
+      key: input.key
+    })
 
     await expect(service.acquire(input)).resolves.toEqual({ status: IdempotencyAcquireStatusEnum.PROCESSING })
 
-    const after = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    const after = await idempotencyRepository.findOne({
+      scope: input.scope,
+      namespace: input.namespace,
+      key: input.key
+    })
     expect(after?.updatedAt).toEqual(before?.updatedAt)
     expect(after?.expiresAt).toEqual(before?.expiresAt)
   })
@@ -194,7 +205,11 @@ describe(IdempotencyMongoService.name, () => {
       response: responseWithoutBody
     })
 
-    const stored = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    const stored = await idempotencyRepository.findOne({
+      scope: input.scope,
+      namespace: input.namespace,
+      key: input.key
+    })
     expect(stored?.responseBody).toEqual({ v: 1, headers: responseWithoutBody.headers })
     expect(stored?.responseBody).not.toHaveProperty('body')
     await expect(service.acquire(input)).resolves.toEqual({
@@ -241,7 +256,11 @@ describe(IdempotencyMongoService.name, () => {
       status: IdempotencyCompleteStatus.COMPLETED,
       response: safeResponse
     })
-    const stored = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    const stored = await idempotencyRepository.findOne({
+      scope: input.scope,
+      namespace: input.namespace,
+      key: input.key
+    })
     expect(stored?.responseBody).toEqual({ v: 1, headers: safeResponse.headers, body: safeResponse.body })
     await expect(service.acquire(input)).resolves.toEqual({
       status: IdempotencyAcquireStatusEnum.COMPLETED,
@@ -314,7 +333,11 @@ describe(IdempotencyMongoService.name, () => {
 
     await expect(service.fail({ ...ownership(input, owner), ttlSeconds, error })).resolves.toBe(true)
 
-    const stored = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    const stored = await idempotencyRepository.findOne({
+      scope: input.scope,
+      namespace: input.namespace,
+      key: input.key
+    })
     expect(stored?.responseBody).toEqual({ v: 1, headers: error.headers })
     expect(stored?.responseBody).not.toHaveProperty('body')
     await expect(service.acquire(input)).resolves.toEqual({
@@ -419,14 +442,22 @@ describe(IdempotencyMongoService.name, () => {
     const input = createInput({ ttlSeconds: 1 })
     const first = await service.acquire(input)
     if (first.status !== IdempotencyAcquireStatusEnum.ACQUIRED) throw new Error('Expected initial acquisition')
-    const before = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    const before = await idempotencyRepository.findOne({
+      scope: input.scope,
+      namespace: input.namespace,
+      key: input.key
+    })
     expect(before?.id).toEqual(expect.any(String))
     expect(before?.id).not.toBe(first.owner)
 
     await waitPastTtl()
     const second = await service.acquire(input)
     if (second.status !== IdempotencyAcquireStatusEnum.ACQUIRED) throw new Error('Expected reacquisition')
-    const after = await model.findOne({ scope: input.scope, namespace: input.namespace, key: input.key })
+    const after = await idempotencyRepository.findOne({
+      scope: input.scope,
+      namespace: input.namespace,
+      key: input.key
+    })
     expect(after?.id).toBe(before?.id)
     expect(after?.owner).toBe(second.owner)
   })
@@ -549,7 +580,7 @@ describe(IdempotencyMongoService.name, () => {
   test('recognizes expirations before the server timestamp', async () => {
     const input = createInput()
     const owner = await acquireOwner(input)
-    await model.updateOne(
+    await idempotencyRepository.updateOne(
       { scope: input.scope, namespace: input.namespace, key: input.key },
       [{ $set: { expiresAt: { $add: ['$$NOW', -10] } } }],
       { updatePipeline: true }
@@ -562,7 +593,7 @@ describe(IdempotencyMongoService.name, () => {
   test('treats an expiration at the server timestamp as expired', async () => {
     const input = createInput()
     const owner = await acquireOwner(input)
-    await model.updateOne(
+    await idempotencyRepository.updateOne(
       { scope: input.scope, namespace: input.namespace, key: input.key },
       [{ $set: { expiresAt: '$$NOW' } }],
       { updatePipeline: true }
@@ -575,7 +606,7 @@ describe(IdempotencyMongoService.name, () => {
   test('accepts an expiration after the server timestamp', async () => {
     const input = createInput()
     const owner = await acquireOwner(input)
-    await model.updateOne(
+    await idempotencyRepository.updateOne(
       { scope: input.scope, namespace: input.namespace, key: input.key },
       [{ $set: { expiresAt: { $add: ['$$NOW', 5_000] } } }],
       { updatePipeline: true }
@@ -692,7 +723,7 @@ describe(IdempotencyMongoService.name, () => {
     const input = createInput()
     const owner = await acquireOwner(input)
     await service.complete(completeInput(input, owner))
-    await model.updateOne(
+    await idempotencyRepository.updateOne(
       { scope: input.scope, namespace: input.namespace, key: input.key },
       { $set: { responseBody: { v: 2, headers: {}, body: {} } } }
     )
@@ -708,8 +739,10 @@ describe(IdempotencyMongoService.name, () => {
     await expect(service.acquire(createInput({ ...input, namespace: 'payments' }))).resolves.toMatchObject({
       status: IdempotencyAcquireStatusEnum.ACQUIRED
     })
-    expect(await model.countDocuments({ scope: input.scope, namespace: input.namespace, key: input.key })).toBe(1)
-    expect(await model.countDocuments({ status: IdempotencyStatusEnum.PROCESSING })).toBe(3)
+    expect(
+      await idempotencyRepository.countDocuments({ scope: input.scope, namespace: input.namespace, key: input.key })
+    ).toBe(1)
+    expect(await idempotencyRepository.countDocuments({ status: IdempotencyStatusEnum.PROCESSING })).toBe(3)
   })
 
   describe('RetryPolicy integration', () => {
@@ -729,8 +762,8 @@ describe(IdempotencyMongoService.name, () => {
       error.code = 11000
 
       // Force one duplicate-key conflict, then use the real Mongo model on retry.
-      TestUtils.spyOn(model, 'updateOne').mockRejectedValueOnce(error)
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValueOnce(error)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
@@ -747,10 +780,10 @@ describe(IdempotencyMongoService.name, () => {
       const error = new MongoServerError({ message: 'WriteConflict' })
       error.code = 112
 
-      TestUtils.spyOn(model, 'updateOne')
+      TestUtils.spyOn(idempotencyRepository, 'updateOne')
         .mockRejectedValueOnce(error) // First attempt fails with WriteConflict
         .mockResolvedValueOnce({ matchedCount: 1 }) // Second succeeds
-      const repository = new IdempotencyMongoRepository(model)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
@@ -766,8 +799,10 @@ describe(IdempotencyMongoService.name, () => {
       const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
       const error = new MongoServerError({ message: 'Transient transaction error' })
       error.addErrorLabel('TransientTransactionError')
-      TestUtils.spyOn(model, 'updateOne').mockRejectedValueOnce(error).mockResolvedValueOnce({ matchedCount: 1 })
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'updateOne')
+        .mockRejectedValueOnce(error)
+        .mockResolvedValueOnce({ matchedCount: 1 })
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
@@ -784,8 +819,10 @@ describe(IdempotencyMongoService.name, () => {
       const error = new MongoServerError({ message: 'WriteConflict' })
       error.code = 12345
       error.codeName = 'WriteConflict'
-      TestUtils.spyOn(model, 'updateOne').mockRejectedValueOnce(error).mockResolvedValueOnce({ matchedCount: 1 })
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'updateOne')
+        .mockRejectedValueOnce(error)
+        .mockResolvedValueOnce({ matchedCount: 1 })
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
@@ -802,8 +839,8 @@ describe(IdempotencyMongoService.name, () => {
       const error = new MongoServerError({ message: 'SomeOtherError' })
       error.code = 12345 // Not retryable
 
-      TestUtils.spyOn(model, 'updateOne').mockRejectedValue(error)
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).rejects.toBe(error)
@@ -816,8 +853,8 @@ describe(IdempotencyMongoService.name, () => {
       const owner = await acquireOwner(input)
       const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
       const error = TestUtils.thirdPartyError('Non-Mongo database failure')
-      TestUtils.spyOn(model, 'updateOne').mockRejectedValue(error)
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).rejects.toBe(error)
@@ -831,8 +868,8 @@ describe(IdempotencyMongoService.name, () => {
       const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
       const error = new MongoServerError({ message: 'Persistent duplicate-key conflict' })
       error.code = 11000
-      TestUtils.spyOn(model, 'updateOne').mockRejectedValue(error)
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).rejects.toBe(error)
@@ -844,7 +881,7 @@ describe(IdempotencyMongoService.name, () => {
       const input = createInput()
       const owner = await acquireOwner(input)
       const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
-      const session = await model.startSession()
+      const session = await idempotencyRepository.startSession()
       try {
         session.startTransaction()
 
@@ -853,8 +890,8 @@ describe(IdempotencyMongoService.name, () => {
         error.code = 112
         error.codeName = 'WriteConflict'
 
-        TestUtils.spyOn(model, 'updateOne').mockRejectedValue(error)
-        const repository = new IdempotencyMongoRepository(model)
+        TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
+        const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
         await retryPolicyTestUtils.captureRetryEvents(async (events) => {
           await expect(repository.tryAcquire(tryAcquireInput, session)).rejects.toBe(error)
@@ -884,8 +921,8 @@ describe(IdempotencyMongoService.name, () => {
         return Promise.resolve({ matchedCount: 1 })
       })
 
-      TestUtils.spyOn(model, 'updateOne').mockImplementation(mock)
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockImplementation(mock)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
@@ -914,8 +951,8 @@ describe(IdempotencyMongoService.name, () => {
         exec: TestUtils.mockResolvedValue<unknown[]>([])
       }
       emptyAggregate.session.mockReturnValue(emptyAggregate)
-      TestUtils.spyOn(model, 'aggregate').mockReturnValueOnce(emptyAggregate as never)
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValueOnce(emptyAggregate as never)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).resolves.toEqual({
@@ -937,9 +974,9 @@ describe(IdempotencyMongoService.name, () => {
         exec: TestUtils.mockResolvedValue<unknown[]>([])
       }
       emptyAggregate.session.mockReturnValue(emptyAggregate)
-      TestUtils.spyOn(model, 'aggregate').mockReturnValue(emptyAggregate as never)
-      const repository = new IdempotencyMongoRepository(model)
-      const session = await model.startSession()
+      TestUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValue(emptyAggregate as never)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
+      const session = await idempotencyRepository.startSession()
 
       try {
         session.startTransaction()
@@ -967,8 +1004,8 @@ describe(IdempotencyMongoService.name, () => {
         exec: TestUtils.mockResolvedValue<unknown[]>([])
       }
       emptyAggregate.session.mockReturnValue(emptyAggregate)
-      TestUtils.spyOn(model, 'aggregate').mockReturnValue(emptyAggregate as never)
-      const repository = new IdempotencyMongoRepository(model)
+      TestUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValue(emptyAggregate as never)
+      const repository = new IdempotencyMongoRepository(idempotencyRepository)
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).rejects.toMatchObject({

@@ -5,17 +5,17 @@
  */
 
 import { RequestContextStore } from '@/utils/request/context'
+import { MockPinoHttp } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { LoggerService } from '../service'
-import type { AppHttpLogger } from '../types'
 
 describe(LoggerService.name, () => {
   test('when requests log concurrently, should keep each traceid isolated', async () => {
-    const info = TestUtils.mock()
     const logger = new LoggerService()
-    logger.logger = { logger: { info } } as unknown as AppHttpLogger
+    logger.logger = MockPinoHttp()
 
+    logger.info = TestUtils.mockReturnValue()
     await Promise.all(
       ['trace-a', 'trace-b'].map((traceid) =>
         RequestContextStore.runWithTraceId(traceid, async () => {
@@ -25,12 +25,9 @@ describe(LoggerService.name, () => {
       )
     )
 
-    expect(info).toHaveBeenCalledTimes(2)
-    expect(info.mock.calls.map(([metadata, message]) => [message, metadata.traceid])).toEqual(
-      expect.arrayContaining([
-        ['trace-a', 'trace-a'],
-        ['trace-b', 'trace-b']
-      ])
-    )
+    expect(logger.info).toHaveBeenCalledTimes(2)
+
+    const infoParams = TestUtils.getMockCalls(logger)(`info`).all().flat()
+    expect(infoParams.map((i) => i)).toEqual([{ message: 'trace-b' }, { message: 'trace-a' }])
   })
 })

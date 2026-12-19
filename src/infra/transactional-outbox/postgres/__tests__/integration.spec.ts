@@ -17,7 +17,6 @@ import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
 import { ApiBadRequestException, ApiConflictException, ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import type { MockInfraOutput } from '@/utils/test'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestPostgresContainer } from '@/utils/test/e2e'
 import { UUIDUtils } from '@/utils/uuid'
@@ -95,7 +94,7 @@ type SeedOutboxRow = {
 
 type LifecycleSignal = { event: string; payload: unknown }
 type IntegrationContext = {
-  logger: MockInfraOutput<ILoggerAdapter>
+  logger: ILoggerAdapter
   emitter: EventEmitter2
   lifecycleSignals: LifecycleSignal[]
   enqueuer: ITransactionalOutboxEnqueuerAdapter
@@ -216,7 +215,7 @@ beforeEach(() => {
     lifecycleSignals.push({ event: String(eventName), payload: args[0] })
   })
   const event = new InProcessEventEmitterService(emitter)
-  const nativeRepository = outboxTable() as unknown as TransactionalOutboxPostgresModelRepository
+  const nativeRepository = outboxTable() as TransactionalOutboxPostgresModelRepository
 
   context = {
     logger,
@@ -438,7 +437,9 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
   })
 
   test('when an undefined payload is inserted into JSONB, should fail without leaving a row', async () => {
-    const input = { ...createEnqueueInput(), payload: undefined } as unknown as OutboxEnqueueInput
+    const input: OutboxEnqueueInput = { ...createEnqueueInput(), payload: undefined } as OutboxEnqueueInput & {
+      payload: undefined
+    }
 
     await expect(
       postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))

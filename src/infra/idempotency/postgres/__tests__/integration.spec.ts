@@ -3,10 +3,11 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/idempotency.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import { type EntityManager,QueryFailedError } from 'typeorm'
+import { type EntityManager, QueryFailedError } from 'typeorm'
 
 import { IdempotencySchema } from '@/infra/database/postgres/schemas/idempotency'
 import { ApiInternalServerException } from '@/utils/exception'
+import type { InferSchema} from '@/utils/schema';
 import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestPostgresContainer } from '@/utils/test/e2e'
@@ -18,6 +19,7 @@ import type {
   IdempotencyAcquireOutput,
   IdempotencyCompleteInput,
   IdempotencyFailInput,
+  IdempotencyFailResponseSchema,
   IdempotencyReleaseInput
 } from '../../types'
 import {
@@ -36,13 +38,12 @@ describe(IdempotencyPostgresService.name, () => {
   const responseMetadata = Schema.mock(IdempotencyResponseMetadataSchema).generate({
     overrides: { statusCode: 201, headers: { 'content-type': 'application/json' } }
   })
-  // The response body is intentionally custom because the production schema uses `unknown`.
+
   const response = { ...responseMetadata, body: { id: 'order-1' } }
 
   let service: IIdempotencyAdapter
   let transactionalService: IIdempotencyTransactionalAdapter<EntityManager>
 
-  // Each test uses its own key, so records never collide between tests.
   const acquireInput = (overrides: Partial<IdempotencyAcquireInput> = {}): IdempotencyAcquireInput =>
     Schema.mock(IdempotencyAcquireSchema).generate({
       overrides: {
@@ -206,8 +207,8 @@ describe(IdempotencyPostgresService.name, () => {
     const invalid = {
       ...ownership(input, owner),
       ttlSeconds,
-      response: { ...response, body: null }
-    } as unknown as IdempotencyCompleteInput
+      response: { ...response, body: null } as InferSchema<typeof IdempotencyFailResponseSchema> & { body: null }
+    } as IdempotencyCompleteInput
 
     await TestUtils.expectZodError(
       () => service.complete(invalid),

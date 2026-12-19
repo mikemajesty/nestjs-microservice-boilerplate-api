@@ -7,13 +7,14 @@ import { Schema } from '@/utils/schema'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
+import type { ICacheAdapter } from '../../adapter'
 import { CacheSetIfAbsentSchema } from '../../types'
 import { CacheRedisService } from '../service'
 import { CacheRedisSetMillisecondsConfigSchema, CacheRedisSetSchema } from '../types'
 
 describe(CacheRedisService.name, () => {
   const redisContainer = new TestRedisContainer()
-  let service: CacheRedisService
+  let service: ICacheAdapter
 
   beforeAll(async () => {
     await redisContainer.start()

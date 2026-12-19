@@ -18,7 +18,6 @@ import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
 import type { ApiInternalServerException } from '@/utils/exception'
 import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import type { MockInfraOutput } from '@/utils/test'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'
 import { UUIDUtils } from '@/utils/uuid'
@@ -55,7 +54,7 @@ type IntegrationContext = {
   enqueuer: TransactionalOutboxMongoEnqueuer
   repository: TransactionalOutboxMongoRepository
   sweeper: TransactionalOutboxMongoSweeperRepository
-  logger: MockInfraOutput<ILoggerAdapter>
+  logger: ILoggerAdapter
   emitter: EventEmitter2
   lifecycleSignals: LifecycleSignal[]
 }
@@ -377,7 +376,9 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
   })
 
   test('rejects an explicitly undefined payload before persistence', async () => {
-    const input = { ...createEnqueueInput(), payload: undefined } as unknown as OutboxEnqueueInput
+    const input = { ...createEnqueueInput(), payload: undefined } as OutboxEnqueueInput & {
+      payload: undefined
+    }
 
     await TestUtils.expectZodError(
       () => context.enqueuer.enqueue(input, {} as ClientSession),
@@ -720,7 +721,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       const row = await context.model.collection.findOne({ eventId })
       expect(row).toMatchObject({ status: TransactionOutboxStatusEnum.PROCESSING, attempts: 1 })
       expect(row?.claimToken).toEqual(expect.any(String))
-      const logged = context.logger.error.mock.calls[0][0] as ApiInternalServerException
+      const logged = TestUtils.getMockCalls<ILoggerAdapter>(context.logger)(`error`).first().params(0)
       expect(logged.parameters.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
     })
 
@@ -738,9 +739,9 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       } as never)
 
       await expect(context.repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
-      const loggedCodes = context.logger.error.mock.calls.map(
-        ([logged]) => (logged as ApiInternalServerException).parameters.code
-      )
+      const loggedCodes = TestUtils.getMockCalls<ILoggerAdapter>(context.logger)(`error`)
+        .all()
+        .map(([logged]) => (logged as ApiInternalServerException).parameters.code)
       expect(loggedCodes).toContain('OUTBOX_DEFER_INVALID_ROW_FAILED')
       await expect(readRow(row.id)).resolves.toMatchObject({
         status: TransactionOutboxStatusEnum.PROCESSING,

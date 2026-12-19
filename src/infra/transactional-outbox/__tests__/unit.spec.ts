@@ -6,10 +6,8 @@
 import { SchedulerRegistry } from '@nestjs/schedule'
 
 import type { ILoggerAdapter } from '@/infra/logger'
-import type { ApiInternalServerException } from '@/utils/exception'
 import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
-import type { MockInfraOutput } from '@/utils/test'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 
 import {
@@ -101,9 +99,9 @@ describe(TransactionalOutboxEntity.name, () => {
 })
 
 describe(TransactionalOutboxSweeperService.name, () => {
-  let logger: MockInfraOutput<ILoggerAdapter>
+  let logger: ILoggerAdapter
   let scheduler: SchedulerRegistry
-  let sweeper: jest.Mocked<ITransactionalOutboxSweeperAdapter>
+  let sweeper: ITransactionalOutboxSweeperAdapter
   let service: TransactionalOutboxSweeperService
   let initialized: boolean
   let destroyed: boolean
@@ -189,10 +187,12 @@ describe(TransactionalOutboxSweeperService.name, () => {
     const sweepStarted = new Promise<void>((resolve) => {
       resolveSweepStarted = resolve
     })
-    sweeper.sweepExhausted = TestUtils.mockImplementation<Promise<OutboxSweptEvent[]>>(() => {
+
+    sweeper.sweepExhausted = TestUtils.mockResolvedImplementation<OutboxSweptEvent[]>(() => {
       resolveSweepStarted()
-      return Promise.resolve([])
+      return []
     })
+
     service = new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
       intervalMs: 10,
       dbConnectionName: DB_CONNECTION_NAME
@@ -278,7 +278,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
     const pendingSweep = new Promise<OutboxSweptEvent[]>((resolve) => {
       resolveSweep = resolve
     })
-    sweeper.sweepExhausted = TestUtils.mockImplementation<Promise<OutboxSweptEvent[]>>(() => {
+    sweeper.sweepExhausted = TestUtils.mockResolvedImplementation<OutboxSweptEvent[]>(() => {
       resolveStarted()
       return pendingSweep
     })
@@ -320,7 +320,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
     await destroyService()
 
     expect(calls).toBeGreaterThanOrEqual(2)
-    const loggedError = logger.error.mock.calls[0][0] as ApiInternalServerException
+    const loggedError = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
     expect(loggedError.parameters.code).toBe('OUTBOX_SWEEPER_FAILED')
     expect(loggedError.getCause()).toBe(databaseError)
   })

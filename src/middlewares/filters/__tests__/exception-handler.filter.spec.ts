@@ -7,13 +7,14 @@ import type { Reflector } from '@nestjs/core'
 import { SpanStatusCode } from '@opentelemetry/api'
 import { firstValueFrom, NEVER, of } from 'rxjs'
 
-import type { ILoggerAdapter } from '@/infra/logger/adapter'
 import { RequestTimeoutInterceptor } from '@/middlewares/interceptors/request-timeout.interceptor'
 import { TracingInterceptor } from '@/middlewares/interceptors/tracing.interceptor'
-import type { BaseException } from '@/utils/exception';
+import type { BaseException } from '@/utils/exception'
 import { ApiNotFoundException, ApiTimeoutException } from '@/utils/exception'
 import type { AppFastifyRequest } from '@/utils/request'
+import { MockInfraUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
+import type { DeepPartial } from '@/utils/types'
 
 import { ExceptionHandlerFilter } from '../exception-handler.filter'
 
@@ -28,7 +29,7 @@ const createRequest = () =>
     url: '/api/v1/cats/1',
     headers: {},
     raw: {}
-  }) as unknown as AppFastifyRequest
+  }) as DeepPartial<AppFastifyRequest> as AppFastifyRequest
 
 const createExecutionContext = (request: AppFastifyRequest) =>
   ({
@@ -38,7 +39,7 @@ const createExecutionContext = (request: AppFastifyRequest) =>
       getRequest: () => request,
       getResponse: () => ({ statusCode: 200 })
     })
-  }) as unknown as ExecutionContext
+  }) as DeepPartial<ExecutionContext> as ExecutionContext
 
 const createHost = (request: AppFastifyRequest) =>
   ({
@@ -46,7 +47,7 @@ const createHost = (request: AppFastifyRequest) =>
       getRequest: () => request,
       getResponse: () => ({ code: TestUtils.mock(), send: TestUtils.mock(), raw: {} })
     })
-  }) as unknown as ArgumentsHost
+  }) as DeepPartial<ArgumentsHost> as ArgumentsHost
 
 const spanOf = (request: AppFastifyRequest) => {
   if (!request.tracing) return TestUtils.fail('expected the request to have tracing')
@@ -54,7 +55,9 @@ const spanOf = (request: AppFastifyRequest) => {
 }
 
 const runThroughInterceptors = (request: AppFastifyRequest, routeTimeoutMs: number, handler: CallHandler) => {
-  const reflector = { getAllAndOverride: TestUtils.mockReturnValue<number>(routeTimeoutMs) } as unknown as Reflector
+  const reflector = {
+    getAllAndOverride: TestUtils.mockReturnValue<number>(routeTimeoutMs)
+  } as DeepPartial<Reflector> as Reflector
   const context = createExecutionContext(request)
   const tracing = new TracingInterceptor()
 
@@ -64,7 +67,7 @@ const runThroughInterceptors = (request: AppFastifyRequest, routeTimeoutMs: numb
 }
 
 describe(ExceptionHandlerFilter.name, () => {
-  const logger = { logger: TestUtils.mock(), error: TestUtils.mock() } as unknown as ILoggerAdapter
+  const logger = MockInfraUtils.Logger()
   const filter = new ExceptionHandlerFilter(logger)
 
   afterEach(() => {
