@@ -1,16 +1,15 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { IRoleGetById } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IRoleRepository } from '../../repository/role'
-import type { RoleGetByIdInput} from '../role-get-by-id';
+import type { RoleGetByIdInput } from '../role-get-by-id'
 import { RoleGetByIdSchema, RoleGetByIdUsecase } from '../role-get-by-id'
 import { RoleEntity, RoleEntitySchema } from './../../entity/role'
 
@@ -39,7 +38,7 @@ describe(RoleGetByIdUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleGetByIdInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -50,8 +49,7 @@ describe(RoleGetByIdUsecase.name, () => {
     )
   })
 
-  const roleRoleGetByIdSchemaMock = new ZodMockSchema(RoleGetByIdSchema)
-  const input: RoleGetByIdInput = roleRoleGetByIdSchemaMock.generate()
+  const input: RoleGetByIdInput = Schema.mock(RoleGetByIdSchema).generate()
 
   test('when role not found, should expect an error', async () => {
     repository.findById = TestUtils.mockResolvedValue<RoleEntity>(null)
@@ -59,8 +57,7 @@ describe(RoleGetByIdUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const roleEntityMock = new ZodMockSchema(RoleEntitySchema)
-  const role: RoleEntity = roleEntityMock.generate({
+  const role: RoleEntity = Schema.mock(RoleEntitySchema).generate({
     overrides: {
       permissions: []
     },

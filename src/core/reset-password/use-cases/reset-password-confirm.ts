@@ -4,9 +4,8 @@
 import { UserEntity, UserNotFoundException } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import { IUserRepository } from '@/core/user/repository/user'
-import { SendEmailInput } from '@/infra/email'
-import { IEventAdapter } from '@/libs/event'
-import { EventNameEnum } from '@/libs/event/types'
+import { EmailSendInput } from '@/infra/email'
+import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { ValidateSchema } from '@/utils/decorators'
@@ -28,7 +27,7 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
     private readonly resetPasswordTokenRepository: IResetPasswordRepository,
     private readonly userRepository: IUserRepository,
     private readonly token: ITokenAdapter,
-    private readonly event: IEventAdapter,
+    private readonly event: IInProcessEventEmitterAdapter,
     private readonly session: ISessionAdapter
   ) {}
 
@@ -55,8 +54,8 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
 
     await this.session.revokeAll(user.id)
 
-    this.event.emit<SendEmailInput>({
-      event: EventNameEnum.SEND_EMAIL,
+    this.event.emit<EmailSendInput>({
+      event: InProcessEventNameEnum.SEND_EMAIL,
       payload: {
         email: user.email,
         subject: 'Password has been changed successfully',

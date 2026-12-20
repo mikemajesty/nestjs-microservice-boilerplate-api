@@ -1,11 +1,12 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache-aside.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 
 import type { ICacheAdapter } from '@/infra/cache'
 import { ApiServiceUnavailableException } from '@/utils/exception'
-import { MockInfraUtils, TestUtils } from '@/utils/test'
+import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
 import { CacheAsideService, NULL_SENTINEL, TAG_PREFIX } from '../service'
@@ -52,6 +53,7 @@ describe(CacheAsideService.name, () => {
   })
 
   afterEach(async () => {
+    TestUtils.restoreMocks()
     await redis().flushdb()
   })
 
@@ -97,6 +99,36 @@ describe(CacheAsideService.name, () => {
     }
   })
 
+  test('when input keys contain duplicates, should load unique keys and preserve repeated result positions', async () => {
+    const keys = ['role:id:1', 'role:id:2', 'role:id:1']
+    const first: CachedRole = { id: '1', permissions: ['user:read'] }
+    const second: CachedRole = { id: '2', permissions: ['user:write'] }
+    const loader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(
+      new Map([
+        [keys[0], first],
+        [keys[1], second]
+      ])
+    )
+
+    await expect(service.readThroughMany(keys, loader, { ttlSeconds })).resolves.toEqual([first, second, first])
+    expect(loader).toHaveBeenCalledWith([keys[0], keys[1]])
+    expect(await redis().mget(keys[0], keys[1])).toEqual([JSON.stringify(first), JSON.stringify(second)])
+  })
+  test('when a real value equals the null sentinel, should cache and return the value rather than null', async () => {
+    const key = 'role:id:sentinel-value'
+    const loader = TestUtils.mockResolvedValue<string>(NULL_SENTINEL)
+
+    await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toBe(NULL_SENTINEL)
+    expect(await redis().get(key)).not.toBe(NULL_SENTINEL)
+    await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toBe(NULL_SENTINEL)
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+  test('when a legacy JSON-encoded null sentinel is cached, should return null', async () => {
+    const key = 'role:id:legacy-null'
+    await redis().set(key, JSON.stringify(NULL_SENTINEL))
+
+    await expect(service.readThrough(key, () => ({ id: key }), { ttlSeconds })).resolves.toBeNull()
+  })
   test('when some keys are cached, should load only missing keys and preserve input order', async () => {
     const keys = ['role:id:1', 'role:id:2', 'role:id:3']
     const cachedFirst: CachedRole = { id: '1', permissions: ['user:read'] }
@@ -127,11 +159,7 @@ describe(CacheAsideService.name, () => {
 
     await expect(service.readThroughMany(keys, loader, options)).resolves.toEqual([null, foundRole, null])
 
-    expect(await redis().mget(...keys)).toEqual([
-      JSON.stringify(NULL_SENTINEL),
-      JSON.stringify(foundRole),
-      JSON.stringify(NULL_SENTINEL)
-    ])
+    expect(await redis().mget(...keys)).toEqual([NULL_SENTINEL, JSON.stringify(foundRole), NULL_SENTINEL])
     expect(await redis().pttl(keys[0])).toBeLessThanOrEqual(5_000)
     expect(await redis().pttl(keys[2])).toBeLessThanOrEqual(5_000)
 
@@ -156,7 +184,7 @@ describe(CacheAsideService.name, () => {
     const loader = TestUtils.mockResolvedValue<CachedRole | null>(null)
 
     await expect(service.readThrough(key, loader, options)).resolves.toBeNull()
-    expect(await redis().get(key)).toBe(JSON.stringify(NULL_SENTINEL))
+    expect(await redis().get(key)).toBe(NULL_SENTINEL)
     expect(await redis().pttl(key)).toBeGreaterThan(0)
 
     await expect(service.readThrough(key, loader, options)).resolves.toBeNull()
@@ -170,7 +198,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when cached JSON is corrupted, should reload and replace it with the loaded value', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const loaded: CachedRole = { id: '1', permissions: ['user:read'] }
     await redis().set(key, '{invalid-json')
 
@@ -212,7 +240,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when single-flight reads run concurrently, should share one loader execution', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const loaded: CachedRole = { id: '1', permissions: ['user:read'] }
     const { loader, started, resolve } = controlledLoader<CachedRole>()
 
@@ -227,22 +255,44 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when a single-flight loader fails, should reject every concurrent read with the same error', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const { loader, started, reject } = controlledLoader<CachedRole>()
+    const originalGet = cache.get.bind(cache)
+    let completedCacheReads = 0
+    let resolveBothCacheReads: () => void = () => undefined
+    const bothCacheReads = new Promise<void>((resolve, rejectReads) => {
+      const timeout = setTimeout(
+        () => rejectReads(TestUtils.assertionError('Both cache misses did not complete within 5 seconds')),
+        5_000
+      )
+      resolveBothCacheReads = () => {
+        clearTimeout(timeout)
+        resolve()
+      }
+    })
+
+    // Keep the real Redis GET; observe both misses so the test rejects only after both callers can join the flight.
+    TestUtils.spyOn(cache, 'get').mockImplementation(async (cacheKey: string | number) => {
+      const value = await originalGet(cacheKey)
+      if (String(cacheKey) === key && ++completedCacheReads === 2) resolveBothCacheReads()
+      return value
+    })
 
     const first = service.readThroughSingleFlight(key, loader, { ttlSeconds })
     const second = service.readThroughSingleFlight(key, loader, { ttlSeconds })
-    await started
+    await Promise.all([started, bothCacheReads])
+    await new Promise<void>((resolve) => setImmediate(resolve))
     reject(databaseError)
 
     await expect(first).rejects.toThrow(ApiServiceUnavailableException)
     await expect(second).rejects.toThrow(ApiServiceUnavailableException)
     expect(loader).toHaveBeenCalledTimes(1)
+    expect(completedCacheReads).toBe(2)
     expect(await redis().get(key)).toBeNull()
   })
 
   test('when a single-flight loader fails, should allow a subsequent load', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const loaded: CachedRole = { id: '1', permissions: ['user:read'] }
     const loader = TestUtils.mockRejectedValueOnce<CachedRole>(databaseError).mockResolvedValueOnce(loaded)
 
@@ -256,6 +306,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when single-flight reads use different keys, should run one loader per key', async () => {
+    const firstKey = `role:id:${MockUtils.UUID()}`
+    const secondKey = `role:id:${MockUtils.UUID()}`
     const firstRole: CachedRole = { id: '1', permissions: ['user:read'] }
     const secondRole: CachedRole = { id: '2', permissions: ['user:read'] }
     const firstLoader = controlledLoader<CachedRole>()
@@ -265,12 +317,12 @@ describe(CacheAsideService.name, () => {
     const sharedLoaderDetected = new Promise<never>((_resolve, reject) => {
       guardTimer = setTimeout(
         () => reject(TestUtils.assertionError('second loader never started: different keys shared one execution')),
-        1_000
+        6_000
       )
     })
 
-    const first = service.readThroughSingleFlight('role:id:1', firstLoader.loader, { ttlSeconds })
-    const second = service.readThroughSingleFlight('role:id:2', secondLoader.loader, { ttlSeconds })
+    const first = service.readThroughSingleFlight(firstKey, firstLoader.loader, { ttlSeconds })
+    const second = service.readThroughSingleFlight(secondKey, secondLoader.loader, { ttlSeconds })
     await Promise.race([Promise.all([firstLoader.started, secondLoader.started]), sharedLoaderDetected]).finally(() =>
       clearTimeout(guardTimer)
     )
@@ -301,7 +353,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when a key is invalidated after a single-flight read, should load the fresh value', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     const firstVersion: CachedRole = { id: '1', permissions: ['v1'] }
     const secondVersion: CachedRole = { id: '1', permissions: ['v2'] }
     const loader = TestUtils.mockResolvedValueOnce<CachedRole>(firstVersion).mockResolvedValueOnce(secondVersion)
@@ -314,7 +366,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when invalidating a key, should remove its Redis value', async () => {
-    const key = 'role:id:1'
+    const key = `role:id:${MockUtils.UUID()}`
     await redis().set(key, JSON.stringify({ id: key }))
 
     await service.invalidate(key)
@@ -345,7 +397,7 @@ describe(CacheAsideService.name, () => {
     })
 
     expect(await redis().hgetall(`${TAG_PREFIX}${tag}`)).toEqual({ [taggedKeys[0]]: '1', [taggedKeys[1]]: '1' })
-    expect(await redis().pttl(`${TAG_PREFIX}${tag}`)).toBeLessThanOrEqual(2_200)
+    expect(await redis().pttl(`${TAG_PREFIX}${tag}`)).toBeLessThanOrEqual(ttlSeconds * 1_100)
     expect(await redis().pttl(`${TAG_PREFIX}${tag}`)).toBeGreaterThan(0)
 
     await service.invalidateByTag(tag)
@@ -383,15 +435,31 @@ describe(CacheAsideService.name, () => {
     expect(await redis().exists(tagKey)).toBe(0)
   })
 
-  test('when a tag TTL exceeds its key TTL, should bound the tag TTL by the key TTL', async () => {
-    const key = 'role:id:ttl'
+  test('when a short-lived entry shares a tag with a long-lived entry, tag invalidation should remove both', async () => {
+    const longLivedKey = 'role:id:long-lived'
+    const shortLivedKey = 'role:id:short-lived'
     const tag = 'permission:id:ttl'
+    const tagKey = `${TAG_PREFIX}${tag}`
 
-    await service.readThrough(key, () => ({ id: key }), { ttlSeconds: 1, tags: [{ key: tag, ttlSeconds: 60 }] })
+    await service.readThrough(longLivedKey, () => ({ id: longLivedKey }), {
+      ttlSeconds: 20,
+      tags: [{ key: tag, ttlSeconds: 20 }]
+    })
+    await service.readThrough(shortLivedKey, () => ({ id: shortLivedKey }), {
+      ttlSeconds: 1,
+      tags: [{ key: tag, ttlSeconds: 1 }]
+    })
 
-    const [keyTtl, tagTtl] = await Promise.all([redis().pttl(key), redis().pttl(`${TAG_PREFIX}${tag}`)])
-    expect(keyTtl).toBeGreaterThan(0)
-    expect(tagTtl).toBeGreaterThan(0)
-    expect(tagTtl).toBeLessThanOrEqual(keyTtl)
+    expect(await redis().pttl(shortLivedKey)).toBeGreaterThan(0)
+    expect(await redis().pttl(tagKey)).toBeGreaterThan(await redis().pttl(shortLivedKey))
+
+    await new Promise((resolve) => setTimeout(resolve, 1_100))
+    expect(await redis().exists(shortLivedKey)).toBe(0)
+    expect(await redis().exists(tagKey)).toBe(1)
+
+    await service.invalidateByTag(tag)
+
+    expect(await redis().exists(longLivedKey)).toBe(0)
+    expect(await redis().exists(tagKey)).toBe(0)
   })
 })

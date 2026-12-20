@@ -1,10 +1,14 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/README.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm'
 
 import { name } from '../../../../package.json'
-import type { IDataBaseAdapter } from '../adapter'
+import type { IDatabaseAdapter } from '../adapter'
 import type { ConnectionType } from '../types'
 
-export class PostgresService implements Partial<IDataBaseAdapter> {
+export class PostgresService implements Partial<IDatabaseAdapter> {
   getConnection<TOpt = TypeOrmModuleOptions & { url: string }>({ URI }: ConnectionType): TOpt {
     const postgresUrl = new URL(URI)
     const sslMode = postgresUrl.searchParams.get('sslmode')

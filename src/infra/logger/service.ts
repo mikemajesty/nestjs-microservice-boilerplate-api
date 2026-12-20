@@ -1,5 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/logger.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Injectable, InternalServerErrorException } from '@nestjs/common'
 import { blue, gray, green, isColorSupported } from 'colorette'
@@ -17,6 +18,7 @@ import { RequestContextStore } from '@/utils/request/context'
 import { AnyType } from '@/utils/types'
 
 import { name, version } from '../../../package.json'
+import { SecretsService } from '../secrets/service'
 import { EnvEnum } from '../secrets/types'
 import { ILoggerAdapter } from './adapter'
 import {
@@ -28,13 +30,11 @@ import {
   LogMessageOptions
 } from './types'
 
-const DATE_FORMAT = 'yyyy-MM-dd HH:mm:ss'
-
 @Injectable()
 export class LoggerService implements ILoggerAdapter {
   static log(message: string) {
-    if (process.env.NODE_ENV === EnvEnum.TEST) return
-    const timestamp = DateUtils.build({ format: DATE_FORMAT, type: 'iso' })
+    if (SecretsService.Environment === EnvEnum.TEST) return
+    const timestamp = DateUtils.toISOString(DateUtils.currentInstant())
     const traceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
     const requestIdentifier = traceId ? ` [${traceId}]` : ''
     // eslint-disable-next-line no-console
@@ -125,7 +125,7 @@ export class LoggerService implements ILoggerAdapter {
         context: ObjectUtils.reach(error, (o) => o.context),
         type: typeError,
         [TRACEID_HEADER]: this.getTraceId(error),
-        createdAt: DateUtils.now({ type: 'iso' }),
+        createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
         application: this.app,
         stack: error.stack?.replace(/\n/g, ''),
         ...error?.parameters,
@@ -163,7 +163,7 @@ export class LoggerService implements ILoggerAdapter {
         context: error?.context,
         type: typeError,
         [TRACEID_HEADER]: this.getTraceId(error),
-        createdAt: DateUtils.now({ type: 'iso' }),
+        createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
         application: this.app,
         stack: error.stack?.replace(/\n/g, '')
       },
@@ -187,7 +187,7 @@ export class LoggerService implements ILoggerAdapter {
       },
       customPrettifiers: {
         time: () => {
-          return `[${DateUtils.build({ format: DATE_FORMAT, type: 'iso' })}]`
+          return `[${DateUtils.toISOString(DateUtils.currentInstant())}]`
         }
       }
     }
@@ -235,7 +235,7 @@ export class LoggerService implements ILoggerAdapter {
           application: this.app,
           context,
           path,
-          createdAt: DateUtils.now({ type: 'iso' })
+          createdAt: DateUtils.toISOString(DateUtils.currentInstant())
         }
       },
       customLogLevel: (_req: AppLoggerRequest, res: AppLoggerResponse, error?: Error): pino.LevelWithSilent => {
@@ -294,7 +294,7 @@ export class LoggerService implements ILoggerAdapter {
     return {
       ...metadata,
       ...(traceId ? { [TRACEID_HEADER]: traceId } : {}),
-      createdAt: DateUtils.now({ type: 'iso' })
+      createdAt: DateUtils.toISOString(DateUtils.currentInstant())
     }
   }
 

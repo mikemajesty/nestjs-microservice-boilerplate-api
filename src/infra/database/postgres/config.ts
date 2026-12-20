@@ -1,5 +1,6 @@
 /**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/README.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import 'dotenv/config'
 
@@ -14,7 +15,7 @@ import { POSTGRES_POOL_OPTIONS } from './pool-options'
 
 const entities = [path.join(__dirname, 'schemas/*.{ts,js}')]
 const migrations = [path.join(__dirname, 'migrations/*.{ts,js}')]
-const postgresUrl = SecretsService.buildPostgresUrl()
+const postgresUrl = SecretsService.PostgresUrl
 
 const parsedPostgresUrl = new URL(postgresUrl)
 const requireSsl = parsedPostgresUrl.searchParams.get('sslmode') === 'require'

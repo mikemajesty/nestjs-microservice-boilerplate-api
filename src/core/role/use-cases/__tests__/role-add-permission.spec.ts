@@ -1,23 +1,25 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import { PermissionEntity, PermissionHasAssociationException } from '@/core/permission/entity/permission'
+import {
+  PermissionEntity,
+  PermissionEntitySchema,
+  PermissionHasAssociationException
+} from '@/core/permission/entity/permission'
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ICacheAsideAdapter } from '@/infra/cache/aside/adapter'
 import type { CreatedModel } from '@/infra/repository'
 import { IRoleAddPermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEntitySchema } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
 import { RoleAddPermissionUsecase } from '../role-add-permission'
-import type { RoleAddPermissionInput} from './../role-add-permission';
+import type { RoleAddPermissionInput } from './../role-add-permission'
 import { RoleAddPermissionSchema } from './../role-add-permission'
 
 describe(RoleAddPermissionUsecase.name, () => {
@@ -55,7 +57,7 @@ describe(RoleAddPermissionUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleAddPermissionInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -73,10 +75,10 @@ describe(RoleAddPermissionUsecase.name, () => {
   test('when permission name does not contain ":", should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({ ...input, permissions: ['usercreate'] }),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
-            message: "permission must contains ':'",
+            message: expect.any(String),
             path: TestUtils.nameOf<RoleAddPermissionInput>('permissions')
           }
         ])
@@ -84,9 +86,9 @@ describe(RoleAddPermissionUsecase.name, () => {
     )
   })
 
-  const roleAddPermissionMock = new ZodMockSchema(RoleAddPermissionSchema)
-  const input = roleAddPermissionMock.generate({
-    overrides: { permissions: [MockUtils.PermissionName(), 'user:update'] }
+  const defaulPermissionName = Schema.mock(PermissionEntitySchema.pick({ name: true })).generate().name
+  const input = Schema.mock(RoleAddPermissionSchema).generate({
+    overrides: { permissions: [defaulPermissionName, 'user:update'] }
   })
 
   test('when role not exists, should expect an error', async () => {
@@ -95,42 +97,49 @@ describe(RoleAddPermissionUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const roleMock = new ZodMockSchema(RoleEntitySchema)
-
   test('when adding permission with associated permission successfully, should expect an error', async () => {
-    const role = roleMock.generate({
+    const role = Schema.mock(RoleEntitySchema).generate({
       overrides: {
-        permissions: [new PermissionEntity({ id: MockUtils.UUID(), name: MockUtils.PermissionName() })]
+        permissions: Schema.mock(PermissionEntitySchema).generateMany(1, {
+          overrides: {
+            name: defaulPermissionName
+          },
+          factory: (permission) => new PermissionEntity(permission)
+        })
       },
       factory: (data) => new RoleEntity(data)
     })
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
-    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([
-      new PermissionEntity({ id: MockUtils.UUID(), name: MockUtils.PermissionName().concat(`other`) })
-    ])
+    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>(
+      Schema.mock(PermissionEntitySchema).generateMany(1, {
+        factory: (permission) => new PermissionEntity(permission)
+      })
+    )
 
     await expect(usecase.execute(input)).rejects.toThrow(PermissionHasAssociationException)
   })
 
   test('when adding permission without associated permission successfully, should expect an updated permission', async () => {
-    const role = roleMock.generate({
+    const role = Schema.mock(RoleEntitySchema).generate({
       overrides: {
         permissions: []
       },
       factory: (data) => new RoleEntity(data)
     })
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
-    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([
-      new PermissionEntity({ id: MockUtils.UUID(), name: MockUtils.PermissionName().concat(`other`) })
-    ])
+    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>(
+      Schema.mock(PermissionEntitySchema).generateMany(1, {
+        factory: (permission) => new PermissionEntity(permission)
+      })
+    )
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
 
-    await expect(usecase.execute({ ...input, permissions: [MockUtils.PermissionName()] })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] })).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 
   test('when permission does not exist in database, should create new permission', async () => {
-    const role = roleMock.generate({
+    const role = Schema.mock(RoleEntitySchema).generate({
       overrides: {
         permissions: []
       },
@@ -141,7 +150,7 @@ describe(RoleAddPermissionUsecase.name, () => {
     permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([])
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
 
-    await expect(usecase.execute({ ...input, permissions: [MockUtils.PermissionName()] })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] })).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 })

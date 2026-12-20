@@ -1,62 +1,75 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import type { AnyType } from '@/utils/types'
 
-import type { CacheMemorySetType } from './memory/types'
-import type { CacheRedisKeyArgument, CacheRedisKeyValue, CacheRedisValueArgument } from './redis/types'
-import type { CacheEvalInput, CacheSetConfigInput, CacheSetNXInput } from './types'
+import type { CacheRedisKeyArgument } from './redis/types'
+import type {
+  CacheEvalInput,
+  CacheKeyArgument,
+  CacheKeyValue,
+  CacheSetIfAbsentInput,
+  CacheSetInput,
+  CacheSetItem,
+  CacheValueArgument
+} from './types'
 
 export abstract class ICacheAdapter<T = AnyType> {
   client!: T
 
+  /** Checks provider health and returns its status. */
   abstract ping(): Promise<string> | string
 
+  /** Connects the provider and returns its client. */
   abstract connect(): Promise<T> | T
 
-  abstract getTtl(key: CacheRedisKeyArgument): number | undefined | Promise<number | undefined>
+  /** Returns the remaining TTL in milliseconds, or undefined when the key is missing or never expires. */
+  abstract getTtl(key: CacheKeyArgument): number | undefined | Promise<number | undefined>
 
-  abstract set<
-    TKey extends CacheRedisKeyArgument = CacheRedisKeyArgument,
-    TValue extends CacheRedisValueArgument = CacheRedisValueArgument,
-    TConf extends CacheSetConfigInput = CacheSetConfigInput
-  >(key: TKey, value: TValue, config?: TConf): Promise<void> | void
+  /** Stores a value, optionally applying the selected provider's set options. */
+  abstract set(input: CacheSetInput): Promise<void> | void
 
-  abstract del<TKey extends CacheRedisKeyArgument = CacheRedisKeyArgument>(key: TKey | TKey[]): Promise<void> | boolean
+  /** Deletes one or more keys and returns whether any key was removed. */
+  abstract del(key: CacheKeyArgument | CacheKeyArgument[]): Promise<boolean> | boolean
 
-  abstract get<TKey extends CacheRedisKeyArgument = CacheRedisKeyArgument>(key: TKey): Promise<string | null> | string
+  /** Reads a string value, returning null when the key does not exist. */
+  abstract get(key: CacheKeyArgument): Promise<string | null> | string | null
 
-  abstract setMulti(redisList?: CacheRedisKeyValue[]): Promise<void>
+  /** Sets multiple key/value pairs atomically when the provider supports it. */
+  abstract setMulti(values: CacheKeyValue[]): Promise<void>
 
-  abstract pExpire<PCache extends CacheRedisKeyArgument = CacheRedisKeyArgument>(
-    key: PCache,
-    milliseconds: number
-  ): Promise<void> | boolean
+  /** Sets a key's expiration in milliseconds and reports whether the key existed. */
+  abstract pExpire(key: CacheKeyArgument, milliseconds: number): Promise<boolean> | boolean
 
+  /** Executes a batch of provider commands. Redis-only; memory may throw ApiNotImplementedException. */
   abstract multiExec(commands: Array<[string, ...AnyType[]]>): Promise<void>
 
-  abstract hGet<
-    TKey extends CacheRedisKeyArgument = CacheRedisKeyArgument,
-    TArs extends CacheRedisKeyArgument = CacheRedisKeyArgument
-  >(key?: TKey, field?: TArs): Promise<unknown | unknown[]> | void
+  /** Reads one Redis hash field. Redis-only; memory may throw ApiNotImplementedException. */
+  abstract hGet(key: CacheRedisKeyArgument, field: CacheRedisKeyArgument): Promise<string | null> | void
 
-  abstract hSet<
-    TKey extends CacheRedisKeyArgument = CacheRedisKeyArgument,
-    TArgs extends CacheRedisKeyArgument = CacheRedisKeyArgument,
-    TValue extends CacheRedisValueArgument = CacheRedisValueArgument
-  >(key?: TKey, field?: TArgs, value?: TValue): Promise<number> | void
+  /** Writes one Redis hash field and returns Redis's new-field count. Redis-only. */
+  abstract hSet(
+    key: CacheRedisKeyArgument,
+    field: CacheRedisKeyArgument,
+    value: CacheValueArgument
+  ): Promise<number> | void
 
-  abstract hGetAll<TKey extends CacheRedisKeyArgument = CacheRedisKeyArgument>(
-    key: TKey
-  ): Promise<unknown | unknown[]> | void
+  /** Reads all fields in a Redis hash. Redis-only; memory may throw ApiNotImplementedException. */
+  abstract hGetAll(key: CacheRedisKeyArgument): Promise<Record<string, string>> | void
 
-  abstract mSet<TSet extends CacheMemorySetType = CacheMemorySetType>(model?: TSet[]): boolean | Promise<boolean>
+  /** Stores multiple values and returns whether the batch succeeded. */
+  abstract mSet(items: CacheSetItem[]): boolean | Promise<boolean>
 
-  abstract mGet(keys: CacheRedisKeyArgument[]): Promise<(string | null)[]> | (string | null)[]
+  /** Reads multiple values in key order, returning null for missing keys. */
+  abstract mGet(keys: CacheKeyArgument[]): Promise<(string | null)[]> | (string | null)[]
 
-  abstract has(key?: string | number): boolean | Promise<boolean>
+  /** Checks whether a key exists. */
+  abstract has(key: CacheKeyArgument): boolean | Promise<boolean>
 
-  abstract setNX(input: CacheSetNXInput): Promise<boolean>
+  /** Stores a value only if the key is absent and returns whether it was stored. Redis-only. */
+  abstract setIfAbsent(input: CacheSetIfAbsentInput): Promise<boolean>
 
+  /** Executes a Redis Lua script. Redis-only; memory may throw ApiNotImplementedException. */
   abstract eval(input: CacheEvalInput): Promise<unknown>
 }

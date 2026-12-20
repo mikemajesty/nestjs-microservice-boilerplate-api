@@ -10,10 +10,10 @@ import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { IRoleRepository } from '@/core/role/repository/role'
-import type { RoleCreateInput, RoleCreateOutput } from '@/core/role/use-cases/role-create'
+import { type RoleCreateOutput,RoleCreateSchema } from '@/core/role/use-cases/role-create'
 import type { RoleGetByIdOutput } from '@/core/role/use-cases/role-get-by-id'
 import type { RoleListOutput } from '@/core/role/use-cases/role-list'
-import type { RoleUpdateOutput } from '@/core/role/use-cases/role-update'
+import { type RoleUpdateOutput,RoleUpdateSchema } from '@/core/role/use-cases/role-update'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
@@ -22,6 +22,7 @@ import { ITokenAdapter } from '@/libs/token/adapter'
 import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiBadRequestException, ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import type { UserRequest } from '@/utils/request'
+import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
@@ -120,25 +121,25 @@ describe(RoleController.name, () => {
   })
 
   it('/POST /v1/roles', async () => {
-    const role: RoleCreateInput = { name: 'new-role' }
+    const input = Schema.mock(RoleCreateSchema).generate()
     const response = await request(app.getHttpServer())
       .post('/roles')
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(role)
+      .send(input)
       .expect(201)
     expect(response.body).toHaveProperty(TestUtils.nameOf<RoleCreateOutput>('id'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<RoleCreateOutput>('created'), true)
   })
 
   it('/PUT /v1/roles/:id', async () => {
-    const update = { name: 'UPDATED-ROLE' }
+    const input = Schema.mock(RoleUpdateSchema).generate()
     const response = await request(app.getHttpServer())
       .put(`/roles/${baseRole.id}`)
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(update)
+      .send(input)
       .expect(200)
     expect(response.body).toHaveProperty(TestUtils.nameOf<RoleUpdateOutput>('id'), baseRole.id)
-    expect(response.body).toHaveProperty(TestUtils.nameOf<RoleUpdateOutput>('name'), update.name)
+    expect(response.body).toHaveProperty(TestUtils.nameOf<RoleUpdateOutput>('name'), input.name)
   })
 
   it('/DELETE /v1/roles/:id with role association error', async () => {

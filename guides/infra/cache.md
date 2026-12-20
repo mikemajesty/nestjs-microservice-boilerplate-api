@@ -1,270 +1,89 @@
 # Cache
 
-## Problem
+## Providers and layout
 
-Caching in applications requires:
+`ICacheAdapter` is the Nest provider token shared by the Redis and memory implementations. Import one provider module in a module that consumes the cache.
 
-- Choosing between Redis (distributed) or in-memory (local) cache
-- Changing cache provider means rewriting all code that uses it
-- Different APIs for each cache library
-- No abstraction to swap providers easily
-
-```typescript
-// ❌ Tightly coupled to Redis
-import { createClient } from 'redis'
-
-const client = createClient()
-await client.connect()
-
-// If you need to switch to in-memory for tests or dev... rewrite everything
-await client.set('key', 'value')
-await client.hSet('hash', 'field', 'value')
-```
-
----
-
-## Solution
-
-The **ICacheAdapter** provides a single interface for both cache providers:
-
-- **RedisService** — Distributed cache (production)
-- **MemoryCacheService** — In-memory cache (development/tests)
-
-Same code works with both. Just swap the module.
-
-```
+```text
 src/infra/cache/
-├── adapter.ts      # ICacheAdapter interface
-├── memory/
-│   └── service.ts  # node-cache implementation
-└── redis/
-    └── service.ts  # redis implementation
+├── adapter.ts       # Shared cache contract
+├── types.ts         # Shared Zod schemas and inferred input types
+├── memory/          # node-cache implementation and memory-specific schemas
+├── redis/           # ioredis implementation and Redis-specific schemas
+└── aside/           # Cache-aside API, with its own adapter
 ```
 
----
+- `CacheRedisModule` provides `CacheRedisService` for distributed caching.
+- `CacheMemoryModule` provides `CacheMemoryService` for process-local caching.
 
-## Interface
+The service and module names use the same `CacheRedis` / `CacheMemory` prefix. The cache-aside API is separate and is documented by its own adapter.
 
-```typescript
-export abstract class ICacheAdapter<T = any> {
-  client!: T
+## Set input and options
 
-  abstract connect(): Promise<T> | T
-  abstract ping(): Promise<string>
-
-  // Basic operations
-  abstract set<TKey, TValue, TConf>(key: TKey, value: TValue, config?: TConf): Promise<void> | void
-  abstract get<TKey>(key: TKey): Promise<string | null> | string
-  abstract del<TKey>(key: TKey): Promise<void> | boolean
-  abstract has(key?: string | number): boolean
-
-  // Multiple keys
-  abstract mSet<TSet>(model?: TSet[]): boolean
-  abstract mGet(key?: string[]): unknown | null
-  abstract setMulti(redisList?: RedisCacheKeyValue[]): Promise<void>
-
-  // TTL
-  abstract pExpire<TKey>(key: TKey, milliseconds: number): Promise<void> | boolean
-
-  // Hash operations (Redis-specific, but in interface)
-  abstract hGet<TKey, TField>(key?: TKey, field?: TField): Promise<unknown> | void
-  abstract hSet<TKey, TField, TValue>(key?: TKey, field?: TField, value?: TValue): Promise<number> | void
-  abstract hGetAll<TKey>(key: TKey): Promise<unknown> | void
-}
-```
-
----
-
-## Usage Examples
-
-### Basic Operations
+`set` takes one object so the complete operation can be validated by `@ValidateSchema`:
 
 ```typescript
-import { ICacheAdapter } from '@/infra/cache'
-
-@Injectable()
-export class MyService {
-  constructor(private readonly cache: ICacheAdapter) {}
-
-  async example() {
-    // Set value
-    await this.cache.set('user:123', JSON.stringify({ name: 'John' }))
-
-    // Set with TTL (Redis)
-    await this.cache.set('session:abc', 'token', { EX: 3600 }) // 1 hour
-
-    // Get value
-    const user = await this.cache.get('user:123')
-
-    // Check if exists
-    const exists = this.cache.has('user:123')
-
-    // Delete
-    await this.cache.del('user:123')
-  }
-}
-```
-
-### Multiple Keys
-
-```typescript
-// Set multiple at once
-this.cache.mSet([
-  { key: 'key1', val: 'value1' },
-  { key: 'key2', val: 'value2' }
-])
-
-// Get multiple at once
-const values = this.cache.mGet(['key1', 'key2'])
-```
-
-### TTL (Time To Live)
-
-```typescript
-// Set expiration in milliseconds
-await this.cache.pExpire('session:abc', 60000) // 60 seconds
-```
-
-### Hash Operations (Redis-specific)
-
-```typescript
-// Store structured data
-await this.cache.hSet('user:123', 'name', 'John')
-await this.cache.hSet('user:123', 'email', 'john@example.com')
-
-// Get single field
-const name = await this.cache.hGet('user:123', 'name')
-
-// Get all fields
-const user = await this.cache.hGetAll('user:123')
-// { name: 'John', email: 'john@example.com' }
-```
-
----
-
-## Provider Differences
-
-| Method     | Redis | Memory (node-cache) |
-| ---------- | ----- | ------------------- |
-| `set`      | ✅    | ✅                  |
-| `get`      | ✅    | ✅                  |
-| `del`      | ✅    | ✅                  |
-| `has`      | ✅    | ✅                  |
-| `mSet`     | ✅    | ✅                  |
-| `mGet`     | ✅    | ✅                  |
-| `pExpire`  | ✅    | ✅                  |
-| `hGet`     | ✅    | ❌                  |
-| `hSet`     | ✅    | ❌                  |
-| `hGetAll`  | ✅    | ❌                  |
-| `setMulti` | ✅    | ❌                  |
-| `ping`     | ✅    | ❌                  |
-
-> **Note:** Hash operations (`hGet`, `hSet`, `hGetAll`) are Redis-specific. MemoryCacheService doesn't implement them.
-
----
-
-## Real Usage: Logout
-
-The logout feature uses cache to store invalidated tokens:
-
-```typescript
-// src/modules/logout/module.ts
-@Module({
-  imports: [CacheRedisModule],
-  providers: [
-    {
-      provide: ILogoutAdapter,
-      useFactory: (cache: ICacheAdapter, secrets: ISecretsAdapter) => {
-        return new LogoutUsecase(cache, secrets)
-      },
-      inject: [ICacheAdapter, ISecretsAdapter]
-    }
-  ]
-})
-export class LogoutModule {}
-```
-
-```typescript
-// In the use case
-export class LogoutUsecase {
-  constructor(
-    private readonly cache: ICacheAdapter,
-    private readonly secrets: ISecretsAdapter
-  ) {}
-
-  async execute(token: string) {
-    // Store invalidated token until it expires
-    await this.cache.set(`blacklist:${token}`, 'invalid', {
-      EX: this.secrets.JWT.EXPIRATION
-    })
-  }
-}
-```
-
----
-
-## Swapping Providers
-
-### Production (Redis)
-
-```typescript
-// Import CacheRedisModule
-@Module({
-  imports: [CacheRedisModule],
-  // ...
+await cache.set({
+  key: 'session:123',
+  value: 'token-id'
 })
 ```
 
-### Development/Tests (Memory)
+Set configuration schemas live with their provider and infer their TypeScript types:
 
 ```typescript
-// Import MemoryCacheModule
-@Module({
-  imports: [MemoryCacheModule],
-  // ...
-})
+import type { CacheRedisSetConfigInput } from '@/infra/cache/redis'
+import type { CacheMemorySetConfigInput } from '@/infra/cache/memory'
+
+const redisConfig: CacheRedisSetConfigInput = { ttlMilliseconds: 30_000 }
+const memoryConfig: CacheMemorySetConfigInput = { ttlSeconds: 30 }
 ```
 
-The code using `ICacheAdapter` doesn't change — only the imported module.
+Redis accepts `ttlSeconds` or `ttlMilliseconds`, but not both. These names map internally to Redis `EX` and `PX`; callers do not need to know those command flags. Memory accepts `ttlSeconds`.
 
----
+The config schemas reject unknown fields and invalid TTLs. The implementation validates the full input before writing. Tests should generate valid inputs with `Schema.mock(CacheRedisSetSchema)` or `Schema.mock(CacheMemorySetSchema)` and override scenario-specific fields.
 
-## Connection
-
-### Redis
+## Common operations
 
 ```typescript
-// Automatic on module init
-const redis = new RedisService(logger, client)
-await redis.connect()
-// 🎯 redis connected!
+await cache.set({ key: 'user:123', value: JSON.stringify(user) })
+const user = await cache.get('user:123') // string or null when missing
+const exists = await cache.has('user:123')
+const deleted = await cache.del('user:123') // true if a key was removed
 ```
 
-### Memory
+`getTtl(key)` returns the remaining lifetime in milliseconds. It returns `undefined` when the key is missing or has no expiration. `pExpire(key, milliseconds)` sets an expiration and returns whether the key existed.
+
+`mSet` accepts `{ key, val, ttl? }` entries. Both providers serialize non-string values consistently. `mGet` returns the values in the requested key order, using `null` for missing keys.
+
+## Redis-specific operations
+
+The shared adapter also exposes Redis-specific operations for existing consumers. The memory implementation keeps these methods and throws `ApiNotImplementedException` when they are called:
+
+- `hGet`, `hSet`, `hGetAll`
+- `setMulti`, `multiExec`, `eval`
+- `setIfAbsent`
+
+`setIfAbsent({ key, value, ttlSeconds })` stores the value only if the key is absent and returns a boolean. Use `CacheSetIfAbsentSchema` to generate valid test data. Choose Redis when an operation in this list is required.
+
+`ping()` returns `PONG` for both implementations. It checks Redis connectivity for Redis and reports that the in-process memory cache is available for memory.
+
+## Provider modules
 
 ```typescript
-// Automatic on module init
-const memory = new MemoryCacheService(logger)
-memory.connect({ stdTTL: 3600, checkperiod: 3600 })
-// 🎯 cacheMemory connected!
+@Module({ imports: [CacheRedisModule] })
+export class FeatureModule {}
 ```
 
----
-
-## Health Check
-
-Redis has a `ping()` method for health checks:
+For a local or test-only in-memory provider:
 
 ```typescript
-const status = await this.cache.ping()
-// 'PONG' if healthy, 'DOWN' if not
+@Module({ imports: [CacheMemoryModule] })
+export class FeatureModule {}
 ```
 
-Used in the health module to check Redis connectivity.
+`CacheMemoryService.connect()` accepts `CacheMemoryConnectConfigInput`, inferred from `CacheMemoryConnectConfigSchema`. `CacheMemoryModule` uses the service defaults unless configured directly.
 
----
+## Tests
 
-## Related Links
-
-- [Repository](./repository.md) — Same adapter pattern for databases
-- [Secrets](./secrets.md) — Redis connection configuration
+Use real Redis through `TestRedisContainer` in integration tests. The memory service uses a real `node-cache` instance in unit tests. Build valid option values from their Zod schemas with `Schema.mock`; use intentionally invalid values for validation cases.

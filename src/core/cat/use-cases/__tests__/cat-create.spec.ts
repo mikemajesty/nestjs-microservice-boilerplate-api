@@ -1,18 +1,17 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import type { CreatedModel } from '@/infra/repository'
 import { ICatCreate } from '@/modules/cat/interfaces'
 import { ApiInternalServerException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { CatEntity, CatEntitySchema } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
-import type { CatCreateInput} from '../cat-create';
+import type { CatCreateInput } from '../cat-create'
 import { CatCreateUsecase } from '../cat-create'
 
 describe(CatCreateUsecase.name, () => {
@@ -41,7 +40,7 @@ describe(CatCreateUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as CatCreateInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -60,8 +59,7 @@ describe(CatCreateUsecase.name, () => {
     )
   })
 
-  const mock = new ZodMockSchema(CatEntitySchema)
-  const input = mock.generate({ factory: (data) => new CatEntity(data) })
+  const input = Schema.mock(CatEntitySchema).generate({ factory: (data) => new CatEntity(data) })
 
   test('when cat created successfully, should expect a cat created', async () => {
     repository.create = TestUtils.mockResolvedValue<CreatedModel>(input)

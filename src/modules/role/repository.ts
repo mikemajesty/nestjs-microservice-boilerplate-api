@@ -2,18 +2,17 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/repository.md
  */
 import { Injectable } from '@nestjs/common'
-import { Repository } from 'typeorm'
 
 import { RoleEntity } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { RoleListInput, RoleListOutput } from '@/core/role/use-cases/role-list'
-import { RoleSchema } from '@/infra/database/postgres/schemas/role'
+import { RolePostgresModel, RolePostgresModelRepository } from '@/infra/database/postgres/schemas/role'
 import { TypeORMRepository } from '@/infra/repository/postgres/repository'
-import { SearchTypeEnum, TransformSort,TransformTypeOrmSearch } from '@/utils/decorators'
+import { SearchTypeEnum, TransformSort, TransformTypeOrmSearch } from '@/utils/decorators'
 
 @Injectable()
-export class RoleRepository extends TypeORMRepository<RoleModel, RoleEntity> implements IRoleRepository {
-  constructor(readonly repository: Repository<RoleModel>) {
+export class RoleRepository extends TypeORMRepository<RolePostgresModel, RoleEntity> implements IRoleRepository {
+  constructor(readonly repository: RolePostgresModelRepository) {
     super(repository, RoleEntity)
   }
 
@@ -23,5 +22,3 @@ export class RoleRepository extends TypeORMRepository<RoleModel, RoleEntity> imp
     return this.applyPagination(input)
   }
 }
-
-export type RoleModel = RoleSchema & RoleEntity

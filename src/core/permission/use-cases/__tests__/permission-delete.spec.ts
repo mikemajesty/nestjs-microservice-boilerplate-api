@@ -1,20 +1,14 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
-import type {
-  PermissionDeleteInput} from '@/core/permission/use-cases/permission-delete';
-import {
-  PermissionDeleteSchema,
-  PermissionDeleteUsecase
-} from '@/core/permission/use-cases/permission-delete'
+import type { PermissionDeleteInput } from '@/core/permission/use-cases/permission-delete'
+import { PermissionDeleteSchema, PermissionDeleteUsecase } from '@/core/permission/use-cases/permission-delete'
 import type { CreatedModel } from '@/infra/repository'
 import { IPermissionDelete } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
@@ -45,7 +39,7 @@ describe(PermissionDeleteUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionDeleteInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -56,8 +50,7 @@ describe(PermissionDeleteUsecase.name, () => {
     )
   })
 
-  const permissionDeleteSchemaMock = new ZodMockSchema(PermissionDeleteSchema)
-  const input: PermissionDeleteInput = permissionDeleteSchemaMock.generate()
+  const input: PermissionDeleteInput = Schema.mock(PermissionDeleteSchema).generate()
 
   test('when permission not found, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(null)
@@ -66,12 +59,9 @@ describe(PermissionDeleteUsecase.name, () => {
   })
 
   test('when permission has association with role, should expect an error', async () => {
-    const permission = new ZodMockSchema(PermissionEntitySchema)
+    const permission = Schema.mock(PermissionEntitySchema)
     repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(
       permission.generate({
-        overrides: {
-          name: MockUtils.PermissionName()
-        },
         factory: (data) => new PermissionEntity(data)
       })
     )
@@ -80,9 +70,8 @@ describe(PermissionDeleteUsecase.name, () => {
   })
 
   test('when permission has no roles property, should delete successfully', async () => {
-    const permissionWithoutRoles = new ZodMockSchema(PermissionEntitySchema).generate({
+    const permissionWithoutRoles = Schema.mock(PermissionEntitySchema).generate({
       overrides: {
-        name: MockUtils.PermissionName(),
         roles: undefined
       },
       factory: (data) => new PermissionEntity(data)
@@ -98,10 +87,8 @@ describe(PermissionDeleteUsecase.name, () => {
     })
   })
 
-  const mock = new ZodMockSchema(PermissionEntitySchema)
-  const permission = mock.generate({
+  const permission = Schema.mock(PermissionEntitySchema).generate({
     overrides: {
-      name: MockUtils.PermissionName(),
       roles: []
     },
     factory: (data) => new PermissionEntity(data)

@@ -3,11 +3,11 @@ import pluginJest from 'eslint-plugin-jest'
 import pluginPrettier from 'eslint-plugin-prettier'
 import pluginSecurity from 'eslint-plugin-security'
 import simpleImportSort from 'eslint-plugin-simple-import-sort'
-import pluginYouDontNeedLodash from 'eslint-plugin-you-dont-need-lodash-underscore'
+import { defineConfig } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-export default tseslint.config(
+export default defineConfig(
   {
     ignores: [
       '**/.eslintrc.js',
@@ -18,7 +18,8 @@ export default tseslint.config(
       'scripts/*',
       '**/commitlint.config.js',
       '**/ecosystem.config.js',
-      '**/*.md'
+      '**/*.md',
+      'src/libs/i18n/languages/i18n.generated.ts'
     ]
   },
 
@@ -33,8 +34,7 @@ export default tseslint.config(
       'simple-import-sort': simpleImportSort,
       jest: pluginJest,
       security: pluginSecurity,
-      prettier: pluginPrettier,
-      'you-dont-need-lodash-underscore': pluginYouDontNeedLodash
+      prettier: pluginPrettier
     },
 
     languageOptions: {
@@ -59,7 +59,7 @@ export default tseslint.config(
         'error',
         {
           prefer: 'type-imports',
-          fixStyle: 'separate-type-imports' // ou 'inline-type-imports'
+          fixStyle: 'separate-type-imports'
         }
       ],
       'simple-import-sort/imports': 'error',

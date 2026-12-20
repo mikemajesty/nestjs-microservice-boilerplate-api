@@ -2,19 +2,19 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/module.md
  */
 import { Module } from '@nestjs/common'
-import { TypeOrmModule } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
 
-import { ResetPasswordEntity } from '@/core/reset-password/entity/reset-password'
 import { IResetPasswordRepository } from '@/core/reset-password/repository/reset-password'
 import { ResetPasswordConfirmUsecase } from '@/core/reset-password/use-cases/reset-password-confirm'
 import { ResetPasswordSendEmailUsecase } from '@/core/reset-password/use-cases/reset-password-send-email'
 import { IUserRepository } from '@/core/user/repository/user'
-import { PostgresConnectionName } from '@/infra/database'
-import { ResetPasswordSchema } from '@/infra/database/postgres/schemas/reset-password'
+import {
+  ResetPasswordPostgresModelRepository,
+  ResetPasswordSchema,
+  TypeOrmResetPasswordModule
+} from '@/infra/database/postgres/schemas/reset-password'
 import { LoggerModule } from '@/infra/logger'
 import { ISecretsAdapter, SecretsModule } from '@/infra/secrets'
-import { EventLibModule, IEventAdapter } from '@/libs/event'
+import { IInProcessEventEmitterAdapter, InProcessEventEmitterLibModule } from '@/libs/event-emitter'
 import { ISessionAdapter, SessionLibModule } from '@/libs/session'
 import { ITokenAdapter, TokenLibModule } from '@/libs/token'
 
@@ -30,14 +30,14 @@ import { ResetPasswordRepository } from './repository'
     LoggerModule,
     UserModule,
     SessionLibModule,
-    EventLibModule,
-    TypeOrmModule.forFeature([ResetPasswordSchema], PostgresConnectionName.POSTGRES)
+    InProcessEventEmitterLibModule,
+    TypeOrmResetPasswordModule
   ],
   controllers: [ResetPasswordController],
   providers: [
     {
       provide: IResetPasswordRepository,
-      useFactory: (repository: Repository<ResetPasswordSchema & ResetPasswordEntity>) => {
+      useFactory: (repository: ResetPasswordPostgresModelRepository) => {
         return new ResetPasswordRepository(repository)
       },
       inject: [new ResetPasswordSchema().repository()]
@@ -48,12 +48,12 @@ import { ResetPasswordRepository } from './repository'
         resetpasswordtokenRepository: IResetPasswordRepository,
         userRepository: IUserRepository,
         token: ITokenAdapter,
-        event: IEventAdapter,
+        event: IInProcessEventEmitterAdapter,
         secret: ISecretsAdapter
       ) => {
         return new ResetPasswordSendEmailUsecase(resetpasswordtokenRepository, userRepository, token, event, secret)
       },
-      inject: [IResetPasswordRepository, IUserRepository, ITokenAdapter, IEventAdapter, ISecretsAdapter]
+      inject: [IResetPasswordRepository, IUserRepository, ITokenAdapter, IInProcessEventEmitterAdapter, ISecretsAdapter]
     },
     {
       provide: IConfirmResetPassword,
@@ -61,12 +61,12 @@ import { ResetPasswordRepository } from './repository'
         resetpasswordtokenRepository: IResetPasswordRepository,
         userRepository: IUserRepository,
         token: ITokenAdapter,
-        event: IEventAdapter,
+        event: IInProcessEventEmitterAdapter,
         session: ISessionAdapter
       ) => {
         return new ResetPasswordConfirmUsecase(resetpasswordtokenRepository, userRepository, token, event, session)
       },
-      inject: [IResetPasswordRepository, IUserRepository, ITokenAdapter, IEventAdapter, ISessionAdapter]
+      inject: [IResetPasswordRepository, IUserRepository, ITokenAdapter, IInProcessEventEmitterAdapter, ISessionAdapter]
     }
   ],
   exports: [IResetPasswordRepository, ISendEmailResetPassword]

@@ -101,6 +101,13 @@ export class ApiConflictException extends BaseException {
   }
 }
 
+export class ApiPreconditionFailedException extends BaseException {
+  static STATUS = HttpStatus.PRECONDITION_FAILED
+  constructor(error?: ApiExceptionOptions) {
+    super(error?.message ?? ApiPreconditionFailedException.name, ApiPreconditionFailedException.STATUS, error?.metadata)
+  }
+}
+
 export class ApiUnprocessableEntityException extends BaseException {
   static STATUS = HttpStatus.UNPROCESSABLE_ENTITY
   constructor(error?: ApiExceptionOptions) {
@@ -133,6 +140,14 @@ export class ApiForbiddenException extends BaseException {
   }
 }
 
+/** Uses the non-standard 499 Client Closed Request status for caller cancellation. */
+export class ApiRequestCancelledException extends BaseException {
+  static STATUS = 499 as HttpStatus
+  constructor(error?: ApiExceptionOptions) {
+    super(error?.message ?? ApiRequestCancelledException.name, ApiRequestCancelledException.STATUS, error?.metadata)
+  }
+}
+
 export class ApiTimeoutException extends BaseException {
   static STATUS = HttpStatus.REQUEST_TIMEOUT
   constructor(error?: ApiExceptionOptions) {
@@ -144,6 +159,13 @@ export class ApiServiceUnavailableException extends BaseException {
   static STATUS = HttpStatus.SERVICE_UNAVAILABLE
   constructor(error?: ApiExceptionOptions) {
     super(error?.message ?? ApiServiceUnavailableException.name, ApiServiceUnavailableException.STATUS, error?.metadata)
+  }
+}
+
+export class ApiPayloadTooLargeException extends BaseException {
+  static STATUS = HttpStatus.PAYLOAD_TOO_LARGE
+  constructor(error?: ApiExceptionOptions) {
+    super(error?.message ?? ApiPayloadTooLargeException.name, ApiPayloadTooLargeException.STATUS, error?.metadata)
   }
 }
 
@@ -240,11 +262,13 @@ const HTTP_STATUS_MAP: Record<number, new ({ message, metadata }: ApiExceptionOp
   [ApiForbiddenException.STATUS]: ApiForbiddenException,
   [ApiNotFoundException.STATUS]: ApiNotFoundException,
   [ApiTimeoutException.STATUS]: ApiTimeoutException,
+  [ApiRequestCancelledException.STATUS]: ApiRequestCancelledException,
   [ApiConflictException.STATUS]: ApiConflictException,
   [ApiUnprocessableEntityException.STATUS]: ApiUnprocessableEntityException,
   [ApiServiceUnavailableException.STATUS]: ApiServiceUnavailableException,
   [ApiBadGatewayException.STATUS]: ApiBadGatewayException,
-  [ApiInternalServerException.STATUS]: ApiInternalServerException
+  [ApiInternalServerException.STATUS]: ApiInternalServerException,
+  [ApiPayloadTooLargeException.STATUS]: ApiPayloadTooLargeException
 }
 
 export type ApiExceptionOptions = {

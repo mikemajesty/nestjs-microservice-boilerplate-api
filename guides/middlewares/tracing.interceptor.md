@@ -181,68 +181,13 @@ Forwarding `authorization` is opt-in by design: most outbound calls (third-party
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Exponential Retry with Jitter
+## HTTP retries
 
-Every `IHttpBuilder` request is backed by the same shared Axios instance used by [`HttpService`](../infra/http.md), which comes pre-configured with **automatic retry** using exponential backoff:
-
-```typescript
-// Internal configuration from AxiosUtils.requestRetry
-axiosRetry(axios, {
-  retries: 3,                    // Maximum of 3 attempts
-  shouldResetTimeout: true,      // Reset timeout on each retry
-  
-  retryDelay: (retryCount) => {
-    const baseDelay = Math.pow(2, retryCount) * 1000  // Exponential
-    const jitter = Math.random() * 1000               // Randomization
-    return baseDelay + jitter
-  }
-})
-```
-
-### Retry Timeline
-
-```
-Attempt 1 (fails)
-    │
-    ├── Delay: 2^1 * 1000 + jitter = ~2000-3000ms
-    ↓
-Attempt 2 (fails)
-    │
-    ├── Delay: 2^2 * 1000 + jitter = ~4000-5000ms
-    ↓
-Attempt 3 (fails)
-    │
-    ├── Delay: 2^3 * 1000 + jitter = ~8000-9000ms
-    ↓
-Attempt 4 (last)
-    │
-    └── Success or final error
-```
-
-### Retry Conditions
-
-| Condition | Status Codes | Description |
-|----------|-------------|-------------|
-| Network Errors | - | `ECONNABORTED`, `ECONNRESET`, `ETIMEDOUT` |
-| Retryable Status | `503`, `422`, `408`, `429` | Service Unavailable, Timeout, Rate Limit |
-| Server Errors | `5xx` | All server errors |
-
-### Retry Logs
-
-Each attempt generates a warning log:
-
-```json
-{
-  "level": "warn",
-  "message": "Retry attempt: 2",
-  "obj": {
-    "statusText": "Service Unavailable",
-    "status": 503,
-    "url": "http://payment-service/charge",
-    "method": "POST"
-  }
-}
-```
+Retries are opt-in through `.retry()` and are implemented by `HttpResilienceService`
+with `@nestjs/resilience`; requests are not retried automatically. The policy
+uses exponential backoff with jitter and respects `Retry-After`, the retry
+budget, and the request `Deadline`. Each attempt retains the propagated
+`traceid`. See the [HTTP service retry guide](../infra/http.md#retry-per-request).
 
 ## axios-better-stacktrace
 

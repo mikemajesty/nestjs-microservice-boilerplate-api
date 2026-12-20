@@ -1,12 +1,13 @@
 # HTTP Service
 
-HTTP client abstraction built on Axios with retry, better stack traces, error normalization, cURL generation, and a fluent request builder.
+HTTP client abstraction built on Axios with retries powered by `@nestjs/resilience`, better stack traces, error normalization, cURL generation, and a fluent request builder.
 
 Application code should depend on `IHttpAdapter`, not on Axios directly.
+`HttpModule` binds `IHttpAdapter` to `HttpResilienceService`.
 
-The Axios client uses `DEPENDENCY_TIMEOUT_MS` as its default timeout. This keeps
+The client uses `DEPENDENCY_TIMEOUT_MS` as its default timeout. This keeps
 outbound HTTP calls below the global `HTTP_REQUEST_TIMEOUT_MS` budget. The
-default can be changed per instance (`new HttpService(logger, { timeout })`) or
+default can be changed per instance (`new HttpResilienceService(logger, { timeout })`) or
 per request with `.timeout(ms)` / the Axios config passed to an HTTP verb. When
 there is an inbound `Deadline`, the resolved timeout is always capped to its
 remaining time, and if the deadline already expired the request is not sent and
@@ -24,32 +25,43 @@ export abstract class IHttpAdapter {
   abstract request(): IHttpBuilder<unknown>
 }
 
-export abstract class IHttpBuilder<Response = unknown> {
-  abstract get<NextResponse = Response>(url: string, config?: AxiosRequestConfig): IHttpBuilder<NextResponse>
+export abstract class IHttpBuilder<Response = unknown, FallbackData = Response> {
+  abstract get<NextResponse = Response>(
+    url: string,
+    config?: AxiosRequestConfig
+  ): IHttpBuilder<NextResponse, NextResponse>
   abstract post<NextResponse = Response, Request extends HttpData = HttpData>(
     url: string,
     data?: Request,
     config?: AxiosRequestConfig
-  ): IHttpBuilder<NextResponse>
+  ): IHttpBuilder<NextResponse, NextResponse>
   abstract put<NextResponse = Response, Request extends HttpData = HttpData>(
     url: string,
     data?: Request,
     config?: AxiosRequestConfig
-  ): IHttpBuilder<NextResponse>
+  ): IHttpBuilder<NextResponse, NextResponse>
   abstract patch<NextResponse = Response, Request extends HttpData = HttpData>(
     url: string,
     data?: Request,
     config?: AxiosRequestConfig
-  ): IHttpBuilder<NextResponse>
-  abstract delete<NextResponse = Response>(url: string, config?: AxiosRequestConfig): IHttpBuilder<NextResponse>
+  ): IHttpBuilder<NextResponse, NextResponse>
+  abstract delete<NextResponse = Response>(
+    url: string,
+    config?: AxiosRequestConfig
+  ): IHttpBuilder<NextResponse, NextResponse>
 
-  abstract headers(headers: Record<string, string>): IHttpBuilder<Response>
-  abstract header(key: string, value: string): IHttpBuilder<Response>
-  abstract timeout(ms: number): IHttpBuilder<Response>
-  abstract retry(input: HttpRetryInput): IHttpBuilder<Response>
-  abstract propagateAuthorization(): IHttpBuilder<Response>
+  abstract headers(headers: Record<string, string>): IHttpBuilder<Response, FallbackData>
+  abstract header(key: string, value: string): IHttpBuilder<Response, FallbackData>
+  abstract timeout(ms: number): IHttpBuilder<Response, FallbackData>
+  abstract retry(input: HttpRetryInput): IHttpBuilder<Response, FallbackData>
+  abstract circuitBreaker(input: HttpCircuitBreakerInput): IHttpBuilder<Response, FallbackData>
+  abstract fallback(input: HttpFallbackInput<FallbackData>): IHttpBuilder<Response, FallbackData>
+  abstract propagateAuthorization(): IHttpBuilder<Response, FallbackData>
 
   abstract execute(): Promise<Response>
+}
+export abstract class ICircuitBreakerHttpEvents {
+  abstract readonly events$: Observable<CircuitBreakerEvent>
 }
 ```
 
@@ -143,18 +155,148 @@ const result = await this.http
 ```
 
 `retryBudgetMs` bounds the whole operation — first attempt, backoff delays and
-retries — measured from the start of the first attempt. It defaults to (and is
-capped at) `DEPENDENCY_TIMEOUT_MS`, and is further limited by the inbound
+retries — measured from the start of the first attempt. It must be a positive
+integer and defaults to (and is capped at) `DEPENDENCY_TIMEOUT_MS`; the timeout
+for every attempt, including the first, is capped to the remaining budget. It is
+further limited by the inbound
 `Deadline` when there is one. Before each retry, the jittered backoff is drawn
 and the retry is only scheduled if that wait fits in the remaining budget;
 otherwise the current error is propagated. Each retry attempt also has its
 timeout capped to the remaining budget, so a retry never runs past it.
+When provided, `retryStatusCodes` must contain integer HTTP status codes from
+100 through 599. An empty list disables status-based retries but still permits
+retries for network errors. Retries do not add an idempotency key; for
+non-idempotent operations, use server-side deduplication as described in the
+[Idempotency guide](./idempotency.md).
+
+## Circuit breaker per dependency
+
+Circuit breakers are opt-in. Calls using the same stable `name` share one circuit
+inside the `HttpResilienceService` instance. Different names keep independent
+state. A breaker is local to the process; separate workers and replicas do not
+share state.
+
+```typescript
+const result = await this.http
+  .request()
+  .get<User>(`https://api.example.com/users/${id}`)
+  .circuitBreaker({
+    name: 'users-api',
+    failureRateThreshold: 50,
+    minimumCalls: 10,
+    slidingWindow: { type: 'count', size: 20 },
+    openDuration: '30s',
+    halfOpenMaxCalls: 1
+  })
+  .retry({ retries: 2, retryBudgetMs: 4000 })
+  .execute()
+```
+
+`name` is required and should identify a stable dependency group, not a request
+or variable URL. Reusing a name with conflicting effective options throws an
+`ApiInternalServerException`; use one consistent configuration for each name.
+The defaults are a 50% failure threshold, 10 minimum calls, a 20-call window,
+30 seconds open, and one half-open probe. The default failure filter ignores
+ordinary 4xx responses but counts 408, 429, 5xx, and network errors. Local
+request-size failures do not count; oversized upstream responses do.
+
+With retries, each attempt passes through the breaker (`retry(breaker(Axios))`).
+An open breaker rejects immediately with `ApiServiceUnavailableException`
+(503), code `CIRCUIT_OPEN`, breaker name, and `retryAfterMs` metadata. It does
+not wait for `openDuration` or for `retryAfterMs`; `openDuration` is the cooldown
+before a later request can probe the dependency. A half-open probe closes the
+circuit on success and reopens it on failure. The breaker does not add a call
+timeout: `.timeout(ms)`, `retryBudgetMs`, and an active distributed `Deadline`
+continue to bound Axios attempts and retries. The deadline also caps fallback
+execution.
+
+### Breaker events
+
+`HttpModule` exports `ICircuitBreakerHttpEvents`, whose `events$` emits the public
+`CircuitBreakerEvent` union. Subscribe to the observable to monitor transitions
+and blocked calls; there is no callback option on `.circuitBreaker()`:
+
+```typescript
+constructor(private readonly circuitBreakerEvents: ICircuitBreakerHttpEvents) {}
+
+this.circuitBreakerEvents.events$.subscribe((event) => {
+  if (event.type === 'circuit-rejected') {
+    this.logger.warn({ breaker: event.name, retryAfterMs: event.retryAfterMs })
+  }
+})
+```
+
+The events are `circuit-open`, `circuit-half-open`, `circuit-closed`, and
+`circuit-rejected`. Transition events include `from` and `to`; rejection events
+include `retryAfterMs`. They do not contain the underlying Axios error. The
+stream connects to `@nestjs/resilience` diagnostics channels only while it has
+subscribers and delivers notifications asynchronously so observers do not run
+inside the HTTP request's synchronous policy path. It does not emit one event
+for every failure counted by the breaker.
+
+## Fallback per request
+
+Fallback is opt-in. It runs once after the HTTP request and all configured
+retries fail; chaining `.fallback()` before or after `.retry()` does not change
+that order:
+
+```typescript
+const user = await this.http
+  .request()
+  .get<User>(`https://api.example.com/users/${id}`)
+  .fallback({
+    timeoutMs: 750,
+    handler: async () => (await this.userCache.get(id)) ?? { id, name: 'Unknown' }
+  })
+  .retry({ retries: 2 })
+  .execute()
+```
+
+The handler receives the final request failure converted to a `BaseException`,
+including `CircuitOpenError` normalized to a 503 exception. By default, errors
+classified as client errors are not replaced; `handleIf` can select a different
+policy.
+The handler's returned value is passed through `.schema()` when one is
+configured, so its value is validated and transformed just like an upstream
+success response. This works in either order. Configuring `.schema()` before
+`.fallback()` also types the handler return value as the schema input; in the
+opposite order the handler is not typed by the schema, but its value is still
+validated at runtime. Invalid
+fallback data throws `ApiInternalServerException`; invalid upstream data throws
+`ApiBadGatewayException`. Errors thrown by the handler propagate to the caller.
+The fallback itself is not retried or included in `retryBudgetMs`. Its timeout
+covers both the handler and configured response schema validation, and
+defaults to `DEPENDENCY_TIMEOUT_MS`, the same limit as the request itself, so a
+fallback does not consume the safety margin left for the application to
+respond. `timeoutMs` replaces that default:
+
+| Context                           | Without `timeoutMs`                              | With `timeoutMs`                     |
+| --------------------------------- | ------------------------------------------------ | ------------------------------------ |
+| Inbound `Deadline` (HTTP request) | `min(DEPENDENCY_TIMEOUT_MS, remaining deadline)` | `min(timeoutMs, remaining deadline)` |
+| No deadline (jobs, cron tasks)    | `DEPENDENCY_TIMEOUT_MS`                          | `timeoutMs`, without an upper bound  |
+
+Set `timeoutMs` when a job needs a longer fallback; it never extends an active
+request deadline.
+
+With an active deadline, the request, its retries and the fallback all stop
+`RESPONSE_SAFETY_MARGIN_MS` (200ms) before it, so the response can reach the
+caller in time. If the request consumes the deadline down to that margin, the
+fallback does not run and the request fails with `ApiTimeoutException` (408).
+See [Timeout budget](./timeout-budget.md).
+
+The handler's `AbortSignal` is aborted if the caller cancels, the inbound
+`Deadline` expires, or the fallback timeout is reached. Caller cancellation rejects
+`execute()` with `ApiRequestCancelledException` (499, the non-standard NGINX
+`Client Closed Request` status), not a timeout. Pass the signal to cancellable
+work so it stops too; otherwise, `execute()` rejects at the limit, but the
+underlying handler work may continue. An asynchronous schema refinement already
+running at that point also cannot be canceled. `.timeout(ms)` only bounds the HTTP call.
 
 ## Response schema
 
-`.schema()` validates the successful response body with zod and types the
-result from the schema, so the contract with the dependency is checked at the
-boundary instead of in the use case:
+`.schema()` validates the successful response body and any fallback value with
+zod, and types the result from the schema. Both are checked at the boundary
+instead of in the use case:
 
 ```typescript
 const UserSchema = Schema.object({ id: Schema.number(), name: Schema.string() })
@@ -167,10 +309,12 @@ const user = await this.http.request().get('https://api.example.com/users/1').sc
 - The parsed value is returned: transforms and defaults apply, unknown keys are
   stripped. Avoid `.strict()` on external data so new fields don't break the
   integration.
-- A mismatch throws `ApiBadGatewayException` (502), not 400: the dependency
-  broke the contract, not the caller. The client gets `Bad Gateway`; the zod
-  issues go to `parameters.upstreamIssues`, which is logged but never returned
-  (unlike `details`).
+- An upstream mismatch throws `ApiBadGatewayException` (502), not 400: the
+  dependency broke the contract, not the caller. The client gets `Bad Gateway`;
+  the zod issues go to `parameters.upstreamIssues`, which is logged but never
+  returned (unlike `details`). A fallback mismatch throws
+  `ApiInternalServerException` (500), since it indicates invalid local data;
+  its issues are available in `parameters.fallbackIssues`.
 - Mismatches are never retried. Error responses (4xx/5xx) are not validated.
 
 Retrying `POST`/`PATCH` can run the operation twice if the first attempt
@@ -194,18 +338,19 @@ defaults and backoff behavior.
 
 `execute()` throws project exceptions instead of leaking raw Axios errors:
 
-| HTTP status | Exception                         |
-| ----------- | --------------------------------- |
-| 400         | `ApiBadRequestException`          |
-| 401         | `ApiUnauthorizedException`        |
-| 403         | `ApiForbiddenException`           |
-| 404         | `ApiNotFoundException`            |
-| 408         | `ApiTimeoutException`             |
-| 409         | `ApiConflictException`            |
-| 422         | `ApiUnprocessableEntityException` |
-| 502         | `ApiBadGatewayException`          |
-| 503         | `ApiServiceUnavailableException`  |
-| Other       | `ApiInternalServerException`      |
+| HTTP status | Exception                                     |
+| ----------- | --------------------------------------------- |
+| 400         | `ApiBadRequestException`                      |
+| 401         | `ApiUnauthorizedException`                    |
+| 403         | `ApiForbiddenException`                       |
+| 404         | `ApiNotFoundException`                        |
+| 408         | `ApiTimeoutException`                         |
+| 409         | `ApiConflictException`                        |
+| 422         | `ApiUnprocessableEntityException`             |
+| 499         | `ApiRequestCancelledException` (non-standard) |
+| 502         | `ApiBadGatewayException`                      |
+| 503         | `ApiServiceUnavailableException`              |
+| Other       | `ApiInternalServerException`                  |
 
 Errors without an HTTP response fall back to `ApiInternalServerException`,
 except client-side timeouts (`CLIENT_TIMEOUT_CODES`: `ECONNABORTED`,
@@ -222,13 +367,13 @@ use the original `429`.
 ## Payload size limits
 
 Axios has no size limit by default, so a huge response would be fully loaded
-into memory. `HttpService` sets defaults that can be overridden per instance or
+into memory. `HttpResilienceService` sets defaults that can be overridden per instance or
 per request (the request wins):
 
-| Limit         | Default                                               | Per request               | Axios option       |
-| ------------- | ----------------------------------------------------- | ------------------------- | ------------------ |
-| Response body | `HttpService.DEFAULT_MAX_RESPONSE_SIZE_BYTES` (10 MB) | `.maxResponseSize(bytes)` | `maxContentLength` |
-| Request body  | `HttpService.DEFAULT_MAX_REQUEST_SIZE_BYTES` (10 MB)  | `.maxRequestSize(bytes)`  | `maxBodyLength`    |
+| Limit         | Default                                                         | Per request               | Axios option       |
+| ------------- | --------------------------------------------------------------- | ------------------------- | ------------------ |
+| Response body | `HttpResilienceService.DEFAULT_MAX_RESPONSE_SIZE_BYTES` (10 MB) | `.maxResponseSize(bytes)` | `maxContentLength` |
+| Request body  | `HttpResilienceService.DEFAULT_MAX_REQUEST_SIZE_BYTES` (10 MB)  | `.maxRequestSize(bytes)`  | `maxBodyLength`    |
 
 ```typescript
 import { ByteSize } from '@/utils/byte-size'

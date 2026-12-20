@@ -1,33 +1,62 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/controller.md
  */
-import { HttpCircuitBreaker } from '@mikemajesty/axios-circuit-breaker'
-import { Controller, Get, Post, Req, Res, Version } from '@nestjs/common'
+import { Controller, Get, OnModuleDestroy, OnModuleInit, Post, Req, Res, Version } from '@nestjs/common'
 import { FastifyReply, FastifyRequest } from 'fastify'
+import type { Subscription } from 'rxjs'
 
 import { IUserRepository } from '@/core/user/repository/user'
 import { LoginInput, LoginOutput } from '@/core/user/use-cases/user-login'
 import { RefreshTokenInput, RefreshTokenOutput } from '@/core/user/use-cases/user-refresh-token'
-import { IHttpAdapter } from '@/infra/http'
+import { ICircuitBreakerHttpEvents, IHttpAdapter } from '@/infra/http'
+import { ILoggerAdapter } from '@/infra/logger'
 import { ISecretsAdapter } from '@/infra/secrets'
 import { ISessionAdapter } from '@/libs/session'
 import { Public } from '@/utils/decorators'
-import { BaseException } from '@/utils/exception'
 import { ApiRequest } from '@/utils/request'
 
 import { ILogin, IRefreshToken } from './interfaces'
 
+const GOOGLE_OAUTH_BREAKER_NAMES = new Set(['google-oauth-userinfo', 'google-oauth'])
 @Controller()
 @Public()
-export class LoginController {
+export class LoginController implements OnModuleInit, OnModuleDestroy {
+  private circuitBreakerEventsSubscription?: Subscription
+
   constructor(
     private readonly loginUsecase: ILogin,
     private readonly refreshTokenUsecase: IRefreshToken,
     private readonly secret: ISecretsAdapter,
     private readonly http: IHttpAdapter,
     private readonly userRepository: IUserRepository,
-    private readonly session: ISessionAdapter
+    private readonly session: ISessionAdapter,
+    private readonly circuitBreakerEvents: ICircuitBreakerHttpEvents,
+    private readonly logger: ILoggerAdapter
   ) {}
+
+  onModuleInit(): void {
+    this.circuitBreakerEventsSubscription = this.circuitBreakerEvents.events$.subscribe((event) => {
+      if (!GOOGLE_OAUTH_BREAKER_NAMES.has(event.name)) return
+
+      if (event.type === 'circuit-open') {
+        this.logger.warn({
+          message: 'Google OAuth circuit breaker opened',
+          metadata: { name: event.name, from: event.from, to: event.to }
+        })
+      }
+
+      if (event.type === 'circuit-closed') {
+        this.logger.info({
+          message: 'Google OAuth circuit breaker closed',
+          metadata: { name: event.name, from: event.from, to: event.to }
+        })
+      }
+    })
+  }
+
+  onModuleDestroy(): void {
+    this.circuitBreakerEventsSubscription?.unsubscribe()
+  }
 
   @Post('login')
   @Version('1')
@@ -82,22 +111,15 @@ export class LoginController {
     reply.redirect(`/home#${fragment}`)
   }
 
-  @HttpCircuitBreaker({
-    circuitGroup: 'google-oauth-userinfo',
-    getErrorCause: (error) => (error instanceof BaseException ? error.getCause<unknown>() : error)
-  })
   private async getUser(accessToken: string) {
     return await this.http
       .request()
       .get<GoogleProfile>('https://www.googleapis.com/oauth2/v1/userinfo')
       .headers({ Authorization: `Bearer ${accessToken}` })
+      .circuitBreaker({ name: 'google-oauth-userinfo' })
       .execute()
   }
 
-  @HttpCircuitBreaker({
-    circuitGroup: 'google-oauth',
-    getErrorCause: (error) => (error instanceof BaseException ? error.getCause<unknown>() : error)
-  })
   private async getToken(code: string | undefined) {
     return await this.http
       .request()
@@ -108,6 +130,7 @@ export class LoginController {
         redirect_uri: this.secret.AUTH.GOOGLE.REDIRECT_URL,
         grant_type: 'authorization_code'
       })
+      .circuitBreaker({ name: 'google-oauth' })
       .retry({ retries: 3 })
       .execute()
   }

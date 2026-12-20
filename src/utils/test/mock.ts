@@ -1,12 +1,11 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/mock.md
  */
-import { PermissionEntitySchema } from '@/core/permission/entity/permission'
 import { ICacheAdapter } from '@/infra/cache'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { IDataBaseAdapter } from '@/infra/database'
+import { IDatabaseAdapter } from '@/infra/database'
 import { IDistributedLockAdapter } from '@/infra/distributed-lock'
-import { IEmailAdapter, SendEmailOutput } from '@/infra/email'
+import { EmailSendOutput, IEmailAdapter } from '@/infra/email'
 import { IHttpAdapter, IHttpBuilder } from '@/infra/http'
 import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '@/infra/idempotency/adapter'
 import { AppHttpLogger, ILoggerAdapter } from '@/infra/logger'
@@ -14,13 +13,10 @@ import { IRepository } from '@/infra/repository'
 import { ISecretsAdapter } from '@/infra/secrets'
 import { EnvEnum } from '@/infra/secrets/types'
 import { faker } from '@faker-js/faker'
-import { MockOptions, ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { SpanStatus } from '@opentelemetry/api'
 import { IEntity } from '../domain'
 import { ApiTracingInput, TracingType, UserRequest } from '../request'
 import { TestUtils } from './utils'
-
-export { MockOptions, ZodMockSchema }
 
 export class MockUtils {
   static faker: typeof faker = faker
@@ -29,7 +25,7 @@ export class MockUtils {
 
   static ObjectId = () => faker.string.hexadecimal({ length: 24, casing: 'lower', prefix: '' })
 
-  static Date = () => faker.date.past()
+  static Date = () => faker.date.future()
 
   static ISODate = () => faker.date.past().toISOString()
 
@@ -63,45 +59,40 @@ export class MockUtils {
     }
   }
 
-  static PermissionName(): string {
-    return PermissionEntitySchema.pick({ name: true }).parse({ name: 'name:permission' }).name
-  }
-
   static User = (): UserRequest => {
     const user: UserRequest = { email: 'test', name: 'test', id: this.UUID(), sid: this.UUID() }
     return user
   }
 }
 
-export type MockInfraInput<T> = Partial<T>
-
-export type MockInfraOutput<T> = jest.Mocked<T>
+export type MockPartialInput<T> = Partial<T>
 
 const AssumeComplete = <T>(value: Partial<T>): jest.Mocked<T> => value as jest.Mocked<T>
 
-const PinoHttp = (): AppHttpLogger => {
+export const MockPinoHttp = (): AppHttpLogger => {
   return jest.createMockFromModule<typeof import('pino-http')>('pino-http')
     .pinoHttp<AppHttpLogger> as unknown as AppHttpLogger
 }
 
 export class MockInfraUtils {
-  static Logger = (input?: MockInfraInput<ILoggerAdapter>): MockInfraOutput<ILoggerAdapter> => {
-    const mock: MockInfraInput<ILoggerAdapter> = {
+  static Logger = (input?: MockPartialInput<ILoggerAdapter>): jest.Mocked<ILoggerAdapter> => {
+    const mock: MockPartialInput<ILoggerAdapter> = {
       connect: TestUtils.mockReturnValue(),
       debug: TestUtils.mockReturnValue(),
       error: TestUtils.mockReturnValue(),
       fatal: TestUtils.mockReturnValue(),
       info: TestUtils.mockReturnValue(),
       log: TestUtils.mockReturnValue(),
-      logger: PinoHttp(),
+      logger: MockPinoHttp(),
       setApplication: TestUtils.mockReturnValue(),
       warn: TestUtils.mockReturnValue(),
       ...input
     }
+
     return AssumeComplete<ILoggerAdapter>(mock)
   }
 
-  static Repository = <R extends IRepository<IEntity>>(input: MockInfraInput<R> = {}): MockInfraOutput<R> => {
+  static Repository = <R extends IRepository<IEntity>>(input: MockPartialInput<R> = {}): jest.Mocked<R> => {
     const mock = {
       ...input
     }
@@ -109,7 +100,7 @@ export class MockInfraUtils {
     return AssumeComplete<R>(mock)
   }
 
-  static Secret = (input?: MockInfraInput<ISecretsAdapter>): MockInfraOutput<ISecretsAdapter> => {
+  static Secret = (input?: MockPartialInput<ISecretsAdapter>): jest.Mocked<ISecretsAdapter> => {
     const mock = {
       ...input,
       ENV: EnvEnum.TEST
@@ -119,8 +110,8 @@ export class MockInfraUtils {
   }
 
   static Idempotency = <I extends IIdempotencyAdapter | IIdempotencyTransactionalAdapter>(
-    input: MockInfraInput<I> = {}
-  ): MockInfraOutput<I> => {
+    input: MockPartialInput<I> = {}
+  ): jest.Mocked<I> => {
     const mock = {
       ...input
     }
@@ -128,7 +119,7 @@ export class MockInfraUtils {
     return AssumeComplete<I>(mock)
   }
 
-  static Http = (input?: MockInfraInput<IHttpBuilder>): MockInfraOutput<IHttpAdapter> => {
+  static Http = (input?: MockPartialInput<IHttpBuilder>): jest.Mocked<IHttpAdapter> => {
     const mock: IHttpAdapter = {
       request: TestUtils.mockReturnValue<IHttpBuilder>(input)
     }
@@ -137,8 +128,8 @@ export class MockInfraUtils {
   }
 
   static DistributedLock = (
-    input?: MockInfraInput<IDistributedLockAdapter>
-  ): MockInfraOutput<IDistributedLockAdapter> => {
+    input?: MockPartialInput<IDistributedLockAdapter>
+  ): jest.Mocked<IDistributedLockAdapter> => {
     const mock = {
       ...input
     }
@@ -146,26 +137,26 @@ export class MockInfraUtils {
     return AssumeComplete<IDistributedLockAdapter>(mock)
   }
 
-  static Email = (input?: MockInfraInput<IEmailAdapter>): MockInfraOutput<IEmailAdapter> => {
+  static Email = (input?: MockPartialInput<IEmailAdapter>): jest.Mocked<IEmailAdapter> => {
     const mock: IEmailAdapter = {
-      send: TestUtils.mockResolvedValue<SendEmailOutput>(),
+      send: TestUtils.mockResolvedValue<EmailSendOutput>(),
       ...input
     }
 
     return AssumeComplete<IEmailAdapter>(mock)
   }
 
-  static Database = (input?: MockInfraInput<IDataBaseAdapter>): MockInfraOutput<IDataBaseAdapter> => {
-    const mock: IDataBaseAdapter = {
+  static Database = (input?: MockPartialInput<IDatabaseAdapter>): jest.Mocked<IDatabaseAdapter> => {
+    const mock: IDatabaseAdapter = {
       getConnection: TestUtils.mockImplementation(),
       getDatabase: TestUtils.mockImplementation(),
       ...input
     }
 
-    return AssumeComplete<IDataBaseAdapter>(mock)
+    return AssumeComplete<IDatabaseAdapter>(mock)
   }
 
-  static Cache = (input?: MockInfraInput<ICacheAdapter>): MockInfraOutput<ICacheAdapter> => {
+  static Cache = (input?: MockPartialInput<ICacheAdapter>): jest.Mocked<ICacheAdapter> => {
     const mock = {
       connect: TestUtils.mockResolvedValue(),
       client: TestUtils.mockReturnValue(),
@@ -175,15 +166,10 @@ export class MockInfraUtils {
     return AssumeComplete<ICacheAdapter>(mock)
   }
 
-  static CacheAside = (input?: MockInfraInput<ICacheAsideAdapter>): MockInfraOutput<ICacheAsideAdapter> => {
+  static CacheAside = (input?: MockPartialInput<ICacheAsideAdapter>): jest.Mocked<ICacheAsideAdapter> => {
     const mock = {
       ...input
     }
     return AssumeComplete<ICacheAsideAdapter>(mock)
   }
-}
-
-export type MockUtilsLoggerInput = {
-  enableAllLogger?: boolean
-  enableErrorLogger?: boolean
 }

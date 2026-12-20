@@ -1,5 +1,9 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/idempotency.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import { BaseEntity } from '@/utils/domain'
-import type { InferSchema} from '@/utils/schema';
+import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
 
 export enum IdempotencyStatusEnum {
@@ -12,6 +16,7 @@ export enum IdempotencyScopeEnum {
   HTTP = 'HTTP',
   EVENT = 'EVENT'
 }
+export type IdempotencyAcquireClassification = IdempotencyStatusEnum | 'PAYLOAD_MISMATCH'
 
 const ID = Schema.uuid()
 const Scope = Schema.enum(IdempotencyScopeEnum)
@@ -61,6 +66,10 @@ export class IdempotencyEntity extends BaseEntity<Idempotency>() {
   readonly responseBody?: Idempotency['responseBody']
 
   readonly expiresAt?: Idempotency['expiresAt']
+
+  classifyAcquire(fingerprint: string): IdempotencyAcquireClassification {
+    return this.fingerprint === fingerprint ? this.status : 'PAYLOAD_MISMATCH'
+  }
 
   constructor(entity: Idempotency) {
     super(IdempotencyEntitySchema)

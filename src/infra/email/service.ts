@@ -1,5 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/email.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Injectable } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
@@ -9,11 +10,13 @@ import { Transporter } from 'nodemailer'
 import SMTPTransport from 'nodemailer/lib/smtp-transport'
 import path from 'path'
 
-import { EventNameEnum } from '@/libs/event/types'
+import { InProcessEventNameEnum } from '@/libs/event-emitter'
+import { ValidateSchema, WithErrorContext } from '@/utils/decorators'
 
 import { ILoggerAdapter } from '../logger'
 import { ISecretsAdapter } from '../secrets'
 import { IEmailAdapter } from './adapter'
+import { type EmailSendInput, type EmailSendOutput, EmailSendSchema } from './types'
 
 @Injectable()
 export class EmailService implements IEmailAdapter {
@@ -23,7 +26,9 @@ export class EmailService implements IEmailAdapter {
     private readonly transporter: Transporter<SMTPTransport.SentMessageInfo>
   ) {}
 
-  async send(input: SendEmailInput): Promise<SendEmailOutput> {
+  @ValidateSchema(EmailSendSchema)
+  @WithErrorContext()
+  async send(input: EmailSendInput): Promise<EmailSendOutput> {
     const source = fs.readFileSync(path.join(__dirname, `/templates/${input.template}.handlebars`), 'utf8')
     const compiledTemplate = handlebars.compile(source)
     const options = () => {
@@ -46,18 +51,9 @@ export class EmailService implements IEmailAdapter {
     })
   }
 
-  @OnEvent(EventNameEnum.SEND_EMAIL)
-  async handleSendEmailEvent(payload: SendEmailInput) {
+  @OnEvent(InProcessEventNameEnum.SEND_EMAIL)
+  async handleSendEmailEvent(payload: EmailSendInput) {
     await this.send(payload)
     this.logger.info({ message: 'email sended successfully.' })
   }
 }
-
-export type SendEmailInput = {
-  subject: string
-  email: string
-  template: `reset-password` | `reque-reset-password` | 'welcome'
-  payload: object
-}
-
-export type SendEmailOutput = SMTPTransport.SentMessageInfo

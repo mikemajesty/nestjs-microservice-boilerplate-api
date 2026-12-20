@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common'
 
-import { EventLibModule } from './event'
+import { InProcessEventEmitterLibModule } from './event-emitter'
 import { I18nLibModule } from './i18n'
 import { TokenLibModule } from './token'
 
 @Module({
-  imports: [TokenLibModule, EventLibModule, I18nLibModule],
-  exports: [TokenLibModule, EventLibModule, I18nLibModule]
+  imports: [TokenLibModule, InProcessEventEmitterLibModule, I18nLibModule],
+  exports: [TokenLibModule, InProcessEventEmitterLibModule, I18nLibModule]
 })
 export class LibModule {}

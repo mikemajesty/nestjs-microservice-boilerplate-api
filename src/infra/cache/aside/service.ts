@@ -1,5 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache-aside.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Injectable } from '@nestjs/common'
 
@@ -11,10 +12,18 @@ import { AnyType } from '@/utils/types'
 
 import { ICacheAdapter } from '../adapter'
 import { ICacheAsideAdapter } from './adapter'
+import type {
+  CacheAsideJsonValue,
+  CacheAsideReadThroughManyLoaderInput,
+  CacheAsideReadThroughOptionsInput,
+  CacheAsideSingleFlightOptionsInput
+} from './types'
 
 export const TAG_PREFIX = 'cache-aside:tag:'
 export const DEFAULT_NULL_TTL_SECONDS = 60
 export const NULL_SENTINEL = '__cache-aside:null__'
+const CACHE_VALUE_ESCAPE_PREFIX = '__cache-aside:escaped-json:'
+const LEGACY_NULL_SENTINEL = JSON.stringify(NULL_SENTINEL)
 
 /**
  * Deletes all keys registered under a tag.
@@ -51,11 +60,11 @@ export class CacheAsideService implements ICacheAsideAdapter {
     private readonly cache: ICacheAdapter
   ) {}
 
-  async readThrough<T>(
+  async readThrough<T extends CacheAsideJsonValue>(
     key: string,
-    loader: () => Promise<T> | T,
+    loader: () => Promise<T | null | undefined> | T | null | undefined,
     options: CacheAsideReadThroughOptionsInput
-  ): Promise<T> {
+  ): Promise<T | null | undefined> {
     const cached = await this.tryGetFromCache<T>(key)
 
     if (cached !== undefined) {
@@ -65,32 +74,29 @@ export class CacheAsideService implements ICacheAsideAdapter {
     return this.loadAndStore(key, loader, options)
   }
 
-  async readThroughSingleFlight<T>(
+  async readThroughSingleFlight<T extends CacheAsideJsonValue>(
     key: string,
-    loader: () => Promise<T> | T,
+    loader: () => Promise<T | null | undefined> | T | null | undefined,
     options: CacheAsideSingleFlightOptionsInput
-  ): Promise<T> {
+  ): Promise<T | null | undefined> {
     const cached = await this.tryGetFromCache<T>(key)
-
-    if (cached !== undefined) {
-      return cached
-    }
-
+    if (cached !== undefined) return cached
     return this.getOrCreateInFlight(key, loader, options)
   }
 
-  async readThroughMany<T>(
+  async readThroughMany<T extends CacheAsideJsonValue>(
     keys: string[],
     loader: CacheAsideReadThroughManyLoaderInput<T>,
     options: CacheAsideReadThroughOptionsInput
   ): Promise<(T | null)[]> {
     if (!keys.length) return []
 
+    const uniqueKeys = [...new Set(keys)]
     const result = new Map<string, T | null>()
     const missing: string[] = []
 
-    const raw = await this.safeMGet(keys)
-    this.collectFromCache(keys, raw, result, missing)
+    const raw = await this.safeMGet(uniqueKeys)
+    this.collectFromCache(uniqueKeys, raw, result, missing)
 
     if (missing.length) {
       this.logger.debug({
@@ -98,7 +104,6 @@ export class CacheAsideService implements ICacheAsideAdapter {
         metadata: { keys: missing, count: missing.length }
       })
       const loaded = await loader(missing)
-
       const storeOperations: CacheAsideStoreOperation[] = []
 
       for (const [key, value] of loaded) {
@@ -113,9 +118,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
         if (isNull && !options.cacheNullResults) continue
 
         const ttlSeconds = isNull ? (options.nullTtlSeconds ?? DEFAULT_NULL_TTL_SECONDS) : options.ttlSeconds
-        const toStore = isNull ? NULL_SENTINEL : value
-
-        storeOperations.push(this.createStoreOperation(key, toStore, { ...options, ttlSeconds }))
+        storeOperations.push(this.createStoreOperation(key, value, { ...options, ttlSeconds }))
       }
 
       for (const key of missing) {
@@ -125,7 +128,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
         if (!options.cacheNullResults) continue
 
         storeOperations.push(
-          this.createStoreOperation(key, NULL_SENTINEL, {
+          this.createStoreOperation(key, null, {
             ...options,
             ttlSeconds: options.nullTtlSeconds ?? DEFAULT_NULL_TTL_SECONDS
           })
@@ -203,7 +206,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
     }
   }
 
-  private collectFromCache<T>(
+  private collectFromCache<T extends CacheAsideJsonValue>(
     keys: string[],
     raw: (string | null)[],
     result: Map<string, T | null>,
@@ -218,7 +221,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
         continue
       }
 
-      if (value === JSON.stringify(NULL_SENTINEL)) {
+      if (this.isNullSentinel(value)) {
         result.set(key, null)
         continue
       }
@@ -234,18 +237,16 @@ export class CacheAsideService implements ICacheAsideAdapter {
     }
   }
 
-  private async getOrCreateInFlight<T>(
+  private async getOrCreateInFlight<T extends CacheAsideJsonValue>(
     key: string,
-    loader: () => Promise<T> | T,
+    loader: () => Promise<T | null | undefined> | T | null | undefined,
     options: CacheAsideSingleFlightOptionsInput
-  ): Promise<T> {
+  ): Promise<T | null | undefined> {
     // Reads with different options must not share a load, so both are part of the flight key.
     // JSON keeps the composite unambiguous even when the cache key itself contains separators.
     const flightKey = JSON.stringify([key, this.getSingleFlightOptionsKey(options)])
-
     return this.singleFlight.run({ key: flightKey, operation: () => this.loadAndStore(key, loader, options) })
   }
-
   private getSingleFlightOptionsKey(options: CacheAsideSingleFlightOptionsInput): string {
     const cacheNullResults = options.cacheNullResults ?? false
     const metadata = {
@@ -266,7 +267,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
       throw new CacheAsideException({
         message: 'Unable to serialize cache options for single-flight coordination',
         metadata: {
-          context: `${CacheAsideService.name}.getSingleFlightOptionsKey`,
+          context: `${this.constructor.name}.getSingleFlightOptionsKey`,
           details: ['Cache options could not be serialized to coordinate concurrent requests'],
           metadata,
           cause: error,
@@ -276,11 +277,11 @@ export class CacheAsideService implements ICacheAsideAdapter {
     }
   }
 
-  private async loadAndStore<T>(
+  private async loadAndStore<T extends CacheAsideJsonValue>(
     key: string,
-    loader: () => Promise<T> | T,
+    loader: () => Promise<T | null | undefined> | T | null | undefined,
     options: CacheAsideReadThroughOptionsInput
-  ): Promise<T> {
+  ): Promise<T | null | undefined> {
     const value = await loader()
 
     if (value === undefined || (value === null && !options.cacheNullResults)) {
@@ -288,35 +289,32 @@ export class CacheAsideService implements ICacheAsideAdapter {
     }
 
     const isNull = value === null
-    const toStore = isNull ? NULL_SENTINEL : value
-
     const ttlSeconds = isNull ? (options.nullTtlSeconds ?? DEFAULT_NULL_TTL_SECONDS) : options.ttlSeconds
 
-    await this.storeMany([this.createStoreOperation(key, toStore, { ...options, ttlSeconds })])
+    await this.storeMany([this.createStoreOperation(key, value, { ...options, ttlSeconds })])
 
     return value
   }
 
-  private createStoreOperation<T>(
+  private createStoreOperation<T extends CacheAsideJsonValue>(
     key: string,
-    value: T,
+    value: T | null,
     options: CacheAsideReadThroughOptionsInput & { ttlSeconds: number }
   ): CacheAsideStoreOperation {
-    const isNull = value === NULL_SENTINEL
-
+    const isNull = value === null
     const ttlSecondsWithJitter = JitterUtils.applyTtl(options.ttlSeconds)
     const ttlMs = ttlSecondsWithJitter * 1000
+    const encodedValue = isNull ? NULL_SENTINEL : this.serializeCachedValue(value)
+    const commands: Array<[string, ...AnyType[]]> = [['set', key, encodedValue, 'PX', ttlMs]]
 
-    const commands: Array<[string, ...AnyType[]]> = [['set', key, JSON.stringify(value), 'PX', ttlMs]]
-
-    if (options?.tags?.length) {
+    if (options.tags?.length) {
       for (const tag of options.tags) {
         const tagKey = `${TAG_PREFIX}${tag.key}`
-
-        const tagTtlSeconds = Math.min(JitterUtils.applyTtl(tag.ttlSeconds), ttlSecondsWithJitter)
+        const tagTtlMs = Math.max(JitterUtils.applyTtl(tag.ttlSeconds) * 1000, ttlMs)
 
         commands.push(['hSet', tagKey, key, '1'])
-        commands.push(['pExpire', tagKey, tagTtlSeconds * 1000])
+        commands.push(['pExpire', tagKey, tagTtlMs, 'NX'])
+        commands.push(['pExpire', tagKey, tagTtlMs, 'GT'])
       }
     }
 
@@ -326,10 +324,20 @@ export class CacheAsideService implements ICacheAsideAdapter {
       metadata: {
         isNull,
         key,
-        tags: options?.tags,
+        tags: options.tags,
         ttlSeconds: ttlSecondsWithJitter
       }
     }
+  }
+
+  private serializeCachedValue(value: unknown): string {
+    const serialized = JSON.stringify(value)
+    if (serialized === undefined) throw new CacheAsideException({ message: 'Cache value is not JSON-serializable' })
+    return serialized === LEGACY_NULL_SENTINEL ? `${CACHE_VALUE_ESCAPE_PREFIX}${serialized}` : serialized
+  }
+
+  private isNullSentinel(value: string): boolean {
+    return value === NULL_SENTINEL || value === LEGACY_NULL_SENTINEL
   }
 
   private async storeMany(operations: CacheAsideStoreOperation[]): Promise<void> {
@@ -358,7 +366,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
     }
   }
 
-  private async tryGetFromCache<T>(key: string): Promise<T | undefined> {
+  private async tryGetFromCache<T extends CacheAsideJsonValue>(key: string): Promise<T | null | undefined> {
     try {
       const cached = await this.cache.get(key)
 
@@ -371,12 +379,9 @@ export class CacheAsideService implements ICacheAsideAdapter {
         return undefined
       }
 
-      // The null sentinel is stored as a JSON-encoded string. Matching the raw
-      // value before parsing avoids a SyntaxError from JSON.parse on the sentinel
-      // itself (which is not valid JSON without quotes). Note: this does not
-      // disambiguate a real payload equal to the sentinel string — that edge
-      // case is accepted as theoretical.
-      if (cached === JSON.stringify(NULL_SENTINEL)) {
+      // Raw sentinel values represent cached nulls. Legacy null entries stored
+      // the JSON-encoded sentinel; new writes escape a matching user value.
+      if (this.isNullSentinel(cached)) {
         this.logger.debug({
           message: `Cache HIT (null) for key "${key}"`,
           metadata: { key }
@@ -409,9 +414,12 @@ export class CacheAsideService implements ICacheAsideAdapter {
     }
   }
 
-  private parse<T>(key: string, value: string): T | undefined {
+  private parse<T extends CacheAsideJsonValue>(key: string, value: string): T | undefined {
     try {
-      return JSON.parse(value) as T
+      const serialized = value.startsWith(CACHE_VALUE_ESCAPE_PREFIX)
+        ? value.slice(CACHE_VALUE_ESCAPE_PREFIX.length)
+        : value
+      return JSON.parse(serialized) as T
     } catch (error) {
       this.logger.warn({
         message: `Failed to parse cached value for key "${key}", treating as MISS`,
@@ -425,37 +433,6 @@ export class CacheAsideService implements ICacheAsideAdapter {
     }
   }
 }
-
-export type CacheAsideReadThroughOptionsInput = {
-  ttlSeconds: number
-  /**
-   * Whether to cache `null` results and missing keys from `readThroughMany`.
-   * Default: false.
-   */
-  cacheNullResults?: boolean
-  /**
-   * Lifetime of the cached null value (in seconds).
-   * Default: 60s.
-   */
-  nullTtlSeconds?: number
-  tags?: { key: string; ttlSeconds: number }[]
-}
-
-export type CacheAsideSingleFlightOptionsInput = CacheAsideReadThroughOptionsInput
-
-/**
- * Loader for `readThroughMany`.
- *
- * Receives the keys that missed the cache. Must return a Map with the
- * values it found, keyed by the *full cache key* (not the raw id).
- *
- * Keys not present in the returned Map are treated as "not found" and returned
- * as `null`. When `cacheNullResults` is enabled, they are cached using
- * `nullTtlSeconds` (60 seconds by default).
- */
-export type CacheAsideReadThroughManyLoaderInput<T> = (
-  missingKeys: string[]
-) => Promise<Map<string, T>> | Map<string, T>
 
 type CacheAsideStoreOperation = {
   commands: Array<[string, ...AnyType[]]>

@@ -4,17 +4,20 @@ Complete reference for all npm scripts available in this project.
 
 ## Quick Reference
 
-| Command                | Purpose                              |
-| ---------------------- | ------------------------------------ |
-| `npm run start`        | Production start (node dist/main.js) |
-| `npm run start:dev`    | Development with hot-reload          |
-| `npm run test`         | Run unit tests                       |
-| `npm run setup`        | Setup infrastructure (Docker)        |
-| `npm run docker:build` | Build Docker image                   |
-| `npm run docker:run`   | Run Docker container                 |
-| `npm run docker:stop`  | Stop Docker container                |
-| `npm run docker:start` | Stop + Build + Run (all-in-one)      |
-| `npm run scaffold`     | Generate CRUD module                 |
+| Command                    | Purpose                                 |
+| -------------------------- | --------------------------------------- |
+| `npm run start`            | Production start (node dist/main.js)    |
+| `npm run start:dev`        | Development with hot-reload             |
+| `npm run test`             | Run unit, integration, and E2E tests    |
+| `npm run test:unit`        | Run unit tests                          |
+| `npm run test:integration` | Run integration tests (requires Docker) |
+| `npm run test:e2e`         | Run E2E tests (requires Docker)         |
+| `npm run setup`            | Setup infrastructure (Docker)           |
+| `npm run docker:build`     | Build Docker image                      |
+| `npm run docker:run`       | Run Docker container                    |
+| `npm run docker:stop`      | Stop Docker container                   |
+| `npm run docker:start`     | Stop + Build + Run (all-in-one)         |
+| `npm run scaffold`         | Generate CRUD module                    |
 
 ---
 
@@ -83,13 +86,20 @@ npm run test
 
 **What it does:**
 
-- Runs Jest with TypeScript support
-- Uses `jest.config.ts` configuration
-- `--verbose`: Shows individual test results
-- `--detectOpenHandles`: Warns about async operations not closed
-- `--forceExit`: Forces Jest to exit after tests complete
+- Runs unit tests, integration tests, then E2E tests
+- Integration and E2E commands check Docker before starting Jest
 
 **Test files pattern:** `*.spec.ts`
+
+Run one test category separately:
+
+```bash
+npm run test:unit
+npm run test:integration
+npm run test:e2e
+```
+
+Integration and E2E tests use Testcontainers and require Docker to be active.
 
 ---
 

@@ -1,0 +1,33 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/logger.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
+
+import { RequestContextStore } from '@/utils/request/context'
+import { MockPinoHttp } from '@/utils/test'
+import { TestUtils } from '@/utils/test/utils'
+
+import { LoggerService } from '../service'
+
+describe(LoggerService.name, () => {
+  test('when requests log concurrently, should keep each traceid isolated', async () => {
+    const logger = new LoggerService()
+    logger.logger = MockPinoHttp()
+
+    logger.info = TestUtils.mockReturnValue()
+    await Promise.all(
+      ['trace-a', 'trace-b'].map((traceid) =>
+        RequestContextStore.runWithTraceId(traceid, async () => {
+          await new Promise((resolve) => setTimeout(resolve, traceid === 'trace-a' ? 10 : 0))
+          logger.info({ message: traceid })
+        })
+      )
+    )
+
+    expect(logger.info).toHaveBeenCalledTimes(2)
+
+    const infoParams = TestUtils.getMockCalls(logger)(`info`).all().flat()
+    expect(infoParams.map((i) => i)).toEqual([{ message: 'trace-b' }, { message: 'trace-a' }])
+  })
+})

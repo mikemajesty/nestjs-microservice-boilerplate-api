@@ -23,10 +23,18 @@ describe(TimeoutBudget.name, () => {
       expect(TimeoutBudget.getDependencyTimeoutMs()).toBe(TimeoutBudget.DEPENDENCY_TIMEOUT_MS)
     })
 
-    test('when the current deadline has less time left than the ceiling, should return the remaining time', () => {
-      const deadline = new Deadline(now + 200)
+    test('when the current deadline has less time left than the ceiling, should return the remaining time minus the response margin', () => {
+      const deadline = new Deadline(now + 1_000)
 
-      expect(deadline.run(() => TimeoutBudget.getDependencyTimeoutMs())).toBe(200)
+      expect(deadline.run(() => TimeoutBudget.getDependencyTimeoutMs())).toBe(
+        1_000 - TimeoutBudget.RESPONSE_SAFETY_MARGIN_MS
+      )
+    })
+
+    test('when the time left is within the response margin, should return 0', () => {
+      const deadline = new Deadline(now + TimeoutBudget.RESPONSE_SAFETY_MARGIN_MS)
+
+      expect(deadline.run(() => TimeoutBudget.getDependencyTimeoutMs())).toBe(0)
     })
 
     test('when the current deadline has more time left than the ceiling, should return DEPENDENCY_TIMEOUT_MS', () => {
@@ -39,6 +47,16 @@ describe(TimeoutBudget.name, () => {
       const deadline = new Deadline(now - 1)
 
       expect(deadline.run(() => TimeoutBudget.getDependencyTimeoutMs())).toBe(0)
+    })
+  })
+
+  describe('getPropagatedDeadline', () => {
+    test('when propagating a deadline downstream, should discount the response margin', () => {
+      const deadline = new Deadline(now + 1_000)
+
+      expect(TimeoutBudget.getPropagatedDeadline(deadline)).toBe(
+        deadline.expiresAt - TimeoutBudget.RESPONSE_SAFETY_MARGIN_MS
+      )
     })
   })
 })

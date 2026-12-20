@@ -39,6 +39,11 @@ async function bootstrap() {
       bodyLimit: ByteSize.fromMegabytes(10)
     }),
     {
+      routeConflictPolicy: {
+        duplicate: 'error',
+        shadow: 'warn'
+      },
+      routeResolutionStrategy: 'specificity',
       bufferLogs: true,
       cors: true
     }
@@ -63,6 +68,8 @@ async function bootstrap() {
       { path: 'health/dashboard', method: RequestMethod.GET }
     ]
   })
+
+  app.enableShutdownHooks()
 
   await initI18n('en-US')
 

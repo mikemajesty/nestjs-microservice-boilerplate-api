@@ -1,4 +1,9 @@
-import { getRepositoryToken } from '@nestjs/typeorm'
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
+import { DynamicModule } from '@nestjs/common'
+import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import {
   BaseEntity,
   Column,
@@ -9,18 +14,20 @@ import {
   JoinTable,
   ManyToMany,
   Relation,
+  Repository,
   UpdateDateColumn
 } from 'typeorm'
 
-import { RoleEnum } from '@/core/role/entity/role'
+import { RoleEntity, RoleEnum } from '@/core/role/entity/role'
 import { AnyFunction, IPostgresSchema } from '@/utils/types'
 
-import { PostgresConnectionName } from '../../enum'
+import { PostgresConnectionName } from '../../types'
 import { PermissionSchema } from './permission'
 
 @Entity({ name: 'roles' })
 @Index('idx_roles_name_trgm', ['name'])
 @Index('idx_roles_name_lower', ['name'], {
+  unique: true,
   where: '"deleted_at" IS NULL'
 })
 @Index('idx_roles_deleted_name_created', ['deletedAt', 'name', 'createdAt'])
@@ -49,6 +56,10 @@ export class RoleSchema extends BaseEntity implements IPostgresSchema {
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(RoleSchema, PostgresConnectionName.POSTGRES)
+    return getRepositoryToken(RoleSchema, PostgresConnectionName.PRIMARY)
   }
 }
+
+export type RolePostgresModel = RoleSchema & RoleEntity
+export type RolePostgresModelRepository = Repository<RolePostgresModel>
+export const TypeOrmRoleModule: DynamicModule = TypeOrmModule.forFeature([RoleSchema], PostgresConnectionName.PRIMARY)

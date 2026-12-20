@@ -3,7 +3,6 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
@@ -24,6 +23,7 @@ import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import type { UserRequest } from '@/utils/request'
+import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
@@ -123,24 +123,22 @@ describe(CatController.name, () => {
   })
 
   it('/POST /cats should create a cat', async () => {
-    const catFixture = new ZodMockSchema(CatCreateSchema)
-    const entity = catFixture.generate()
+    const input = Schema.mock(CatCreateSchema).generate()
     const response = await request(app.getHttpServer())
       .post('/cats')
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(entity)
+      .send(input)
       .expect(201)
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatCreateOutput>('id'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatCreateOutput>('created'), true)
   })
 
   it('/GET /cats/:id should get by id', async () => {
-    const catFixture = new ZodMockSchema(CatCreateSchema)
-    const entity = catFixture.generate()
+    const input = Schema.mock(CatCreateSchema).generate()
     const createRes = await request(app.getHttpServer())
       .post('/cats')
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(entity)
+      .send(input)
       .expect(201)
     const id = createRes.body.id
 
@@ -149,18 +147,17 @@ describe(CatController.name, () => {
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
       .expect(200)
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('id'), id)
-    expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('name'), entity.name)
-    expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('breed'), entity.breed)
-    expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('age'), entity.age)
+    expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('name'), input.name)
+    expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('breed'), input.breed)
+    expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('age'), input.age)
   })
 
   it('/PUT /cats/:id should update cat', async () => {
-    const catFixture = new ZodMockSchema(CatCreateSchema)
-    const entity = catFixture.generate()
+    const input = Schema.mock(CatCreateSchema).generate()
     const createRes = await request(app.getHttpServer())
       .post('/cats')
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(entity)
+      .send(input)
       .expect(201)
 
     const id = createRes.body.id
@@ -183,8 +180,7 @@ describe(CatController.name, () => {
   })
 
   it('/DELETE /cats/:id should delete cat', async () => {
-    const catFixture = new ZodMockSchema(CatCreateSchema)
-    const entity = catFixture.generate()
+    const entity = Schema.mock(CatCreateSchema).generate()
     const createRes = await request(app.getHttpServer())
       .post('/cats')
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)

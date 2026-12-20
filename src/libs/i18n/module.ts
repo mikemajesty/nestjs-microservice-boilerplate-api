@@ -1,7 +1,7 @@
 import * as path from 'node:path'
 
 import { Module } from '@nestjs/common'
-import { AcceptLanguageResolver, I18nModule, QueryResolver } from 'nestjs-i18n'
+import { I18nModule } from 'nestjs-i18n'
 
 import { II18nAdapter } from './adapter'
 import { I18nService } from './service'
@@ -17,7 +17,7 @@ const loaderPathOption = path.join(__dirname, 'languages')
         path: loaderPathOption,
         watch: false
       },
-      resolvers: [{ use: QueryResolver, options: ['lang'] }, AcceptLanguageResolver]
+      disableMiddleware: true
     })
   ],
   providers: [

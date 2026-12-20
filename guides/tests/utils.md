@@ -4,7 +4,7 @@
 Every mock in a test is created through it; using `jest.*` directly to create
 mocks is not allowed (see [Test Standards](./standards.md#mocks)). Import it
 from `@/utils/test`, which also exports `MockUtils`, `MockInfraUtils` and
-`ZodMockSchema`.
+`Schema.mock()`.
 
 ## Typed mocks
 
@@ -118,8 +118,8 @@ await TestUtils.expectZodError(
 - A callback that does not throw fails the test.
 - Any other error is rethrown, never treated as a validation success.
 
-For payloads based on Zod schemas, use `ZodMockSchema`; see
-[MockUtils, MockInfraUtils and ZodMockSchema](./mock.md).
+For payloads based on Zod schemas, use `Schema.mock()`; see
+[MockUtils, MockInfraUtils and Schema.mock](./mock.md).
 
 ## Scope
 

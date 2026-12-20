@@ -11,10 +11,7 @@ Empty `like` arrays retain their existing behavior of adding no condition.
 Both `TransformTypeOrmSearch` and `TransformMongooseSearch` use `convertFilterValue`.
 `Number` accepts finite numbers and nonblank numeric strings; invalid values
 produce HTTP 400. `Date` returns a JavaScript `Date`, while `DateIso` returns a
-complete UTC ISO timestamp, preserving time and milliseconds independently of
-`DATE_FORMAT`. This replaces the previous configured date-only formatting for
-`DateIso`. Invalid or blank date values produce HTTP 400 rather than an internal
-server error. `Boolean` accepts the strings `'true'` and `'false'`; `ObjectId`
+complete UTC ISO timestamp with millisecond precision, independently of locale and host timezone. Invalid or blank date values produce HTTP 400 rather than an internal server error. `Boolean` accepts the strings `'true'` and `'false'`; `ObjectId`
 validates the value before constructing a MongoDB ObjectId.
 
 `like` parameter names are generated per configured field and array position,
@@ -34,15 +31,15 @@ export class UserRepository {
     // ❌ Manual validation - error prone!
     const allowedFilterFields = ['email', 'name', 'status', 'createdAt']
     const where: any = {}
-    
+
     if (input.search) {
-      Object.keys(input.search).forEach(key => {
+      Object.keys(input.search).forEach((key) => {
         // ❌ Manual check for each field
         if (!allowedFilterFields.includes(key)) {
           throw new ApiBadRequestException(`Filter field '${key}' not allowed`)
         }
       })
-      
+
       // ❌ Manual type conversion hell
       if (input.search.email) {
         if (Array.isArray(input.search.email)) {
@@ -53,7 +50,7 @@ export class UserRepository {
           where.email = input.search.email
         }
       }
-      
+
       // ❌ Manual LIKE construction
       if (input.search.name) {
         if (Array.isArray(input.search.name)) {
@@ -62,41 +59,38 @@ export class UserRepository {
           input.search.name.forEach((name, index) => {
             valueFilter[`name${index}`] = `%${name}%`
           })
-          
+
           where.name = Raw((alias: string) => {
-            return input.search.name
-              .map((_, index) => `unaccent(${alias}) ilike unaccent(:name${index})`)
-              .join(' OR ')
+            return input.search.name.map((_, index) => `unaccent(${alias}) ilike unaccent(:name${index})`).join(' OR ')
           }, valueFilter)
         } else {
           // Single name search
-          where.name = Raw(
-            (alias: string) => `unaccent(${alias}) ilike unaccent(:value)`,
-            { value: `%${input.search.name}%` }
-          )
+          where.name = Raw((alias: string) => `unaccent(${alias}) ilike unaccent(:value)`, {
+            value: `%${input.search.name}%`
+          })
         }
       }
-      
+
       // ❌ Manual type conversion for each field type
       if (input.search.status) {
         // Convert string to enum
         where.status = UserStatus[input.search.status as keyof typeof UserStatus]
       }
-      
+
       if (input.search.createdAt) {
         // Convert string to date
         if (Array.isArray(input.search.createdAt)) {
-          where.createdAt = In(input.search.createdAt.map(date => new Date(date)))
+          where.createdAt = In(input.search.createdAt.map((date) => new Date(date)))
         } else {
           where.createdAt = new Date(input.search.createdAt)
         }
       }
-      
+
       if (input.search.isActive) {
         // Convert string to boolean
         where.isActive = input.search.isActive === 'true'
       }
-      
+
       if (input.search.age) {
         // Convert string to number with validation
         const age = Number(input.search.age)
@@ -106,7 +100,7 @@ export class UserRepository {
         where.age = age
       }
     }
-    
+
     // ❌ Finally use the manually constructed where clause
     const [docs, total] = await this.repository.findAndCount({
       take: input.limit,
@@ -114,10 +108,10 @@ export class UserRepository {
       where,
       order: input.sort
     })
-    
+
     return { docs, total, page: input.page, limit: input.limit }
   }
-  
+
   // ❌ Repeat the same logic for EVERY method that needs filtering!
   async findActiveUsers(input: UserListInput): Promise<UserListOutput> {
     // ❌ Copy-paste the same 50+ lines of validation and conversion...
@@ -142,20 +136,19 @@ export class UserRepository {
 import { TransformTypeOrmSearch, SearchTypeEnum } from '@/utils/decorators'
 
 export class UserRepository {
-  
   // ✅ BEAUTIFUL: Single decorator with complete automation!
   @TransformTypeOrmSearch<UserEntity>([
-    { name: 'email', type: SearchTypeEnum.equal },                    // Auto: In() or exact match
-    { name: 'name', type: SearchTypeEnum.like },                      // Auto: Raw() with unaccent
+    { name: 'email', type: SearchTypeEnum.equal }, // Auto: In() or exact match
+    { name: 'name', type: SearchTypeEnum.like }, // Auto: Raw() with unaccent
     { name: 'status', type: SearchTypeEnum.equal, format: 'String' }, // Auto: type conversion
     { name: 'createdAt', type: SearchTypeEnum.equal, format: 'Date' }, // Auto: string → Date
     { name: 'isActive', type: SearchTypeEnum.equal, format: 'Boolean' }, // Auto: string → boolean
-    { name: 'age', type: SearchTypeEnum.equal, format: 'Number' }     // Auto: string → number
+    { name: 'age', type: SearchTypeEnum.equal, format: 'Number' } // Auto: string → number
   ])
   async paginate(input: UserListInput): Promise<UserListOutput> {
     // ✅ WHERE clause automatically validated, converted, and ready!
     const skip = PaginationUtils.calculateSkip(input)
-    
+
     const [docs, total] = await this.repository.findAndCount({
       take: input.limit,
       skip,
@@ -163,14 +156,14 @@ export class UserRepository {
       order: input.sort as FindOptionsOrder<UserEntity>
     })
 
-    return { 
-      docs: docs.map(doc => new UserEntity(doc).toData()), 
-      total, 
-      page: input.page, 
-      limit: input.limit 
+    return {
+      docs: docs.map((doc) => new UserEntity(doc).toData()),
+      total,
+      page: input.page,
+      limit: input.limit
     }
   }
-  
+
   // ✅ Same validation automatically applied to all methods!
   @TransformTypeOrmSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal },
@@ -195,20 +188,19 @@ export class UserRepository {
 
 ```typescript
 export class ProductRepository {
-  
   @TransformTypeOrmSearch<ProductEntity>([
-    { name: 'name', type: SearchTypeEnum.like },                          // String (no conversion)
-    { name: 'price', type: SearchTypeEnum.equal, format: 'Number' },      // String → Number
-    { name: 'inStock', type: SearchTypeEnum.equal, format: 'Boolean' },   // String → Boolean  
-    { name: 'createdAt', type: SearchTypeEnum.equal, format: 'Date' },    // String → Date
+    { name: 'name', type: SearchTypeEnum.like }, // String (no conversion)
+    { name: 'price', type: SearchTypeEnum.equal, format: 'Number' }, // String → Number
+    { name: 'inStock', type: SearchTypeEnum.equal, format: 'Boolean' }, // String → Boolean
+    { name: 'createdAt', type: SearchTypeEnum.equal, format: 'Date' }, // String → Date
     { name: 'categoryId', type: SearchTypeEnum.equal, format: 'ObjectId' }, // String → ObjectId
-    { name: 'sku', type: SearchTypeEnum.equal, format: 'String' }         // Force string
+    { name: 'sku', type: SearchTypeEnum.equal, format: 'String' } // Force string
   ])
   async search(input: ProductSearchInput): Promise<ProductSearchOutput> {
     // ✅ Automatic conversions:
     // Input:  { search: { price: '29.99', inStock: 'true', createdAt: '2023-12-01' } }
     // Output: { search: { price: 29.99, inStock: true, createdAt: Date('2023-12-01') } }
-    
+
     return this.repository.findAndCount({
       where: input.search, // ✅ TypeORM-ready with proper types!
       order: input.sort
@@ -221,29 +213,28 @@ export class ProductRepository {
 
 ```typescript
 export class BlogRepository {
-  
   @TransformTypeOrmSearch<BlogPostEntity>([
     // EQUAL: Exact match or IN() for arrays
     { name: 'status', type: SearchTypeEnum.equal },
     { name: 'authorId', type: SearchTypeEnum.equal },
     { name: 'categoryId', type: SearchTypeEnum.equal },
-    
-    // LIKE: Fuzzy search with PostgreSQL unaccent  
+
+    // LIKE: Fuzzy search with PostgreSQL unaccent
     { name: 'title', type: SearchTypeEnum.like },
     { name: 'content', type: SearchTypeEnum.like },
     { name: 'tags', type: SearchTypeEnum.like }
   ])
   async search(input: BlogSearchInput): Promise<BlogSearchOutput> {
     // ✅ Generated TypeORM queries:
-    
+
     // EQUAL examples:
     // status: 'published' → WHERE status = 'published'
     // status: ['published', 'draft'] → WHERE status IN ('published', 'draft')
-    
-    // LIKE examples:  
+
+    // LIKE examples:
     // title: 'nodejs' → WHERE unaccent(title) ILIKE unaccent('%nodejs%')
     // title: ['nodejs', 'typescript'] → WHERE unaccent(title) ILIKE unaccent('%nodejs%') OR unaccent(title) ILIKE unaccent('%typescript%')
-    
+
     return this.repository.findAndCount({
       where: input.search,
       order: input.sort
@@ -256,19 +247,18 @@ export class BlogRepository {
 
 ```typescript
 export class OrderRepository {
-  
   @TransformTypeOrmSearch<OrderEntity>([
-    { name: 'customerEmail', type: SearchTypeEnum.equal, map: 'customer_email' },    // Frontend → DB mapping
-    { name: 'status', type: SearchTypeEnum.equal },                                  // Direct mapping
+    { name: 'customerEmail', type: SearchTypeEnum.equal, map: 'customer_email' }, // Frontend → DB mapping
+    { name: 'status', type: SearchTypeEnum.equal }, // Direct mapping
     { name: 'totalAmount', type: SearchTypeEnum.equal, map: 'total_price', format: 'Number' }, // Map + convert
-    { name: 'orderDate', type: SearchTypeEnum.equal, map: 'created_at', format: 'Date' },      // Map + convert
-    { name: 'customerName', type: SearchTypeEnum.like, map: 'customer_full_name' }   // Map + LIKE search
+    { name: 'orderDate', type: SearchTypeEnum.equal, map: 'created_at', format: 'Date' }, // Map + convert
+    { name: 'customerName', type: SearchTypeEnum.like, map: 'customer_full_name' } // Map + LIKE search
   ])
   async search(input: OrderSearchInput): Promise<OrderSearchOutput> {
     // ✅ Automatic field mapping:
     // Input:  { customerEmail: 'john@', totalAmount: '99.50', customerName: 'John' }
     // Output: { customer_email: 'john@', total_price: 99.50, customer_full_name: Raw(...) }
-    
+
     return this.repository.findAndCount({
       where: input.search,
       relations: ['customer', 'items']
@@ -283,7 +273,6 @@ export class OrderRepository {
 
 ```typescript
 export class UserRepository {
-  
   @TransformTypeOrmSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal },
     { name: 'name', type: SearchTypeEnum.like },
@@ -294,9 +283,7 @@ export class UserRepository {
     { name: 'joinDate', type: SearchTypeEnum.equal, format: 'Date' },
     { name: 'salary', type: SearchTypeEnum.equal, format: 'Number' }
   ])
-  @TransformSort<UserEntity>(
-    { name: 'email' }, { name: 'name' }, { name: 'createdAt' }
-  )
+  @TransformSort<UserEntity>({ name: 'email' }, { name: 'name' }, { name: 'createdAt' })
   async paginate(input: UserListInput): Promise<UserListOutput> {
     const skip = PaginationUtils.calculateSkip(input)
 
@@ -308,11 +295,11 @@ export class UserRepository {
       relations: ['roles', 'department']
     })
 
-    return { 
-      docs: docs.map(doc => new UserEntity(doc).toData()), 
-      total, 
-      page: input.page, 
-      limit: input.limit 
+    return {
+      docs: docs.map((doc) => new UserEntity(doc).toData()),
+      total,
+      page: input.page,
+      limit: input.limit
     }
   }
 }
@@ -322,7 +309,6 @@ export class UserRepository {
 
 ```typescript
 export class ProductRepository {
-  
   @TransformTypeOrmSearch<ProductEntity>([
     { name: 'name', type: SearchTypeEnum.like },
     { name: 'description', type: SearchTypeEnum.like },
@@ -336,9 +322,7 @@ export class ProductRepository {
     { name: 'weight', type: SearchTypeEnum.equal, format: 'Number' },
     { name: 'isActive', type: SearchTypeEnum.equal, format: 'Boolean' }
   ])
-  @TransformSort<ProductEntity>(
-    { name: 'price' }, { name: 'rating' }, { name: 'createdAt' }, { name: 'name' }
-  )
+  @TransformSort<ProductEntity>({ name: 'price' }, { name: 'rating' }, { name: 'createdAt' }, { name: 'name' })
   async search(input: ProductSearchInput): Promise<ProductSearchOutput> {
     const skip = PaginationUtils.calculateSkip(input)
 
@@ -350,11 +334,11 @@ export class ProductRepository {
       relations: ['category', 'reviews', 'images']
     })
 
-    return { 
-      docs: docs.map(doc => new ProductEntity(doc).toData()), 
-      total, 
-      page: input.page, 
-      limit: input.limit 
+    return {
+      docs: docs.map((doc) => new ProductEntity(doc).toData()),
+      total,
+      page: input.page,
+      limit: input.limit
     }
   }
 }
@@ -364,7 +348,6 @@ export class ProductRepository {
 
 ```typescript
 export class AnalyticsRepository {
-  
   @TransformTypeOrmSearch<AnalyticsEntity>([
     { name: 'userId', type: SearchTypeEnum.equal, format: 'Number' },
     { name: 'eventType', type: SearchTypeEnum.equal },
@@ -394,7 +377,7 @@ export class AnalyticsRepository {
 ```bash
 # ✅ Valid filtering requests - automatic type conversion
 GET /users?search=name:john,email:john@example.com,isActive:true,age:25
-GET /products?search=name:laptop,price:999.99,inStock:true,category:electronics  
+GET /products?search=name:laptop,price:999.99,inStock:true,category:electronics
 GET /orders?search=status:completed,totalAmount:50.00,customerName:john
 
 # ❌ Invalid filtering - automatic rejection
@@ -405,7 +388,7 @@ GET /users?search=password:123456,name:john
 # }
 
 GET /products?search=secretData:value
-# Response: 400 Bad Request  
+# Response: 400 Bad Request
 # {
 #   "error": "filter secretData not allowed, allowed list: name, price, category, brand, inStock"
 # }
@@ -427,14 +410,14 @@ GET /users?search=isActive:maybe
 ### **🔄 Filter Transformation Examples**
 
 ```typescript
-// Input from API request  
+// Input from API request
 const input = {
   search: {
-    name: 'john',              // LIKE search
+    name: 'john', // LIKE search
     email: 'john@example.com', // EQUAL search
-    age: '25',                 // String → Number
-    isActive: 'true',          // String → Boolean
-    joinDate: '2023-01-15'     // String → Date
+    age: '25', // String → Number
+    isActive: 'true', // String → Boolean
+    joinDate: '2023-01-15' // String → Date
   }
 }
 
@@ -444,7 +427,7 @@ const transformedInput = {
     name: Raw((alias) => `unaccent(${alias}) ilike unaccent(:value)`, { value: '%john%' }),
     email: 'john@example.com',
     age: 25,
-    isActive: true, 
+    isActive: true,
     joinDate: new Date('2023-01-15')
   }
 }
@@ -458,9 +441,9 @@ const transformedInput = {
 // Multiple values automatic handling
 const input = {
   search: {
-    status: ['active', 'pending', 'completed'],  // Array → In()
-    category: ['electronics', 'books'],          // Array → In()
-    tags: ['nodejs', 'typescript']               // Array → Multiple LIKE with OR
+    status: ['active', 'pending', 'completed'], // Array → In()
+    category: ['electronics', 'books'], // Array → In()
+    tags: ['nodejs', 'typescript'] // Array → Multiple LIKE with OR
   }
 }
 
@@ -469,10 +452,10 @@ const transformed = {
   search: {
     status: In(['active', 'pending', 'completed']),
     category: In(['electronics', 'books']),
-    tags: Raw((alias) => 
-      `unaccent(${alias}) ilike unaccent(:tag0) OR unaccent(${alias}) ilike unaccent(:tag1)`,
-      { tag0: '%nodejs%', tag1: '%typescript%' }
-    )
+    tags: Raw((alias) => `unaccent(${alias}) ilike unaccent(:tag0) OR unaccent(${alias}) ilike unaccent(:tag1)`, {
+      tag0: '%nodejs%',
+      tag1: '%typescript%'
+    })
   }
 }
 ```
@@ -485,7 +468,7 @@ const transformed = {
 -- ✅ Automatic PostgreSQL unaccent() for LIKE searches
 -- Input: search=name:josé
 -- Generated SQL:
-SELECT * FROM users 
+SELECT * FROM users
 WHERE unaccent(name) ILIKE unaccent('%josé%')
 
 -- Matches: José, jose, JOSE, José María, etc.
@@ -497,43 +480,47 @@ WHERE unaccent(name) ILIKE unaccent('%josé%')
 -- ✅ Efficient IN() queries for arrays
 -- Input: search=status:active,pending,completed
 -- Generated SQL:
-SELECT * FROM orders 
+SELECT * FROM orders
 WHERE status IN ('active', 'pending', 'completed')
 
 -- ✅ Index-friendly equality searches
 -- Input: search=email:john@example.com
 -- Generated SQL:
-SELECT * FROM users 
+SELECT * FROM users
 WHERE email = 'john@example.com'  -- Uses email index
 
 -- ✅ Properly escaped LIKE searches
 -- Input: search=name:john's
--- Generated SQL:  
-SELECT * FROM users 
+-- Generated SQL:
+SELECT * FROM users
 WHERE unaccent(name) ILIKE unaccent('%john''s%')  -- SQL injection safe
 ```
 
 ## Why TransformTypeOrmSearch is Revolutionary
 
 ### **🎯 Zero Boilerplate**
+
 - **Single decorator** replaces 50+ lines of manual filter construction
 - **Automatic type conversion** for all common types
 - **Built-in PostgreSQL optimizations**
 - **Array vs single value handling**
 
 ### **🛡️ Security & Safety**
+
 - **Field whitelisting** prevents unauthorized filtering
 - **SQL injection prevention** through proper escaping
 - **Type validation** with automatic error messages
 - **Runtime safety** with comprehensive error handling
 
 ### **⚡ Performance**
+
 - **Index-friendly queries** with proper operator selection
 - **PostgreSQL-optimized** LIKE searches with unaccent
 - **Efficient array filtering** with IN() operators
 - **Reduced query complexity** through smart operator choice
 
 ### **🔧 Developer Experience**
+
 - **Type-safe** with full TypeScript support
 - **Consistent API** across all repositories
 - **Auto-complete** for allowed filter fields

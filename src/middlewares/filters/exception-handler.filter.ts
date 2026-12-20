@@ -62,7 +62,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
         details: ObjectUtils.reach(exception, (o) => o.parameters.details),
         name: exception.name || ObjectUtils.reach(exception, (o) => o.constructor.name, Error.name),
         message,
-        timestamp: DateUtils.build({ format: 'yyyy-MM-dd HH:mm:ss', type: 'iso' }),
+        timestamp: DateUtils.toISOString(DateUtils.currentInstant()),
         path: request.url
       }
     }

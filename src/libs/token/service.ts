@@ -4,6 +4,7 @@
 import { Injectable } from '@nestjs/common'
 
 import { ISecretsAdapter } from '@/infra/secrets'
+import { SecretsService } from '@/infra/secrets/service'
 import { ApiUnauthorizedException } from '@/utils/exception'
 
 import { ITokenAdapter } from './adapter'
@@ -25,11 +26,11 @@ export class TokenService implements ITokenAdapter {
   constructor(private readonly secret: ISecretsAdapter) {}
 
   get refreshSecret(): string {
-    return this.secret.JWT_REFRESH_SECRET_KEY
+    return SecretsService.Token.JWT_REFRESH_SECRET_KEY
   }
 
   get refreshExpiration(): number {
-    return this.secret.REFRESH_TOKEN_EXPIRATION
+    return SecretsService.Token.REFRESH_TOKEN_EXPIRATION
   }
 
   sign(input: TokenSignInput): TokenSignOutput {
@@ -53,7 +54,7 @@ export class TokenService implements ITokenAdapter {
             return rej(
               new ApiUnauthorizedException({
                 message: error.message,
-                metadata: { context: TokenService.name, code: 'AUTH_TOKEN_INVALID' }
+                metadata: { context: this.constructor.name, code: 'AUTH_TOKEN_INVALID' }
               })
             )
 

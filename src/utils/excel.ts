@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/excel.md
  */
-import type { Cell, Row } from 'write-excel-file/node';
+import type { CellObject, Row } from 'write-excel-file/node'
 import writeXlsxFile from 'write-excel-file/node'
 
 import { ApiBadRequestException } from './exception'
@@ -52,7 +52,7 @@ type GenerateExcelV2ConfigInput = {
   property: string
   header: string
   type: StringConstructor | DateConstructor | NumberConstructor | BooleanConstructor
-  config?: Cell
+  config?: Omit<CellObject, 'value' | 'type'>
 }
 
 type GenerateExcelV2DataInput = {

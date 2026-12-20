@@ -1,3 +1,7 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/README.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
+ */
 import { Module } from '@nestjs/common'
 import { MongooseModule } from '@nestjs/mongoose'
 import { yellow } from 'colorette'
@@ -9,13 +13,13 @@ import { ApiInternalServerException } from '@/utils/exception'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 
 import { name } from '../../../../package.json'
-import { MongoConnectionName } from '../enum'
+import { MongoConnectionName } from '../types'
 import { MongoService } from './service'
 
 @Module({
   imports: [
     MongooseModule.forRootAsync({
-      connectionName: MongoConnectionName.MONGO,
+      connectionName: MongoConnectionName.PRIMARY,
       useFactory: ({ MONGO: { MONGO_URL }, IS_DOCUMENTDB, IS_PRODUCTION }: ISecretsAdapter, logger: ILoggerAdapter) => {
         const connection = new MongoService().getConnection({ URI: MONGO_URL })
         return {

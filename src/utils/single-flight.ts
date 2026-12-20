@@ -1,24 +1,37 @@
 /**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/single-flight.md
- */
-
-/**
- * Deduplicates concurrent calls by key: while an operation for a key is running, other calls
- * with the same key wait for it instead of starting their own. Modeled on Go's singleflight.Group.
+ * Deduplicates concurrent operations by key within this instance.
  *
- * - Not a cache: once the operation settles, the key is released and the next call runs again.
- * - Callers waiting on the same key receive the same value or the same rejection.
- * - Process-local: each instance (and each pod) deduplicates only its own calls.
- * - No timeout: a stuck operation keeps its waiters stuck; callers bound it (see Deadline).
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/single-flight.md
  */
 export class SingleFlight {
   private readonly pending = new Map<string, Promise<unknown>>()
 
-  run<T>({ key, operation }: SingleFlightRunInput<T>): Promise<T> {
+  run<T>({ key, operation, signal }: SingleFlightRunInput<T>): Promise<T> {
+    if (signal?.aborted) return Promise.reject(signal.reason)
+
+    return waitFor(this.acquire(key, operation).promise, signal)
+  }
+
+  /** Runs or joins an operation and reports whether this call joined. */
+  async runDetailed<T>({ key, operation, signal }: SingleFlightRunInput<T>): Promise<SingleFlightRunDetailedOutput<T>> {
+    if (signal?.aborted) throw signal.reason
+
+    const { promise, joined } = this.acquire(key, operation)
+    const value = await waitFor(promise, signal)
+
+    return { value, joined }
+  }
+
+  /** Allows a subsequent call to start a new operation for this key. */
+  forget(key: string): void {
+    this.pending.delete(key)
+  }
+
+  private acquire<T>(key: string, operation: () => Promise<T> | T): { promise: Promise<T>; joined: boolean } {
     const existing = this.pending.get(key)
 
     if (existing) {
-      return existing as Promise<T>
+      return { promise: existing as Promise<T>, joined: true }
     }
 
     const promise = Promise.resolve().then(operation)
@@ -31,20 +44,40 @@ export class SingleFlight {
     }
     promise.then(release, release)
 
-    return promise
+    return { promise, joined: false }
   }
+}
 
-  /**
-   * Releases the key without waiting: the next run() starts a new operation, while callers
-   * already waiting keep the current one. Use it when the in-flight result became stale,
-   * e.g. right after invalidating the data it is loading.
-   */
-  forget(key: string): void {
-    this.pending.delete(key)
-  }
+/** Waits for the shared operation unless this caller's signal aborts. */
+const waitFor = <T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> => {
+  if (!signal) return promise
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
 }
 
 export type SingleFlightRunInput<T> = {
   key: string
   operation: () => Promise<T> | T
+  /** Optional signal to stop this caller from waiting. */
+  signal?: AbortSignal
+}
+
+export type SingleFlightRunDetailedOutput<T> = {
+  value: T
+  /** Whether this call joined an operation already in progress. */
+  joined: boolean
 }

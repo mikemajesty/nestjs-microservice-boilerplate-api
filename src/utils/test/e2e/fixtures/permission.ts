@@ -4,7 +4,8 @@ import { PermissionEntity } from '@/core/permission/entity/permission'
 import type { RoleEntity } from '@/core/role/entity/role'
 import type { IRoleRepository } from '@/core/role/repository/role'
 import { PermissionSchema } from '@/infra/database/postgres/schemas/permission'
-import type { IRepository, RunInTransactionType } from '@/infra/repository'
+import type { IRepository } from '@/infra/repository'
+import type { DatabaseTransaction } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { TestEnd2EndUtils } from '../utils'
@@ -25,7 +26,7 @@ export class PermissionFixture
   }
 
   async removeRole(permission: PermissionEntity, roles: RoleEntity[], roleRepository: IRoleRepository) {
-    await roleRepository.runInTransaction(async (context: RunInTransactionType) => {
+    await roleRepository.runInTransaction(async (context: DatabaseTransaction) => {
       const ctx = context as EntityManager
       for (const r of roles) {
         await ctx.createQueryBuilder().relation(PermissionSchema, 'roles').of(permission.id).remove(r.id)

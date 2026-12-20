@@ -1,20 +1,19 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
-import type { RoleEntity} from '@/core/role/entity/role';
+import type { RoleEntity } from '@/core/role/entity/role'
 import { RoleEntitySchema, RoleEnum } from '@/core/role/entity/role'
 import { BaseEntity } from '@/utils/domain'
-import type { MetadataDomainException } from '@/utils/exception';
+import type { MetadataDomainException } from '@/utils/exception'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import type { InferSchema} from '@/utils/schema';
+import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
 
 const ID = Schema.uuid()
 const Name = Schema.string()
+  .regex(/^[a-z]+:[a-z-]+$/)
   .transform((value) => value.trim().replace(/ /g, '_').toLowerCase())
-  .refine((val) => val.includes(':'), {
-    message: "permission must contains ':'"
-  })
+
 const CreatedAt = Schema.date().nullish().optional()
 const UpdatedAt = Schema.date().nullish().optional()
 const DeletedAt = Schema.date().nullish().optional()

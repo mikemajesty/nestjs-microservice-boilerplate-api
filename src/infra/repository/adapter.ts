@@ -1,21 +1,26 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { IEntity } from '@/utils/domain'
 import type { PaginationInput, PaginationOutput } from '@/utils/pagination'
-import type { MakePartial } from '@/utils/types'
+import type { DatabaseTransaction, EntityKeys, MakePartial } from '@/utils/types'
 
 import type {
   CreatedModel,
   CreatedOrUpdateModel,
   DatabaseOperationCommand,
+  DatabaseTransactionParams,
   JoinType,
   MakePartialFilter,
   RemovedModel,
-  RunInTransactionType,
-  UpdatedModel
+  UpdatedModel,
+  WithFencingTokenInput,
+  WithOptimisticLock
 } from './types'
 
-export abstract class IRepository<T> {
+/** Database-agnostic contract for persistence operations used by domain repositories. */
+export abstract class IRepository<T extends IEntity> {
   /**
    * Applies pagination to a query.
    * @param input Pagination and filter parameters.
@@ -29,15 +34,118 @@ export abstract class IRepository<T> {
 
   /**
    * Executes a function within a database transaction.
-   * @param fn Async function to be executed in the transaction.
-   * @returns The result of the executed function.
+   *
+   * The transaction is started before `fn` is invoked and committed if `fn`
+   * resolves. If `fn` throws, the transaction is aborted and the error is
+   * rethrown. The driver-specific transaction options (read/write concern for
+   * MongoDB, isolation level for PostgreSQL) are resolved by the specialized
+   * repository.
+   *
+   * @param fn Async function executed inside the transaction. Receives the
+   *   driver-specific context (a `ClientSession` for MongoDB, an
+   *   `EntityManager` for PostgreSQL).
+   * @param params Optional driver-specific transaction options. When omitted,
+   *   the driver defaults are used (MongoDB: `readConcern: local`,
+   *   `writeConcern: w: 1`, `readPreference: primary`; PostgreSQL:
+   *   `READ COMMITTED`).
+   * @returns The value returned by `fn` after a successful commit.
+   * @throws The error thrown by `fn`, after the transaction is aborted.
+   *
    * @example
-   *   await repo.runInTransaction(async (ctx) => {
-   *     await repo.create({ name: 'foo' });
-   *     await repo.updateOne({ id: '1' }, { name: 'bar' });
+   *   // MongoDB (fencing token update)
+   *   await repo.runInTransaction(
+   *     async (session) => {
+   *       await repo.updateWithFencingToken('fencingToken', async ({ applyFencedUpdate }) => {
+   *         await applyFencedUpdate({ criteria: { id: '1' }, patch: { value: 'bar' } });
+   *       });
+   *     },
+   *     {
+   *       readConcern: { level: 'snapshot' },
+   *       writeConcern: { w: 'majority' },
+   *       readPreference: 'primary',
+   *     },
+   *   );
+   *
+   *   // PostgreSQL (serializable transaction)
+   *   await repo.runInTransaction(
+   *     async (manager) => {
+   *       await manager.update(Entity, { id: '1' }, { value: 'bar' });
+   *     },
+   *     { isolationLevel: PostgresIsolationLevel.Serializable },
+   *   );
+   */
+  abstract runInTransaction<R>(
+    fn: (context: DatabaseTransaction) => Promise<R>,
+    params?: DatabaseTransactionParams
+  ): Promise<R>
+  /**
+   * Executes an update guarded by optimistic locking.
+   *
+   * The `fn` callback receives an {@link WithOptimisticLock} context exposing
+   * `applyOptimisticUpdate`, which must be called with the `expectedVersion`
+   * previously read by the caller. The update is applied only if the stored
+   * version still matches `expectedVersion`; otherwise the version was changed
+   * concurrently and the update is rejected.
+   *
+   * Only the TypeORM/PostgreSQL implementation is available currently; the MongoDB implementation is pending.
+   *
+   * This method does not open a transaction. Each `applyOptimisticUpdate` call is atomic on its own,
+   * but multiple calls in one callback are not atomic as a group. Use a single call for each update
+   * whose version was read by the caller.
+   *
+   * On success, the stored version is incremented atomically by the database. On conflict
+   * (`affected === 0`), {@link ApiOptimisticLockRejectedError} is thrown and no row is updated.
+   * The caller should re-read the entity and retry, or surface the conflict to the user.
+   *
+   * @param versionProperty Name of the numeric, non-primary-key column used as
+   *   the version field (e.g. `'version'`, `'revision'`). Must be mapped in the
+   *   entity metadata.
+   * @param fn Async function executed with the optimistic lock context. It is
+   *   expected to call `applyOptimisticUpdate` exactly once per intended write.
+   * @returns The value returned by `fn`.
+   * @throws {ApiBadRequestException} If `versionProperty` is not a mapped
+   *   numeric, non-primary-key column, if the criteria are empty, or if
+   *   `expectedVersion` is not an integer.
+   * @throws {ApiOptimisticLockRejectedError} If the stored version no longer
+   *   matches `expectedVersion` (concurrent modification), or the criteria did
+   *   not match any row.
+   *
+   * @example
+   *   // Single update: no transaction needed.
+   *   await repo.updateWithOptimisticLock('version', async ({ applyOptimisticUpdate }) => {
+   *     await applyOptimisticUpdate({
+   *       criteria: { id: '1' },
+   *       patch: { name: 'bar' },
+   *       expectedVersion, // version read before this update
+   *     });
    *   });
    */
-  abstract runInTransaction<R>(fn: (context: RunInTransactionType) => Promise<R>): Promise<R>
+  abstract updateWithOptimisticLock<TProperty extends keyof EntityKeys<T> & string, R>(
+    versionProperty: TProperty,
+    fn: (input: WithOptimisticLock<T, TProperty>) => Promise<R>
+  ): Promise<R>
+
+  /**
+   * Executes a callback in a transaction and supplies a monotonically increasing fencing token.
+   *
+   * Every protected write must use `applyFencedUpdate`, which checks the stored token and
+   * stores the new token atomically with the patch. Writes made directly through the transaction
+   * handle do not receive this protection. The token is allocated outside transactional rollback,
+   * so failed callbacks consume their token and may leave gaps.
+   *
+   * @param fencingProperty Numeric, non-primary-key entity property that stores the accepted token.
+   * @param fn Callback receiving the transaction, token, and guarded update operation.
+   * @param fencingToken Optional positive token from an external lock service. If omitted, the
+   *   database generates one. Use one token source consistently for each protected resource.
+   * @returns The callback result after the transaction commits.
+   * @throws {ApiFencingTokenRejectedError} If the record exists but already has a newer token.
+   * @throws {ApiNotFoundException} If the update criteria match no record.
+   */
+  abstract updateWithFencingToken<TProperty extends keyof EntityKeys<T> & string, R>(
+    fencingProperty: TProperty,
+    fn: (input: WithFencingTokenInput<T, TProperty>) => Promise<R>,
+    fencingToken?: bigint
+  ): Promise<R>
 
   /**
    * Creates a new document.

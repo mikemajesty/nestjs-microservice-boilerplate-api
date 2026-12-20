@@ -1,17 +1,15 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/test.md
  */
-import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
 import { Test } from '@nestjs/testing'
 
 import { IPermissionGetById } from '@/modules/permission/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
+import { Schema } from '@/utils/schema'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
-import type { PermissionGetByIdInput} from '../permission-get-by-id';
+import type { PermissionGetByIdInput } from '../permission-get-by-id'
 import { PermissionGetByIdSchema, PermissionGetByIdUsecase } from '../permission-get-by-id'
 import { PermissionEntity, PermissionEntitySchema } from './../../entity/permission'
 
@@ -40,7 +38,7 @@ describe(PermissionGetByIdUsecase.name, () => {
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionGetByIdInput),
-      (issues: ZodExceptionIssue[]) => {
+      (issues) => {
         expect(issues).toEqual([
           {
             message: 'Invalid input: expected string, received undefined',
@@ -51,8 +49,7 @@ describe(PermissionGetByIdUsecase.name, () => {
     )
   })
 
-  const permissionGetByIdSchemaMock = new ZodMockSchema(PermissionGetByIdSchema)
-  const input: PermissionGetByIdInput = permissionGetByIdSchemaMock.generate()
+  const input: PermissionGetByIdInput = Schema.mock(PermissionGetByIdSchema).generate()
 
   test('when permission not found, should expect an error', async () => {
     repository.findById = TestUtils.mockResolvedValue<PermissionEntity>(null)
@@ -60,10 +57,8 @@ describe(PermissionGetByIdUsecase.name, () => {
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
-  const mock = new ZodMockSchema(PermissionEntitySchema)
-  const permission = mock.generate({
+  const permission = Schema.mock(PermissionEntitySchema).generate({
     overrides: {
-      name: MockUtils.PermissionName(),
       roles: []
     },
     factory: (data) => new PermissionEntity(data)
