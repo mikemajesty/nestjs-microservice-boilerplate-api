@@ -11,7 +11,7 @@ import { Namespaces } from '@/utils/namespaces'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
-import type { SessionUser } from '../service';
+import type { SessionUser } from '../service'
 import { SessionService } from '../service'
 
 describe(SessionService.name, () => {

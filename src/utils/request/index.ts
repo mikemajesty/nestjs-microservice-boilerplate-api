@@ -16,7 +16,7 @@ export type TracingType = {
   tracer: Tracer
   setStatus: (status: SpanStatus) => void
   logEvent: (name: string, metadata: { action: string } & Record<string, unknown>) => void
-  addAttribute: (key: string | typeof TRACEID_HEADER, value: AnyValue) => void
+  addAttribute: (key: string, value: AnyValue) => void
   createSpan: (name: string, parent?: Context) => Span
   finish: () => void
 } & TraceIdField

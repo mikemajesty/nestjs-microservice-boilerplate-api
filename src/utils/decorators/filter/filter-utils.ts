@@ -1,13 +1,20 @@
+import type { ObjectId } from 'mongodb'
 import { Types } from 'mongoose'
+import type { FindOperator } from 'typeorm'
 
+import type { IEntity } from '@/utils/domain'
 import { ApiBadRequestException } from '@/utils/exception'
 import { MongoUtils } from '@/utils/mongoose'
 
 import type { AllowedFilter } from '../types'
 
-export const convertFilterValue = (input: Pick<AllowedFilter<unknown>, 'format'> & { value: unknown }) => {
+export const convertFilterValue = (
+  input: Pick<AllowedFilter<unknown>, 'format'> & {
+    value: string | Date | boolean | number | ObjectId | FindOperator<IEntity>
+  }
+): string | Date | boolean | number | ObjectId => {
   if (input.format === 'String') {
-    return `${input.value}`
+    return `${input.value as string}`
   }
 
   if (input.format === 'Date' || input.format === 'DateIso') {
@@ -60,17 +67,17 @@ export const convertFilterValue = (input: Pick<AllowedFilter<unknown>, 'format'>
   }
 
   if (input.format === 'ObjectId') {
-    const isObjectId = MongoUtils.isObjectId(`${input.value}`)
+    const isObjectId = MongoUtils.isObjectId(`${input.value as string}`)
 
     if (!isObjectId) {
       throw new DatabaseConvertFilterException({
         message: 'invalid objectId filter'
       })
     }
-    return new Types.ObjectId(`${input.value}`)
+    return new Types.ObjectId(`${input.value as string}`)
   }
 
-  return input.value
+  return input.value as string
 }
 
 export class DatabaseConvertFilterException extends ApiBadRequestException {

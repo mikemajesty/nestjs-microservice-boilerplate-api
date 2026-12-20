@@ -173,10 +173,10 @@ describe(DistributedLockService.name, () => {
       await expect(acquired!.release()).resolves.toBeUndefined()
       const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
       expect(logged).toBeInstanceOf(ApiInternalServerException)
-      expect(logged.parameters.code).toBe('DISTRIBUTED_LOCK_RELEASE_FAILED')
+      expect(logged.Medatada.code).toBe('DISTRIBUTED_LOCK_RELEASE_FAILED')
       const cause = logged.getCause<ApiInternalServerException>()
       expect(cause).toBeInstanceOf(ApiInternalServerException)
-      expect(cause.parameters.code).toBe('INVALID_DISTRIBUTED_LOCK_RELEASE_RESULT')
+      expect(cause.Medatada.code).toBe('INVALID_DISTRIBUTED_LOCK_RELEASE_RESULT')
     }
   )
   test('when the lock is no longer owned, should warn without throwing during release', async () => {
@@ -204,7 +204,7 @@ describe(DistributedLockService.name, () => {
     )
     const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
     expect(logged).toBeInstanceOf(ApiInternalServerException)
-    expect(logged.parameters.code).toBe('DISTRIBUTED_LOCK_RELEASE_FAILED')
+    expect(logged.Medatada.code).toBe('DISTRIBUTED_LOCK_RELEASE_FAILED')
     expect(logged.getCause()).toBe(redisError)
   })
 })

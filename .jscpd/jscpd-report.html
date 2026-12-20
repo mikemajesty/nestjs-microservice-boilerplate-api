@@ -79,7 +79,7 @@
           </div>
           <div class="stat-card stat-green">
             <h3>Total Lines of Code</h3>
-            <div class="val">19980</div>
+            <div class="val">20011</div>
           </div>
           <div class="stat-card stat-yellow">
             <h3>Number of Clones</h3>
@@ -87,7 +87,7 @@
           </div>
           <div class="stat-card stat-red">
             <h3>Duplicated Lines</h3>
-            <div class="val">321 (1.61%)</div>
+            <div class="val">321 (1.60%)</div>
           </div>
         </div>
       </section>
@@ -112,18 +112,18 @@
             <tr>
               <td><a href="#typescript-clones">typescript</a></td>
               <td>216</td>
-              <td>19980</td>
+              <td>20011</td>
               <td>25</td>
-              <td>321 (1.61%)</td>
+              <td>321 (1.60%)</td>
               <td>1840 (1.90%)</td>
             </tr>
             
             <tr style="font-weight: 700;">
               <td>Total</td>
               <td>216</td>
-              <td>19980</td>
+              <td>20011</td>
               <td>25</td>
-              <td>321 (1.61%)</td>
+              <td>321 (1.60%)</td>
               <td>1840 (1.90%)</td>
             </tr>
           </tbody>
@@ -1001,7 +1001,7 @@ export class IdempotencyPostgresService</code></pre></div>
   }
 
   @WithDatabaseErrorContext
-  async updateWithFencingToken&#60;TProperty extends keyof EntityKeys&#60;TEntity&#62; &#38; string, R&#62;(
+  async updateWithFencingToken&#60;TProperty extends keyof EntityPartialKeys&#60;TEntity&#62; &#38; string, R&#62;(
     fencingProperty: TProperty,
     fn: (input: WithFencingTokenInput&#60;TEntity, TProperty&#62;) =&#62; Promise&#60;R&#62;,
     fencingToken?: bigint
@@ -1036,7 +1036,7 @@ export class IdempotencyPostgresService</code></pre></div>
   }
 
   @WithDatabaseErrorContext
-  async updateWithFencingToken&#60;TProperty extends keyof EntityKeys&#60;TEntity&#62; &#38; string, R&#62;(
+  async updateWithFencingToken&#60;TProperty extends keyof EntityPartialKeys&#60;TEntity&#62; &#38; string, R&#62;(
     fencingProperty: TProperty,
     fn: (input: WithFencingTokenInput&#60;TEntity, TProperty&#62;) =&#62; Promise&#60;R&#62;,
     fencingToken?: bigint
@@ -1200,7 +1200,7 @@ export class IdempotencyPostgresService</code></pre></div>
           <div class="clone-item">
             <div class="clone-info">
               infra/transactional-outbox/mongo/enqueue.ts (Line 37:54 - Line 50:27),
-              infra/transactional-outbox/postgres/enqueue.ts (Line 49:34 - Line 62:27)
+              infra/transactional-outbox/postgres/enqueue.ts (Line 48:34 - Line 61:27)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-15" onclick="toggle(this.dataset.code)">Show code</button>
@@ -1240,7 +1240,8 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">infra/transactional-outbox/postgres/enqueue.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">49
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">48
+49
 50
 51
 52
@@ -1252,8 +1253,7 @@ export class IdempotencyPostgresService</code></pre></div>
 58
 59
 60
-61
-62</pre><pre class="code-text"><code class="language-typescript">      await repository.insert(row)
+61</pre><pre class="code-text"><code class="language-typescript">      await repository.insert(row)
     } catch (error) {
       if (this.isEventIdConflict(error)) {
         throw TransactionalOutboxUtils.duplicateEventIdException(input.eventId, this.constructor.name)
@@ -1367,7 +1367,7 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              infra/transactional-outbox/mongo/repository.ts (Line 50:65 - Line 61:10),
+              infra/transactional-outbox/mongo/repository.ts (Line 49:65 - Line 60:10),
               infra/transactional-outbox/postgres/repository.ts (Line 62:68 - Line 85:10)
             </div>
             <div>
@@ -1377,7 +1377,8 @@ export class IdempotencyPostgresService</code></pre></div>
               
               <div class="code-side">
                 <div class="code-file">infra/transactional-outbox/mongo/repository.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">50
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">49
+50
 51
 52
 53
@@ -1387,8 +1388,7 @@ export class IdempotencyPostgresService</code></pre></div>
 57
 58
 59
-60
-61</pre><pre class="code-text"><code class="language-typescript">    readonly repository: TransactionalOutboxMongoModelRepository,
+60</pre><pre class="code-text"><code class="language-typescript">    readonly repository: TransactionalOutboxMongoModelRepository,
     private readonly logger: ILoggerAdapter,
     config: TransactionalOutboxRepositoryConfig
   ) {
@@ -1962,7 +1962,7 @@ export class JitterUtils {</code></pre></div>
   </div>
 
   <div class="footer">
-    <p>Generated by <a href="https://jscpd.dev" target="_blank">jscpd</a> v5.4.3 by <a href="https://github.com/kucherenko" target="_blank">Andrey Kucherenko</a></p>
+    <p>Generated by <a href="https://jscpd.dev" target="_blank">jscpd</a> v5.4.4 by <a href="https://github.com/kucherenko" target="_blank">Andrey Kucherenko</a></p>
     <p><a href="https://www.npmjs.com/package/jscpd" target="_blank"><img src="https://img.shields.io/npm/dw/jscpd.svg?style=flat-square" alt="npm weekly downloads" style="vertical-align: middle;"></a></p>
   </div>
 

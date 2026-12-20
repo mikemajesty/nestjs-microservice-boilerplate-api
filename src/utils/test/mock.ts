@@ -1,21 +1,24 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/mock.md
  */
-import { ICacheAdapter } from '@/infra/cache'
-import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { IDatabaseAdapter } from '@/infra/database'
-import { IDistributedLockAdapter } from '@/infra/distributed-lock'
-import { EmailSendOutput, IEmailAdapter } from '@/infra/email'
-import { IHttpAdapter, IHttpBuilder } from '@/infra/http'
-import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '@/infra/idempotency/adapter'
-import { AppHttpLogger, ILoggerAdapter } from '@/infra/logger'
-import { IRepository } from '@/infra/repository'
-import { ISecretsAdapter } from '@/infra/secrets'
-import { EnvEnum } from '@/infra/secrets/types'
 import { faker } from '@faker-js/faker'
-import { SpanStatus } from '@opentelemetry/api'
-import { IEntity } from '../domain'
-import { ApiTracingInput, TracingType, UserRequest } from '../request'
+import type { SpanStatus } from '@opentelemetry/api'
+import type * as PinoHttp from 'pino-http'
+
+import type { ICacheAdapter } from '@/infra/cache'
+import type { ICacheAsideAdapter } from '@/infra/cache/aside'
+import type { IDatabaseAdapter } from '@/infra/database'
+import type { IDistributedLockAdapter } from '@/infra/distributed-lock'
+import type { EmailSendOutput, IEmailAdapter } from '@/infra/email'
+import type { IHttpAdapter, IHttpBuilder } from '@/infra/http'
+import type { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '@/infra/idempotency/adapter'
+import type { AppHttpLogger, ILoggerAdapter } from '@/infra/logger'
+import type { IRepository } from '@/infra/repository'
+import type { ISecretsAdapter } from '@/infra/secrets'
+import { EnvEnum } from '@/infra/secrets/types'
+
+import type { IEntity } from '../domain'
+import type { ApiTracingInput, TracingType, UserRequest } from '../request'
 import { TestUtils } from './utils'
 
 export class MockUtils {
@@ -70,8 +73,7 @@ export type MockPartialInput<T> = Partial<T>
 const AssumeComplete = <T>(value: Partial<T>): jest.Mocked<T> => value as jest.Mocked<T>
 
 export const MockPinoHttp = (): AppHttpLogger => {
-  return jest.createMockFromModule<typeof import('pino-http')>('pino-http')
-    .pinoHttp<AppHttpLogger> as unknown as AppHttpLogger
+  return jest.createMockFromModule<typeof PinoHttp>('pino-http').pinoHttp<AppHttpLogger> as unknown as AppHttpLogger
 }
 
 export class MockInfraUtils {

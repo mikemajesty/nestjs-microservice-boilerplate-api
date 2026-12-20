@@ -9,7 +9,6 @@ import mongoose from 'mongoose'
 import paginate from 'mongoose-paginate-v2'
 import { BaseEntity as TypeOrmBaseEntity,EntitySchema } from 'typeorm'
 
-import type { ICacheAdapter } from '@/infra/cache'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
 import { TypeORMRepository } from '@/infra/repository/postgres/repository'
 import { ApiFencingTokenRejectedError } from '@/infra/repository/types'
@@ -102,7 +101,6 @@ describe(DistributedLockService.name, () => {
     logging: false
   }))
 
-  let cache: ICacheAdapter
   let service: IDistributedLockAdapter
 
   let resourceModel: PaginateModel<LockProtectedResourceDocument>
@@ -114,8 +112,7 @@ describe(DistributedLockService.name, () => {
 
   beforeAll(async () => {
     await Promise.all([redisContainer.start(), mongoContainer.start(), postgresContainer.start()])
-    cache = redisContainer.getCache()
-    service = new DistributedLockService(cache, MockInfraUtils.Logger())
+    service = new DistributedLockService(redisContainer.getCache(), MockInfraUtils.Logger())
     resourceModel = mongoContainer
       .getConnection()
       .model<LockProtectedResourceDocument, PaginateModel<LockProtectedResourceDocument>>(

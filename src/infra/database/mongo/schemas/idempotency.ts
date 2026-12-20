@@ -49,7 +49,7 @@ export class IdempotencyMongoRecord implements IMongoSchema<IdempotencyMongoMode
   responseStatus!: number | null
 
   @Prop({ type: MongooseSchema.Types.Mixed, default: null })
-  responseBody!: unknown | null
+  responseBody!: unknown
 
   @Prop({ required: true, type: Date })
   createdAt!: Date
@@ -78,6 +78,4 @@ IdempotencyMongoSchema.plugin(paginate)
 export { IdempotencyMongoSchema }
 
 export type IdempotencyMongoModel = Document & IdempotencyMongoRecord
-export type IdempotencyMongoModelRepository = MongoRepositoryModelSessionType<
-  PaginateModel<IdempotencyMongoModel>
->
+export type IdempotencyMongoModelRepository = MongoRepositoryModelSessionType<PaginateModel<IdempotencyMongoModel>>

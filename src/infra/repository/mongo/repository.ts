@@ -25,7 +25,7 @@ import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundExceptio
 import { FilterQuery, MongoRepositoryModelSessionType, MongoUtils } from '@/utils/mongoose'
 import { ObjectUtils } from '@/utils/object'
 import { PaginationInput, PaginationOutput, PaginationUtils } from '@/utils/pagination'
-import { AnyType, EntityKeys } from '@/utils/types'
+import { AnyType, EntityPartialKeys } from '@/utils/types'
 
 import { IRepository } from '../adapter'
 import {
@@ -68,7 +68,7 @@ export class MongoRepository<
   }
 
   @WithDatabaseErrorContext
-  async updateWithOptimisticLock<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+  async updateWithOptimisticLock<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     versionProperty: TProperty,
     fn: (input: WithOptimisticLock<TEntity, TProperty>) => Promise<R>
   ): Promise<R> {
@@ -135,7 +135,7 @@ export class MongoRepository<
   }
 
   @WithDatabaseErrorContext
-  async updateWithFencingToken<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+  async updateWithFencingToken<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     fencingProperty: TProperty,
     fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>,
     fencingToken?: bigint
@@ -174,7 +174,7 @@ export class MongoRepository<
     return this.runFencedUpdates(fencingProperty, BigInt(counter.value.toString()), fn)
   }
 
-  private runFencedUpdates<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+  private runFencedUpdates<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     fencingProperty: TProperty,
     fencingToken: bigint,
     fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>
@@ -683,7 +683,7 @@ export class MongoRepository<
         Object.assign(searchList, {
           [filter.property === 'id' ? '_id' : (filter.property as string)]: {
             [command.type]: filter.value.map(
-              (value) => new RegExp(`${value}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+              (value) => new RegExp(`${value as string}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
             )
           }
         })

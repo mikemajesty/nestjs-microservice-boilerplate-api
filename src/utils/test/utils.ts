@@ -3,11 +3,13 @@
  */
 import { AssertionError } from 'node:assert'
 
-import { ApiBadRequestException, BaseException } from '@/utils/exception'
-import type { ZodExceptionIssue } from '@/utils/schema'
-import { ZodException } from '@/utils/schema'
-import { Provider } from '@nestjs/common'
-import { AnyType } from '../types'
+import type { Provider } from '@nestjs/common'
+
+import type { BaseException } from '@/utils/exception'
+import { ApiBadRequestException } from '@/utils/exception'
+import { type ZodExceptionIssue,ZodExceptionType } from '@/utils/schema'
+
+import type { AnyType } from '../types'
 
 const isZodExceptionIssue = (value: unknown): value is ZodExceptionIssue => {
   return (
@@ -25,10 +27,10 @@ const isZodExceptionIssues = (value: unknown): value is ZodExceptionIssue[] => {
 }
 
 const getZodIssues = (error: unknown): ZodExceptionIssue[] | undefined => {
-  if (error instanceof ZodException) return error.issues
+  if (error instanceof ZodExceptionType) return error.issues
   if (!(error instanceof ApiBadRequestException)) return undefined
 
-  const details = error.parameters?.details
+  const details = error.metadata?.details
   return isZodExceptionIssues(details) ? details : undefined
 }
 
@@ -47,7 +49,7 @@ export class TestUtils {
       )
   }
 
-  static mock<T = unknown>(): jest.Mock<NoInfer<T>> | jest.Mock<NoInfer<T>> {
+  static mock<T = unknown>(): jest.Mock<NoInfer<T>> {
     return jest.fn()
   }
 
@@ -140,8 +142,6 @@ export class TestUtils {
     return name
   }
 }
-
-type MaybePromise<T> = T | Promise<T>
 
 type MockCall<T extends (...args: AnyType[]) => AnyType> = Parameters<T>
 

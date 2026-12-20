@@ -8,7 +8,7 @@ import { Test } from '@nestjs/testing'
 import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
-import { type PermissionCreateOutput,PermissionCreateSchema } from '@/core/permission/use-cases/permission-create'
+import { type PermissionCreateOutput, PermissionCreateSchema } from '@/core/permission/use-cases/permission-create'
 import type { PermissionListOutput } from '@/core/permission/use-cases/permission-list'
 import type { PermissionUpdateInput } from '@/core/permission/use-cases/permission-update'
 import { IRoleRepository } from '@/core/role/repository/role'
@@ -49,8 +49,7 @@ describe(PermissionController.name, () => {
   const sessionAdapter = TestEnd2EndUtils.sessionMock()
 
   beforeAll(async () => {
-    await postgresContainer.start()
-    await redisContainer.start()
+    await Promise.all([postgresContainer.start(), redisContainer.start()])
 
     const moduleRef = await Test.createTestingModule({
       imports: [

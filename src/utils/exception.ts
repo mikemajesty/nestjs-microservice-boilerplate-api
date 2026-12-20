@@ -1,6 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/exception.md
  */
+import { inspect } from 'node:util'
+
 import { HttpException, HttpStatus } from '@nestjs/common'
 
 import { ObjectUtils } from './object'
@@ -20,9 +22,9 @@ export type ParametersType = {
    */
   details?: string[] | ZodExceptionIssue[]
   /** The original error that caused this one, preserved for root-cause debugging (see `Error.cause`). */
-  cause?: Error | (unknown & { stack?: string }) | unknown
+  cause?: unknown
   /** The human error code */
-  code: string | null
+  code?: string | null
 }
 
 export type ApiErrorType = {
@@ -41,7 +43,7 @@ export class BaseException extends HttpException {
   context!: string
   readonly statusCode: number
   readonly code?: string
-  readonly parameters!: ParametersType
+  readonly metadata?: ParametersType
 
   constructor(message: MessageType, status: HttpStatus, metadata?: ParametersType) {
     super(message, status)
@@ -50,7 +52,7 @@ export class BaseException extends HttpException {
     this.statusCode = status
 
     if (metadata) {
-      this.parameters = ObjectUtils.clone<ParametersType>({ ...metadata, cause: undefined })
+      this.metadata = ObjectUtils.clone<ParametersType>({ ...metadata, cause: undefined })
     }
 
     if (metadata?.context) {
@@ -78,7 +80,13 @@ export class BaseException extends HttpException {
   getCause<T>(): T {
     return this.cause as T
   }
+
+  public get Medatada(): ParametersType {
+    return this?.metadata ?? ({} as ParametersType)
+  }
 }
+
+const MAX_MESSAGE_LENGTH = 500
 
 export class ApiInternalServerException extends BaseException {
   static STATUS = HttpStatus.INTERNAL_SERVER_ERROR
@@ -201,77 +209,115 @@ export class ApiExternalRequestException extends BaseException {
   }
 }
 
-export const normalizeErrorCause = (error: unknown): object => {
+export const normalizeErrorCause = (error: unknown): Error => {
   if (error instanceof Error) return error
 
   if (typeof error === 'object' && error !== null && ('message' in error || 'stack' in error)) {
-    return error
-  }
-
-  if (typeof error === 'string') {
-    return new Error(error)
-  }
-
-  if (
-    typeof error === 'number' ||
-    typeof error === 'boolean' ||
-    typeof error === 'bigint' ||
-    typeof error === 'symbol'
-  ) {
-    return new Error(String(error))
+    const { message } = error as { message?: unknown }
+    return new Error(typeof message === 'string' ? message : inspect(error, { depth: 2 }), { cause: error })
   }
 
   if (error === null || error === undefined) {
-    return new Error(`Thrown ${String(error)}`)
+    return new Error(`Thrown ${String(error)}`, { cause: error })
   }
+
+  if (typeof error === 'string') return new Error(error, { cause: error })
+
+  if (typeof error === 'number' || typeof error === 'boolean' || typeof error === 'bigint') {
+    return new Error(error.toString(), { cause: error })
+  }
+
+  if (typeof error === 'symbol') {
+    return new Error(error.description ?? 'Symbol', { cause: error })
+  }
+
+  if (typeof error === 'function') {
+    return new Error(`[Function ${error.name || 'anonymous'}]`, { cause: error })
+  }
+
+  let message: string
 
   try {
-    return new Error(JSON.stringify(error) ?? String(error))
+    message = JSON.stringify(error) ?? inspect(error, { depth: 2 })
   } catch {
-    return new Error(Object.prototype.toString.call(error))
+    message = inspect(error, { depth: 2 })
   }
+
+  return new Error(message.slice(0, MAX_MESSAGE_LENGTH), { cause: error })
 }
 
-export type MetadataDomainException = { identifier?: string; [key: string]: unknown }
+export type MetadataDomainException = { identifier?: string } & NoInfer<ParametersType> & { code?: string }
 
 export type MessageType = string
 
-/**
- * Normalizes anything thrown into an `Error`, to be used as `cause`. Libraries may throw strings or
- * plain objects; this is the only place a raw `Error` is created for that.
- */
-export const toError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)))
+const HTTP_STATUS_MAP = new Map<number, new (options: ApiExceptionOptions) => BaseException>([
+  [ApiBadRequestException.STATUS, ApiBadRequestException],
+  [ApiUnauthorizedException.STATUS, ApiUnauthorizedException],
+  [ApiForbiddenException.STATUS, ApiForbiddenException],
+  [ApiNotFoundException.STATUS, ApiNotFoundException],
+  [ApiTimeoutException.STATUS, ApiTimeoutException],
+  [ApiRequestCancelledException.STATUS, ApiRequestCancelledException],
+  [ApiConflictException.STATUS, ApiConflictException],
+  [ApiUnprocessableEntityException.STATUS, ApiUnprocessableEntityException],
+  [ApiServiceUnavailableException.STATUS, ApiServiceUnavailableException],
+  [ApiBadGatewayException.STATUS, ApiBadGatewayException],
+  [ApiInternalServerException.STATUS, ApiInternalServerException],
+  [ApiPayloadTooLargeException.STATUS, ApiPayloadTooLargeException]
+])
 
-export const exceptionFromStatus = (input: ApiExceptionOptions & { status: number }): BaseException => {
-  const ExceptionClass = HTTP_STATUS_MAP[input.status] ?? ApiInternalServerException
+export const toApiException = (input: ApiExceptionOptions & { status: number }): BaseException => {
+  const ExceptionClass = HTTP_STATUS_MAP.get(input.status) ?? ApiInternalServerException
 
-  const exception = new ExceptionClass({ message: input.message, metadata: input.metadata })
+  const metadata = input.metadata as ParametersType
 
-  const cause = ObjectUtils.reach(input, (i) => i.metadata.cause)
+  const exception = new ExceptionClass({
+    ...input,
+    message: input.message,
+    metadata: { ...metadata, cause: undefined }
+  })
 
-  if (cause) {
-    exception.cause = normalizeErrorCause(cause)
+  if (metadata?.cause !== undefined) {
+    exception.cause = normalizeErrorCause(metadata.cause).cause
   }
 
   return exception
 }
 
-const HTTP_STATUS_MAP: Record<number, new ({ message, metadata }: ApiExceptionOptions) => BaseException> = {
-  [ApiBadRequestException.STATUS]: ApiBadRequestException,
-  [ApiUnauthorizedException.STATUS]: ApiUnauthorizedException,
-  [ApiForbiddenException.STATUS]: ApiForbiddenException,
-  [ApiNotFoundException.STATUS]: ApiNotFoundException,
-  [ApiTimeoutException.STATUS]: ApiTimeoutException,
-  [ApiRequestCancelledException.STATUS]: ApiRequestCancelledException,
-  [ApiConflictException.STATUS]: ApiConflictException,
-  [ApiUnprocessableEntityException.STATUS]: ApiUnprocessableEntityException,
-  [ApiServiceUnavailableException.STATUS]: ApiServiceUnavailableException,
-  [ApiBadGatewayException.STATUS]: ApiBadGatewayException,
-  [ApiInternalServerException.STATUS]: ApiInternalServerException,
-  [ApiPayloadTooLargeException.STATUS]: ApiPayloadTooLargeException
-}
-
 export type ApiExceptionOptions = {
   message?: MessageType
   metadata?: ParametersType
+}
+
+const hasStringMessage = (value: object): value is { message: string } =>
+  'message' in value && typeof (value as { message: unknown }).message === 'string'
+
+/**
+ * Normalizes anything thrown into an `Error`, to be used as `cause` or in logs.
+ * Never throws. Returns the same instance when the input is already an `Error`;
+ * otherwise wraps it and keeps the original value in `error.cause`.
+ */
+export const toError = (error: unknown): Error => {
+  if (error instanceof Error) return error
+
+  const wrap = (message: string) => new Error(message.slice(0, MAX_MESSAGE_LENGTH), { cause: error })
+
+  if (typeof error === 'string') return wrap(error)
+
+  if (error === null || error === undefined) return wrap(`Thrown ${String(error)}`)
+
+  if (typeof error === 'function') return wrap(`[Function ${error.name || 'anonymous'}]`)
+
+  if (typeof error === 'number' || typeof error === 'boolean' || typeof error === 'bigint') {
+    return wrap(error.toString())
+  }
+
+  if (typeof error === 'symbol') return wrap(error.description ?? 'Symbol')
+
+  if (hasStringMessage(error)) return wrap(error.message)
+
+  try {
+    return wrap(JSON.stringify(error) ?? inspect(error, { depth: 2 }))
+  } catch {
+    return wrap(inspect(error, { depth: 2 }))
+  }
 }

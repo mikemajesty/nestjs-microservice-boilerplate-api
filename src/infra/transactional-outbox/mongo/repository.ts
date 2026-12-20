@@ -38,7 +38,6 @@ import {
 } from '../types'
 import { TransactionalOutboxUtils } from '../utils'
 
-/** MongoDB implementation of the shared transactional outbox repository. */
 export class TransactionalOutboxMongoRepository
   extends MongoRepository<TransactionalOutboxMongoModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxRepository

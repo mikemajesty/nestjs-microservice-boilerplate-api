@@ -1,15 +1,26 @@
-import { readFileSync } from 'fs'
-import { pathsToModuleNameMapper } from 'ts-jest'
-
-const tsconfig = JSON.parse(readFileSync('./tsconfig.json', 'utf-8'))
-const { compilerOptions } = tsconfig
-
 export default {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '../src/core',
   testRegex: '.*\\.spec\\.ts$',
   transform: {
-    '^.+\\.(t|j)s$': 'ts-jest'
+    '^.+\\.(t|j)s$': [
+      '@swc/jest',
+      {
+        jsc: {
+          target: 'es2022',
+          parser: {
+            syntax: 'typescript',
+            decorators: true,
+            dynamicImport: true
+          },
+          transform: {
+            legacyDecorator: true,
+            decoratorMetadata: true
+          }
+        },
+        sourceMaps: 'inline'
+      }
+    ]
   },
   setupFilesAfterEnv: ['<rootDir>/../../test/initialization.ts'],
   testEnvironment: 'node',
@@ -25,5 +36,8 @@ export default {
   collectCoverageFrom: ['**/*.ts'],
   coverageDirectory: '../../coverage',
   coverageReporters: ['json-summary', 'lcov'],
-  moduleNameMapper: pathsToModuleNameMapper(compilerOptions.paths, { prefix: '<rootDir>/../../' })
+  moduleNameMapper: {
+    '^@/test/(.*)$': '<rootDir>/../../test/$1',
+    '^@/(.*)$': '<rootDir>/../../src/$1'
+  }
 }

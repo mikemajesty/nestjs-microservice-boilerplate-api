@@ -9,7 +9,7 @@ import { CreateCatsCollection } from './20261205044318831_createCatsCollection'
 import { CreateFencingTokenSequence } from './20261205044352767_createFencingTokenSequence'
 import { CreateIdempotencyIndexes } from './20261205044500000_createIdempotencyIndexes'
 
-runMongoMigrationCLI({
+void runMongoMigrationCLI({
   uri: process.env.MONGO_URL as string,
   dbName: process.env.MONGO_DATABASE as string,
   changelogCollection: 'changelog',

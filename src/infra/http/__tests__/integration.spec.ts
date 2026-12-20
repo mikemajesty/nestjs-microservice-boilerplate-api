@@ -395,7 +395,7 @@ describe(HttpResilienceService.name, () => {
         const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
         expect(rejected).toBeInstanceOf(ApiServiceUnavailableException)
         expect(rejected.statusCode).toBe(503)
-        expect(rejected.parameters).toMatchObject({
+        expect(rejected.Medatada).toMatchObject({
           code: 'CIRCUIT_OPEN',
           policy: options.name,
           retryAfterMs: expect.any(Number)
@@ -464,7 +464,7 @@ describe(HttpResilienceService.name, () => {
         await withCircuitBreakerEvents(async (events) => {
           await captureError(http.request().get(server.url).circuitBreaker(options).execute())
           const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-          expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+          expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
           await waitFor(() => events.length === 2, 'failure and rejection events')
           expect(events.map(({ type }) => type)).toEqual(['circuit-open', 'circuit-rejected'])
         })
@@ -480,7 +480,7 @@ describe(HttpResilienceService.name, () => {
       await withCircuitBreakerEvents(async (events) => {
         await captureError(http.request().get(server.url).circuitBreaker(options).execute())
         const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await waitFor(() => events.length === 2, 'network failure and rejection events')
         expect(events.map(({ type }) => type)).toEqual(['circuit-open', 'circuit-rejected'])
       })
@@ -519,7 +519,7 @@ describe(HttpResilienceService.name, () => {
         )
         expect(error.statusCode).toBe(503)
         const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await waitFor(() => events.length === 2, 'breaker events despite disabled status retry')
         expect(events.map(({ type }) => type)).toEqual(['circuit-open', 'circuit-rejected'])
       })
@@ -581,7 +581,7 @@ describe(HttpResilienceService.name, () => {
       await withCircuitBreakerEvents(async (events) => {
         await captureError(http.request().get(server.url).circuitBreaker(shared).execute())
         const rejected = await captureError(http.request().post(server.url, {}).circuitBreaker(shared).execute())
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await expect(http.request().get(server.url).circuitBreaker(independent).execute()).resolves.toEqual({
           ok: true
         })
@@ -605,7 +605,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiInternalServerException)
-      expect(error.parameters.code).toBe('HTTP_CIRCUIT_BREAKER_CONFIG_CONFLICT')
+      expect(error.Medatada.code).toBe('HTTP_CIRCUIT_BREAKER_CONFIG_CONFLICT')
       expect(server.attempts).toHaveLength(1)
     })
 
@@ -646,7 +646,7 @@ describe(HttpResilienceService.name, () => {
         await new Promise((resolve) => setTimeout(resolve, 75))
         await captureError(http.request().get(server.url).circuitBreaker(options).execute())
         const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await waitFor(() => events.length === 4, 'reopen and rejection events')
         expect(events.map(({ type }) => type)).toEqual([
           'circuit-open',
@@ -680,7 +680,7 @@ describe(HttpResilienceService.name, () => {
         await waitFor(() => server.attempts.length === 3, 'the second half-open probe')
         const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
 
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await expect(firstProbe).resolves.toEqual({ ok: true })
         expect((await secondProbe).statusCode).toBe(503)
         await waitFor(() => events.length === 4, 'aggregate probe events')
@@ -704,11 +704,11 @@ describe(HttpResilienceService.name, () => {
         await waitFor(() => server.attempts.length === 1, 'the in-flight request')
         await captureError(http.request().get(server.url).circuitBreaker(options).execute())
         const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
 
         await expect(delayedCall).resolves.toEqual({ ok: true })
         const stillRejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-        expect(stillRejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(stillRejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await waitFor(() => events.length === 3, 'open transition and both rejections')
         expect(events.map(({ type }) => type)).toEqual(['circuit-open', 'circuit-rejected', 'circuit-rejected'])
       })
@@ -732,7 +732,7 @@ describe(HttpResilienceService.name, () => {
         const probe = http.request().get(server.url).circuitBreaker(options).execute()
         await waitFor(() => server.attempts.length === 2, 'the half-open probe to reach the server')
         const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await expect(probe).resolves.toEqual({ ok: true })
         await waitFor(() => events.length === 4, 'half-open probe events')
         expect(events.map(({ type }) => type)).toEqual([
@@ -757,7 +757,7 @@ describe(HttpResilienceService.name, () => {
         const timeout = await captureError(http.request().get(server.url).timeout(25).circuitBreaker(options).execute())
         expect(timeout).toBeInstanceOf(ApiTimeoutException)
         const rejected = await captureError(http.request().get(server.url).circuitBreaker(options).execute())
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await waitFor(() => events.length === 4, 'timeout probe transitions and rejection')
         expect(events.map(({ type }) => type)).toEqual([
           'circuit-open',
@@ -803,7 +803,7 @@ describe(HttpResilienceService.name, () => {
         const error = await captureError(request)
         expect(error).toBeInstanceOf(ApiRequestCancelledException)
         expect(error.statusCode).toBe(ApiRequestCancelledException.STATUS)
-        expect(error.parameters.code).toBe('REQUEST_CANCELLED')
+        expect(error.Medatada.code).toBe('REQUEST_CANCELLED')
 
         server.alwaysReply({ status: 200, body: { ok: true } })
         await expect(http.request().get(server.url).circuitBreaker(options).execute()).resolves.toEqual({ ok: true })
@@ -823,7 +823,7 @@ describe(HttpResilienceService.name, () => {
           http.request().get(server.url).circuitBreaker(options).retry({ retries: 3 }).execute()
         )
         expect(error).toBeInstanceOf(ApiServiceUnavailableException)
-        expect(error.parameters).toMatchObject({ code: 'CIRCUIT_OPEN', policy: options.name })
+        expect(error.metadata).toMatchObject({ code: 'CIRCUIT_OPEN', policy: options.name })
         await waitFor(() => events.length === 2, 'breaker open and rejection events')
         expect(events.map(({ type }) => type)).toEqual(['circuit-open', 'circuit-rejected'])
       })
@@ -900,7 +900,7 @@ describe(HttpResilienceService.name, () => {
         const rejected = await captureError(
           http.request().get(server.url).maxResponseSize(ByteSize.fromKilobytes(1)).circuitBreaker(options).execute()
         )
-        expect(rejected.parameters.code).toBe('CIRCUIT_OPEN')
+        expect(rejected.Medatada.code).toBe('CIRCUIT_OPEN')
         await waitFor(() => events.length === 2, 'response-size failure and rejection events')
         expect(events.map(({ type }) => type)).toEqual(['circuit-open', 'circuit-rejected'])
       })
@@ -915,7 +915,7 @@ describe(HttpResilienceService.name, () => {
         http.request().get(server.url).circuitBreaker({ name: 'invalid-options', failureRateThreshold: 0 }).execute()
       )
       expect(error).toBeInstanceOf(ApiInternalServerException)
-      expect(error.parameters.code).toBe('HTTP_CIRCUIT_BREAKER_INVALID_OPTIONS')
+      expect(error.Medatada.code).toBe('HTTP_CIRCUIT_BREAKER_INVALID_OPTIONS')
       expect(server.attempts).toHaveLength(0)
     })
 
@@ -951,11 +951,11 @@ describe(HttpResilienceService.name, () => {
           .retry({ retries: 3 })
           .fallback({
             handleIf: (error) =>
-              error instanceof ApiServiceUnavailableException && error.parameters.code === 'CIRCUIT_OPEN',
+              error instanceof ApiServiceUnavailableException && error.Medatada.code === 'CIRCUIT_OPEN',
             handler: (error) => {
               fallbackCalls++
               expect(error).toBeInstanceOf(ApiServiceUnavailableException)
-              expect(error.parameters).toMatchObject({ policy: options.name, retryAfterMs: expect.any(Number) })
+              expect(error.metadata).toMatchObject({ policy: options.name, retryAfterMs: expect.any(Number) })
               return { id: 'cached' }
             }
           })
@@ -1173,7 +1173,7 @@ describe(HttpResilienceService.name, () => {
 
       expect(error).toBeInstanceOf(ApiRequestCancelledException)
       expect(error.statusCode).toBe(ApiRequestCancelledException.STATUS)
-      expect(error.parameters.code).toBe('REQUEST_CANCELLED')
+      expect(error.Medatada.code).toBe('REQUEST_CANCELLED')
       expect(handler).not.toHaveBeenCalled()
     })
 
@@ -1221,7 +1221,7 @@ describe(HttpResilienceService.name, () => {
       const error = await captureError(execution)
       expect(error).toBeInstanceOf(ApiRequestCancelledException)
       expect(error.statusCode).toBe(ApiRequestCancelledException.STATUS)
-      expect(error.parameters.code).toBe('REQUEST_CANCELLED')
+      expect(error.Medatada.code).toBe('REQUEST_CANCELLED')
       expect(handler).toHaveBeenCalledTimes(1)
     })
 
@@ -1309,7 +1309,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiTimeoutException)
-      expect(error.parameters.code).toBe('REQUEST_DEADLINE_EXPIRED')
+      expect(error.Medatada.code).toBe('REQUEST_DEADLINE_EXPIRED')
       expect(elapsedMs).toBeLessThan(deadlineMs + TIMING_TOLERANCE_MS)
     })
 
@@ -1327,7 +1327,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiTimeoutException)
-      expect(error.parameters.code).toBe('HTTP_FALLBACK_TIMEOUT')
+      expect(error.Medatada.code).toBe('HTTP_FALLBACK_TIMEOUT')
       expect(elapsedMs).toBeLessThan(timeoutMs + TIMING_TOLERANCE_MS)
     })
 
@@ -1350,7 +1350,7 @@ describe(HttpResilienceService.name, () => {
 
       expect(error).toBeInstanceOf(ApiInternalServerException)
       expect(error.statusCode).toBe(500)
-      expect(error.parameters).toMatchObject({
+      expect(error.metadata).toMatchObject({
         code: 'HTTP_FALLBACK_SCHEMA_VALIDATOR_NOT_MATCH',
         fallbackIssues: expect.any(Array)
       })
@@ -1399,7 +1399,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiTimeoutException)
-      expect(error.parameters.code).toBe('REQUEST_DEADLINE_EXPIRED')
+      expect(error.Medatada.code).toBe('REQUEST_DEADLINE_EXPIRED')
       expect(handler).toHaveBeenCalledTimes(1)
       expect(handler).toHaveBeenCalledWith(
         expect.objectContaining({ status: 503 }),
@@ -1432,7 +1432,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiTimeoutException)
-      expect(error.parameters.code).toBe('HTTP_FALLBACK_TIMEOUT')
+      expect(error.Medatada.code).toBe('HTTP_FALLBACK_TIMEOUT')
       expect(fallbackAborted.signal.aborted).toBe(true)
       expect(elapsedMs).toBeLessThan(50 + TIMING_TOLERANCE_MS)
     })
@@ -1446,7 +1446,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiTimeoutException)
-      expect(error.parameters).toEqual(
+      expect(error.metadata).toEqual(
         expect.objectContaining({ code: 'HTTP_FALLBACK_TIMEOUT', timeoutMs: TimeoutBudget.DEPENDENCY_TIMEOUT_MS })
       )
       expect(elapsedMs).toBeLessThan(TimeoutBudget.DEPENDENCY_TIMEOUT_MS + TIMING_TOLERANCE_MS)
@@ -1461,7 +1461,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiTimeoutException)
-      expect(error.parameters).toEqual(
+      expect(error.metadata).toEqual(
         expect.objectContaining({ code: 'HTTP_FALLBACK_TIMEOUT', timeoutMs: TimeoutBudget.DEPENDENCY_TIMEOUT_MS })
       )
     })
@@ -1502,7 +1502,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiTimeoutException)
-      expect(error.parameters.code).toBe('REQUEST_DEADLINE_EXPIRED')
+      expect(error.Medatada.code).toBe('REQUEST_DEADLINE_EXPIRED')
       expect(handler).not.toHaveBeenCalled()
     })
 
@@ -1576,7 +1576,7 @@ describe(HttpResilienceService.name, () => {
       expect(handlerError).toBeInstanceOf(ApiServiceUnavailableException)
       expect(handleIfError).toBeInstanceOf(ApiServiceUnavailableException)
 
-      expect(JSON.stringify(handlerError.parameters)).not.toContain('header-secret')
+      expect(JSON.stringify(handlerError.metadata)).not.toContain('header-secret')
     })
 
     test('when the fallback handler fails, should propagate its error', async () => {
@@ -1798,7 +1798,7 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiTimeoutException)
-      expect(error.parameters.code).toBe('REQUEST_DEADLINE_EXPIRED')
+      expect(error.Medatada.code).toBe('REQUEST_DEADLINE_EXPIRED')
       expect(server.attempts).toHaveLength(0)
     })
 
@@ -1975,7 +1975,10 @@ describe(HttpResilienceService.name, () => {
 
       expect(shortDeadlineError.statusCode).toBe(408)
       expect(longDeadlineResult).toEqual({ ok: true })
-      expect(server.attempts.map(({ path }) => path).sort()).toEqual(['/long-deadline', '/short-deadline'])
+      expect(server.attempts.map(({ path }) => path).sort((a, b) => a!.localeCompare(b!))).toEqual([
+        '/long-deadline',
+        '/short-deadline'
+      ])
     })
 
     test('when requests run in parallel on the same instance, should isolate retry configuration', async () => {
@@ -2055,7 +2058,7 @@ describe(HttpResilienceService.name, () => {
 
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(error.statusCode).toBe(503)
-      expect(error.parameters.upstreamStatus).toBe(401)
+      expect(error.Medatada.upstreamStatus).toBe(401)
     })
 
     test('when upstream returns 403, should convert it to 503 (dependency credentials invalid)', async () => {
@@ -2065,7 +2068,7 @@ describe(HttpResilienceService.name, () => {
 
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(error.statusCode).toBe(503)
-      expect(error.parameters.upstreamStatus).toBe(403)
+      expect(error.Medatada.upstreamStatus).toBe(403)
     })
 
     test('when upstream returns 401 with propagateAuth and a user token, should keep 401', async () => {
@@ -2078,7 +2081,7 @@ describe(HttpResilienceService.name, () => {
 
       expect(error).toBeInstanceOf(ApiUnauthorizedException)
       expect(error.statusCode).toBe(401)
-      expect(error.parameters.upstreamStatus).toBe(401)
+      expect(error.Medatada.upstreamStatus).toBe(401)
     })
 
     test('when upstream returns 403 with propagateAuth and a user token, should keep 403', async () => {
@@ -2091,7 +2094,7 @@ describe(HttpResilienceService.name, () => {
 
       expect(error).toBeInstanceOf(ApiForbiddenException)
       expect(error.statusCode).toBe(403)
-      expect(error.parameters.upstreamStatus).toBe(403)
+      expect(error.Medatada.upstreamStatus).toBe(403)
     })
 
     test('when upstream returns 401 with propagateAuth but no user token, should convert to 503', async () => {
@@ -2104,7 +2107,7 @@ describe(HttpResilienceService.name, () => {
 
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(error.statusCode).toBe(503)
-      expect(error.parameters.upstreamStatus).toBe(401)
+      expect(error.Medatada.upstreamStatus).toBe(401)
     })
 
     it.each([
@@ -2128,7 +2131,7 @@ describe(HttpResilienceService.name, () => {
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(error.statusCode).toBe(503)
       expect(error.message).toBe('rate limited')
-      expect(error.parameters.upstreamStatus).toBe(429)
+      expect(error.Medatada.upstreamStatus).toBe(429)
     })
 
     test('when converting an Axios error, should preserve it and its request metadata on the exception', async () => {
@@ -2137,7 +2140,7 @@ describe(HttpResilienceService.name, () => {
       const error = await captureError(http.request().delete(`${server.url}/users/1`).execute())
 
       expect(error.cause).toBeDefined()
-      expect(error.parameters).toEqual(
+      expect(error.metadata).toEqual(
         expect.objectContaining({ url: `${server.url}/users/1`, method: 'DELETE', context: 'HttpBuilder' })
       )
     })
@@ -2345,8 +2348,8 @@ describe(HttpResilienceService.name, () => {
 
       expect(error).toBeInstanceOf(ApiBadGatewayException)
       expect(error.statusCode).toBe(502)
-      expect(error.parameters.details).toBeUndefined()
-      expect(error.parameters).toEqual(
+      expect(error.Medatada.details).toBeUndefined()
+      expect(error.metadata).toEqual(
         expect.objectContaining({
           url: server.url,
           method: 'GET',
@@ -2653,7 +2656,7 @@ describe(HttpResilienceService.name, () => {
       expect(server.attempts).toHaveLength(3)
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(error.statusCode).toBe(503)
-      expect(error.parameters.upstreamStatus).toBe(429)
+      expect(error.Medatada.upstreamStatus).toBe(429)
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({ message: 'All retry attempts failed after 2 retries' })
       )

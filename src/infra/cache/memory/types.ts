@@ -34,7 +34,6 @@ export const CacheMemoryConnectConfigSchema = Schema.object({
   maxKeys: Schema.number().int().min(-1).optional()
 }).strict()
 
-export type CacheMemoryKeyArgument = InferSchema<typeof CacheMemoryKeyArgumentSchema>
 export type CacheMemoryValueArgument = InferSchema<typeof CacheMemoryValueArgumentSchema>
 export type CacheMemorySetConfigInput = InferSchema<typeof CacheMemorySetConfigSchema>
 export type CacheMemorySetInput = InferSchema<typeof CacheMemorySetSchema>

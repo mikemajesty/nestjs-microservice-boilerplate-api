@@ -982,7 +982,7 @@ describe(IdempotencyMongoService.name, () => {
         session.startTransaction()
         await retryPolicyTestUtils.captureRetryEvents(async (events) => {
           await expect(repository.tryAcquire(tryAcquireInput, session)).rejects.toMatchObject({
-            parameters: { code: 'MONGO_IDEMPOTENCY_ACQUIRE_CONTENTION' }
+            metadata: { code: 'MONGO_IDEMPOTENCY_ACQUIRE_CONTENTION' }
           })
           expect(events).toHaveLength(0)
         })
@@ -1009,7 +1009,7 @@ describe(IdempotencyMongoService.name, () => {
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
         await expect(repository.tryAcquire(tryAcquireInput)).rejects.toMatchObject({
-          parameters: { code: 'MONGO_IDEMPOTENCY_ACQUIRE_CONTENTION' }
+          metadata: { code: 'MONGO_IDEMPOTENCY_ACQUIRE_CONTENTION' }
         })
         expect(events.map(({ attempt }) => attempt)).toEqual([1, 2, 3, 4])
       })

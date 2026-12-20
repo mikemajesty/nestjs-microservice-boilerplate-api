@@ -41,10 +41,11 @@ export class TimeoutBudget {
     if (dependencyTimeoutMs >= TimeoutBudget.HTTP_REQUEST_TIMEOUT_MS) {
       const dependencyTimeoutName = ObjectUtils.nameOf<typeof TimeoutBudget>('DEPENDENCY_TIMEOUT_MS')
       const requestTimeoutName = ObjectUtils.nameOf<typeof TimeoutBudget>('HTTP_REQUEST_TIMEOUT_MS')
+      const requestTimeoutMs = TimeoutBudget.HTTP_REQUEST_TIMEOUT_MS
 
       throw new ApiBadGatewayException({
         message:
-          `timeout-budget: ${dependencyTimeoutName} (${dependencyTimeoutMs}) must be lower than ${requestTimeoutName} (${TimeoutBudget[requestTimeoutName]}). ` +
+          `timeout-budget: ${dependencyTimeoutName} (${dependencyTimeoutMs}) must be lower than ${requestTimeoutName} (${requestTimeoutMs}). ` +
           `adjust ${requestTimeoutName} or the dependency safety margin.`,
         metadata: { code: 'TIMEOUT_BUDGET' }
       })

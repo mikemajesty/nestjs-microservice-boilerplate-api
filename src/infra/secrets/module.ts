@@ -6,7 +6,7 @@ import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 
 import { ApiInternalServerException } from '@/utils/exception'
-import { ZodException, ZodExceptionIssue } from '@/utils/schema'
+import { ZodError, ZodExceptionIssue } from '@/utils/schema'
 
 import { ISecretsAdapter } from './adapter'
 import { SecretsService } from './service'
@@ -28,7 +28,7 @@ import { SecretsSchema } from './types'
         try {
           return Object.freeze(secretsSchema.parse(secrets))
         } catch (error) {
-          const zodError = error as ZodException
+          const zodError = error as ZodError
           const message = zodError.issues
             .map((i: ZodExceptionIssue) => `${SecretsService.name}.${i.path.join('.')}: ${i.message}`)
             .join(',')

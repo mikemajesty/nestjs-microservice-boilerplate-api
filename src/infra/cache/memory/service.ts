@@ -21,7 +21,7 @@ import type {
   CacheValueArgument
 } from '../types'
 import { CacheKeyArgumentSchema, CacheSetItemSchema } from '../types'
-import type { CacheMemoryConnectConfigInput, CacheMemoryKeyArgument, CacheMemorySetInput } from './types'
+import type { CacheMemoryConnectConfigInput, CacheMemorySetInput } from './types'
 import { CacheMemoryConnectConfigSchema, CacheMemorySetSchema } from './types'
 
 @Injectable()
@@ -104,44 +104,34 @@ export class CacheMemoryService implements ICacheAdapter<NodeCache> {
   }
 
   hGet(_key: CacheKeyArgument, _field: CacheKeyArgument): never {
-    void _key
-    void _field
     throw this.throwError('hGet')
   }
 
   hSet(_key: CacheKeyArgument, _field: CacheKeyArgument, _value: CacheValueArgument): never {
-    void _key
-    void _field
-    void _value
     throw this.throwError('hSet')
   }
 
   hGetAll(_key: CacheKeyArgument): never {
-    void _key
     throw this.throwError('hGetAll')
   }
 
   setMulti(_values: CacheKeyValue[]): never {
-    void _values
     throw this.throwError('setMulti')
   }
 
   setIfAbsent(_input: CacheSetIfAbsentInput): never {
-    void _input
     throw this.throwError('setIfAbsent')
   }
 
   eval(_input: CacheEvalInput): never {
-    void _input
     throw this.throwError('eval')
   }
 
   multiExec(_commands: Array<[string, ...AnyType[]]>): never {
-    void _commands
     throw this.throwError('multiExec')
   }
 
-  private toMemoryKey(key: CacheKeyArgument | CacheMemoryKeyArgument): string {
+  private toMemoryKey(key: CacheKeyArgument): string {
     return String(key)
   }
 

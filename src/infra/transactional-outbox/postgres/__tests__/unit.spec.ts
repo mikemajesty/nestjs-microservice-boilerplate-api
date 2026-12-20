@@ -164,9 +164,9 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     expect(events).toEqual([])
 
     const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
-    expect(logged.parameters.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
-    expect(logged.parameters.reason).toContain('eventType')
-    expect(JSON.stringify(logged.parameters)).not.toContain('payload-value')
+    expect(logged.Medatada.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
+    expect(logged.Medatada.reason).toContain('eventType')
+    expect(JSON.stringify(logged.metadata)).not.toContain('payload-value')
   })
 
   test('when invalid row identity or claim token is missing, should log and leave the lease untouched', async () => {
@@ -212,7 +212,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     await expect(repository.claimPending(validInput)).resolves.toEqual({ events: [] })
 
     const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).order(2).params(0)
-    expect(logged.parameters.code).toBe('OUTBOX_DEFER_INVALID_ROW_FAILED')
+    expect(logged.Medatada.code).toBe('OUTBOX_DEFER_INVALID_ROW_FAILED')
     expect(logged.getCause()).toBe(databaseError)
   })
 

@@ -101,7 +101,7 @@ export class LoggerService implements ILoggerAdapter {
         return {
           statusCode: error.statusCode,
           message: ObjectUtils.reach(error, (o) => o.message),
-          ...error?.parameters
+          ...error?.metadata
         }
       }
 
@@ -128,7 +128,7 @@ export class LoggerService implements ILoggerAdapter {
         createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
         application: this.app,
         stack: error.stack?.replace(/\n/g, ''),
-        ...error?.parameters,
+        ...error?.metadata,
         message: this.getMessage(messages)
       },
       typeError

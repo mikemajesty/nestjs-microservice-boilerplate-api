@@ -2,19 +2,18 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import type { ObjectId } from 'mongoose'
 import type { Brackets, FindOptionsWhere, QueryDeepPartialEntity } from 'typeorm'
 
 import type { IEntity } from '@/utils/domain'
 import { ApiConflictException, ApiPreconditionFailedException } from '@/utils/exception'
 import type { FieldQuery, FilterQuery } from '@/utils/mongoose'
-import type { AnyFunction, DatabaseTransaction, EntityKeys } from '@/utils/types'
+import type { AnyFunction, DatabaseTransaction, EntityPartialKeys } from '@/utils/types'
 
 export type UpdatedModel = {
   matchedCount: number
   modifiedCount: number
   acknowledged: boolean
-  upsertedId: unknown | ObjectId
+  upsertedId: unknown
   upsertedCount: number
 }
 
@@ -64,7 +63,7 @@ export type JoinType<T> = {
 }
 
 /**
- * Same as `MakePartial<T>`, but excludes properties that represent entity relations
+ * Same as `EntityPartialKeys<T>`, but excludes properties that represent entity relations
  * (fields that extend `IEntity`, directly or as an array), since relation filtering
  * should be handled explicitly by the user via `JoinType<T>` joins.
  */
@@ -101,17 +100,17 @@ export type FilterQueryInput<T> = {
 
 export type FencingWhere<T extends IEntity> = Brackets | FilterQueryInput<T>
 
-export type ApplyUpdatePostgresInput<T extends IEntity, TProperty extends keyof EntityKeys<T> & string> = {
+export type ApplyUpdatePostgresInput<T extends IEntity, TProperty extends keyof EntityPartialKeys<T> & string> = {
   criteria: FindOptionsWhere<T>
   patch: Omit<QueryDeepPartialEntity<T>, TProperty>
 }
 
-export type ApplyUpdateMongoInput<T extends IEntity, TProperty extends keyof EntityKeys<T> & string> = {
+export type ApplyUpdateMongoInput<T extends IEntity, TProperty extends keyof EntityPartialKeys<T> & string> = {
   criteria: FilterQueryInput<T>
   patch: Omit<Partial<T>, TProperty>
 }
 
-export type WithFencingTokenInput<T extends IEntity, TProperty extends keyof EntityKeys<T>> = {
+export type WithFencingTokenInput<T extends IEntity, TProperty extends keyof EntityPartialKeys<T>> = {
   /** Database transaction that contains the caller's related writes. */
   transaction: DatabaseTransaction
 
@@ -132,7 +131,7 @@ type WithOptimisticLockInput = {
 /**
  * Operations available to an optimistic-lock callback.
  */
-export type WithOptimisticLock<T extends IEntity, TProperty extends keyof EntityKeys<T> & string> = {
+export type WithOptimisticLock<T extends IEntity, TProperty extends keyof EntityPartialKeys<T> & string> = {
   /** Atomically compares the expected version, applies the patch, and increments the version. */
   applyOptimisticUpdate: (
     input:

@@ -1,6 +1,6 @@
 import type { IncomingMessage, Server, ServerResponse } from 'http'
 import http from 'http'
-import { AddressInfo } from 'net'
+import type { AddressInfo } from 'net'
 import { gzipSync } from 'zlib'
 
 export class ScriptedHttpServer {

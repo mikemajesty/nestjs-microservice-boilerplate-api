@@ -40,9 +40,7 @@ describe(LoginController.name, () => {
   const roleFixture = new RoleFixture()
 
   beforeAll(async () => {
-    await circuitBreakerServer.start()
-    await postgresContainer.start()
-    await redisContainer.start()
+    await Promise.all([postgresContainer.start(), redisContainer.start(), circuitBreakerServer.start()])
 
     logger = MockInfraUtils.Logger()
     const moduleRef = await Test.createTestingModule({

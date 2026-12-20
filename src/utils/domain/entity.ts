@@ -5,14 +5,9 @@ import 'reflect-metadata'
 
 import { DateUtils } from '../date'
 import { ApiUnprocessableEntityException } from '../exception'
-import type {
-  CreatedAtEntitySchema,
-  DeletedAtEntitySchema,
-  InferSchema,
-  UpdatedAtEntitySchema} from '../schema';
-import {
-  type BaseZodType} from '../schema'
-import type { EntityKeys, EntityProperties, MakePartial } from '../types'
+import type { CreatedAtEntitySchema, DeletedAtEntitySchema, InferSchema, UpdatedAtEntitySchema } from '../schema'
+import { type BaseZodType } from '../schema'
+import type { EntityPartialKeys, EntityProperties } from '../types'
 import { UUIDUtils } from '../uuid'
 
 const normalizeID = (entity: { _id?: string; id?: string }) => {
@@ -44,11 +39,11 @@ export const BaseEntity = <T>() => {
     }
 
     isActive(): boolean {
-      return [null, undefined].every((d) => d !== this.deletedAt)
+      return this.deletedAt == null
     }
 
     isDeleted(): boolean {
-      return [null, undefined].some((d) => d === this.deletedAt)
+      return this.deletedAt != null
     }
 
     deactivate(): this {
@@ -75,6 +70,7 @@ export const BaseEntity = <T>() => {
      * @example this.ensureID(UUIDUtils.v7)
      * @example this.ensureID(() => UUIDUtils.v5(this.email, USER_NAMESPACE)) // call after validate()
      */
+    // oxlint-disable-next-line typescript/unbound-method
     ensureID(generate: () => string = UUIDUtils.v4): this {
       if (!this.id) {
         Object.assign(this, { id: generate() })
@@ -84,7 +80,7 @@ export const BaseEntity = <T>() => {
     }
 
     toData(): T {
-      return this._schema.safeParse({ ...this, _schema: undefined }).data as T
+      return this._schema.parse(this) as T
     }
 
     clone(): this {
@@ -93,7 +89,7 @@ export const BaseEntity = <T>() => {
       return new Constructor(obj as T)
     }
 
-    merge(partial: MakePartial<T>): this {
+    merge(partial: EntityPartialKeys<T>): this {
       const current = this.toData()
       const merged = { ...current, ...partial }
       this.validate(merged)
@@ -111,7 +107,7 @@ export const BaseEntity = <T>() => {
       Object.assign(this, { updatedAt: DateUtils.currentDate() })
     }
 
-    set<K extends keyof EntityKeys<T>>(key: K, value: EntityKeys<T>[K] | undefined | null): this {
+    set<K extends keyof EntityPartialKeys<T>>(key: K, value: EntityPartialKeys<T>[K] | undefined | null): this {
       const parsed = this._schema.parse({
         ...this.toData(),
         [key]: value
@@ -127,8 +123,8 @@ export const BaseEntity = <T>() => {
     setInChildEntity<
       K extends keyof EntityProperties<T>,
       E extends EntityProperties<T>[K] & IEntity,
-      P extends keyof EntityKeys<E> = keyof EntityKeys<E>
-    >(key: K, property: P, value: EntityKeys<E>[P] | undefined | null): this {
+      P extends keyof EntityPartialKeys<E> = keyof EntityPartialKeys<E>
+    >(key: K, property: P, value: EntityPartialKeys<E>[P] | undefined | null): this {
       const current = this[key] as E
 
       const merged = {

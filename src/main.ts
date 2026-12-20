@@ -274,7 +274,7 @@ async function bootstrap() {
   })
 }
 
-bootstrap()
+void bootstrap()
 
 type LanguageQuery = {
   lang?: string

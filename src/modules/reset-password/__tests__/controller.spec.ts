@@ -45,8 +45,7 @@ describe(ResetPasswordController.name, () => {
   const postgresContainer = new TestPostgresContainer()
 
   beforeAll(async () => {
-    await postgresContainer.start()
-    await redisContainer.start()
+    await Promise.all([postgresContainer.start(), redisContainer.start()])
 
     const moduleRef = await Test.createTestingModule({
       imports: [

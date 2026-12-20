@@ -101,8 +101,7 @@ export class CollectionUtils {
     const collator = new Intl.Collator(locale)
     const source = arr ?? []
 
-    type Entry = { item: T; sortable: { kind: SortableKind; value: string | number } | null }
-    const entries: Entry[] = []
+    const entries: SortByEntry<T>[] = []
     let expectedKind: SortableKind | null = null
 
     for (let i = 0; i < source.length; i++) {
@@ -145,6 +144,13 @@ export class CollectionUtils {
   }
 }
 
+export type SortNulls = 'first' | 'last'
+
+export type SortByOptions = {
+  nulls?: SortNulls
+  locale?: string | string[]
+}
+
 type Maybe<T> = T | null | undefined
 type NumericInput = number | string
 type SortableValue = string | number | Date
@@ -155,12 +161,7 @@ type KeysOfType<T, V> = {
 }[keyof T] &
   keyof T
 
-export type SortNulls = 'first' | 'last'
-
-export type SortByOptions = {
-  nulls?: SortNulls
-  locale?: string | string[]
-}
+type SortByEntry<T> = { item: T; sortable: { kind: SortableKind; value: string | number } | null }
 
 export class CollectionException extends ApiInternalServerException {
   constructor({ message }: { message: string }) {

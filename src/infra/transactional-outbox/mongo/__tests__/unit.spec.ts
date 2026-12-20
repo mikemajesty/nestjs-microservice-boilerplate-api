@@ -223,7 +223,7 @@ describe(TransactionalOutboxUtils.name, () => {
     const error = TransactionalOutboxUtils.duplicateEventIdException(eventId, 'MongoEnqueuer.enqueue')
 
     expect(error).toBeInstanceOf(ApiConflictException)
-    expect(error.parameters).toMatchObject({
+    expect(error.metadata).toMatchObject({
       context: 'MongoEnqueuer.enqueue',
       code: 'OUTBOX_EVENT_ID_ALREADY_ENQUEUED',
       eventId

@@ -10,10 +10,10 @@ import request from 'supertest'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { IRoleRepository } from '@/core/role/repository/role'
-import { type RoleCreateOutput,RoleCreateSchema } from '@/core/role/use-cases/role-create'
+import { type RoleCreateOutput, RoleCreateSchema } from '@/core/role/use-cases/role-create'
 import type { RoleGetByIdOutput } from '@/core/role/use-cases/role-get-by-id'
 import type { RoleListOutput } from '@/core/role/use-cases/role-list'
-import { type RoleUpdateOutput,RoleUpdateSchema } from '@/core/role/use-cases/role-update'
+import { type RoleUpdateOutput, RoleUpdateSchema } from '@/core/role/use-cases/role-update'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
@@ -55,8 +55,7 @@ describe(RoleController.name, () => {
   const permissionFixture = new PermissionFixture()
 
   beforeAll(async () => {
-    await postgresContainer.start()
-    await redisContainer.start()
+    await Promise.all([postgresContainer.start(), redisContainer.start()])
 
     redisService = redisContainer.getCache()
     const moduleRef = await Test.createTestingModule({

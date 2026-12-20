@@ -3,6 +3,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
+import type { INestApplication } from '@nestjs/common'
 import { getConnectionToken } from '@nestjs/mongoose'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
@@ -25,7 +26,7 @@ import type { HealthService } from '../service'
 import { HealthStatus } from '../types'
 
 describe(HealthController.name, () => {
-  let app: Awaited<ReturnType<typeof TestEnd2EndUtils.createApp>>
+  let app: INestApplication
   let service: HealthService
   let healthCache: CacheMemoryService
 
@@ -34,9 +35,7 @@ describe(HealthController.name, () => {
   const redisContainer = new TestRedisContainer()
 
   beforeAll(async () => {
-    await mongoContainer.start()
-    await redisContainer.start()
-    await postgresContainer.start()
+    await Promise.all([mongoContainer.start(), redisContainer.start(), postgresContainer.start()])
 
     const moduleRef = await Test.createTestingModule({
       imports: [HealthModule, MongoDatabaseModule, GuardsModule]
@@ -73,7 +72,7 @@ describe(HealthController.name, () => {
   })
 
   afterAll(async () => {
-    await app.close()
+    await app?.close()
     await mongoContainer.close()
     await redisContainer.close()
     await postgresContainer.close()

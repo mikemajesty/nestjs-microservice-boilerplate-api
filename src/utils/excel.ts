@@ -22,11 +22,11 @@ export class ExcelUtils {
 
     const HEADER_ROW: Row = configList.map((l) => ({ value: l.header }))
 
-    const DATA_ROWS: Row[] = new Array(data.length)
+    const DATA_ROWS: Row[] = Array.from({ length: data.length })
 
     for (let i = 0; i < data.length; i++) {
       const line = data[`${i}`]
-      const row = new Array(configList.length)
+      const row = Array.from({ length: configList.length })
 
       for (let j = 0; j < configList.length; j++) {
         const config = configList[`${j}`]
@@ -37,7 +37,7 @@ export class ExcelUtils {
         }
       }
 
-      DATA_ROWS[`${i}`] = row
+      DATA_ROWS[`${i}`] = row as Row
     }
 
     const buffer = writeXlsxFile([HEADER_ROW, ...DATA_ROWS], {

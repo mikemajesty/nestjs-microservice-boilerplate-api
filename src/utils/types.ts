@@ -18,12 +18,8 @@ export type ZodInferSchema<T extends object> = {
     : z.ZodType<T[Key]> | z.core.$ZodPipe<z.ZodType<unknown>, z.ZodType<T[Key]>>
 }
 
-export type MakePartial<T> = {
+export type EntityPartialKeys<T> = {
   [P in keyof T as P extends '_schema' ? never : T[P] extends AnyFunction ? never : P]?: T[P]
-}
-
-export type EntityKeys<T> = {
-  [P in keyof T as P extends '_schema' ? never : T[P] extends AnyFunction ? never : P]: T[P]
 }
 
 export type EntityProperties<T> = {
@@ -36,7 +32,7 @@ export type ArrayKeys<T> = {
   [K in keyof T as T[K] extends readonly unknown[] ? K : never]: T[K]
 }
 
-export type PredicateType<T> = (item: MakePartial<T>) => boolean
+export type PredicateType<T> = (item: EntityPartialKeys<T>) => boolean
 
 export interface IMongoSchema<T> {
   repository(connection: Connection): PaginateModel<T> | Model<T>
@@ -46,10 +42,9 @@ export interface IPostgresSchema {
   repository(): AnyFunction | string
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// oxlint-disable-next-line typescript/no-explicit-any
 export type AnyType = any
 
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
 export type AnyFunction = Function
 
 export type ConditionalDispatch<K extends PropertyKey, R = unknown> = {

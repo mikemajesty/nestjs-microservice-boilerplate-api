@@ -134,7 +134,9 @@ const markPermanentFailureInput = (
 
 const readRow = async (id: string): Promise<TransactionalOutboxMongoModel | null> =>
   context.model.findOne({ id }).lean()
+
 const countRows = (): Promise<number> => context.model.countDocuments()
+
 const aggregateCollection = () => {
   const database = mongo.getConnection().db
   if (!database) throw new Error('Expected the MongoDB test database to be available')
@@ -225,7 +227,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
         context.enqueuer.enqueue(createEnqueueInput({ aggregateId: undefined }), session)
       ).rejects.toMatchObject({
         name: ApiBadRequestException.name,
-        parameters: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_AGGREGATE_PAIR_INVALID' })
+        metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_AGGREGATE_PAIR_INVALID' })
       })
       await session.abortTransaction()
     } finally {
@@ -238,12 +240,12 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     const session = await mongo.getConnection().startSession()
     try {
       await expect(context.enqueuer.enqueue(createEnqueueInput(), session)).rejects.toMatchObject({
-        parameters: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
+        metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
       })
       session.startTransaction()
       await session.commitTransaction()
       await expect(context.enqueuer.enqueue(createEnqueueInput(), session)).rejects.toMatchObject({
-        parameters: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
+        metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
       })
     } finally {
       await session.endSession()
@@ -429,7 +431,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
       const first = await insert(original)
       await expect(insert(duplicate)).rejects.toMatchObject({
         name: ApiConflictException.name,
-        parameters: expect.objectContaining({ code: 'OUTBOX_EVENT_ID_ALREADY_ENQUEUED', eventId })
+        metadata: expect.objectContaining({ code: 'OUTBOX_EVENT_ID_ALREADY_ENQUEUED', eventId })
       })
       await expect(countRows()).resolves.toBe(1)
       await expect(readRow(first.id)).resolves.toMatchObject({ payload: original.payload })
@@ -722,7 +724,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       expect(row).toMatchObject({ status: TransactionOutboxStatusEnum.PROCESSING, attempts: 1 })
       expect(row?.claimToken).toEqual(expect.any(String))
       const logged = TestUtils.getMockCalls<ILoggerAdapter>(context.logger)(`error`).first().params(0)
-      expect(logged.parameters.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
+      expect(logged.Medatada.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
     })
 
     test('keeps the claim result when deferring an invalid row fails', async () => {
@@ -741,7 +743,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       await expect(context.repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
       const loggedCodes = TestUtils.getMockCalls<ILoggerAdapter>(context.logger)(`error`)
         .all()
-        .map(([logged]) => (logged as ApiInternalServerException).parameters.code)
+        .map(([logged]) => (logged as ApiInternalServerException).Medatada.code)
       expect(loggedCodes).toContain('OUTBOX_DEFER_INVALID_ROW_FAILED')
       await expect(readRow(row.id)).resolves.toMatchObject({
         status: TransactionOutboxStatusEnum.PROCESSING,

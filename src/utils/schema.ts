@@ -67,8 +67,9 @@ export const initI18n = async (defaultLocale: SupportedLocale = 'en-US') => {
 export type InferSchema<T extends z.ZodType> = z.infer<T>
 export type InferSchemaInput<T extends z.ZodType> = z.input<T>
 
-export const ZodException = z.ZodError
+export const ZodExceptionType = z.ZodError
 export type ZodException = z.ZodError
+
 export type ZodExceptionIssue = z.core.$ZodIssue
 
 export type ZodOptionalType<T> = z.ZodOptional<z.ZodType<NonNullable<T>>>

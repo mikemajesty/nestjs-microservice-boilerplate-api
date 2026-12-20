@@ -15,7 +15,6 @@ import type { OutboxEnqueueInput, OutboxEnqueueOutput } from '../types'
 import { OutboxEnqueueSchema } from '../types'
 import { TransactionalOutboxUtils } from '../utils'
 
-/** Persists an outbox record through the aggregate's active EntityManager transaction. */
 export class TransactionalOutboxPostgresEnqueuer implements ITransactionalOutboxEnqueuerAdapter {
   @ValidateSchema(OutboxEnqueueSchema)
   async enqueue(input: OutboxEnqueueInput, manager: EntityManager): Promise<OutboxEnqueueOutput> {

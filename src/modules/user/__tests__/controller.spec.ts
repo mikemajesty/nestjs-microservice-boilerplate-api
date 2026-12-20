@@ -12,10 +12,10 @@ import type { RoleEnum } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import type { UserChangePasswordInput } from '@/core/user/use-cases/user-change-password'
-import { type UserCreateOutput,UserCreateSchema } from '@/core/user/use-cases/user-create'
+import { type UserCreateOutput, UserCreateSchema } from '@/core/user/use-cases/user-create'
 import type { UserGetByIdOutput } from '@/core/user/use-cases/user-get-by-id'
 import type { UserListOutput } from '@/core/user/use-cases/user-list'
-import { type UserUpdateOutput,UserUpdateSchema } from '@/core/user/use-cases/user-update'
+import { type UserUpdateOutput, UserUpdateSchema } from '@/core/user/use-cases/user-update'
 import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
@@ -54,13 +54,14 @@ describe(UserController.name, () => {
   const roleFixture = new RoleFixture()
 
   beforeAll(async () => {
-    await postgresContainer.start()
-    const postgresConfig = postgresContainer.getConfiguration()
-
-    await redisContainer.start()
+    await Promise.all([postgresContainer.start(), redisContainer.start()])
 
     const moduleRef = await Test.createTestingModule({
-      imports: [UserModule, GuardsModule, TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresConfig)]
+      imports: [
+        UserModule,
+        GuardsModule,
+        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
+      ]
     })
       .overrideProvider(ITokenAdapter)
       .useValue({

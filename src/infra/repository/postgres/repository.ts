@@ -28,7 +28,7 @@ import { IEntity } from '@/utils/domain'
 import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
 import { PaginationInput, PaginationOutput, PaginationUtils } from '@/utils/pagination'
-import { EntityKeys, MakePartial } from '@/utils/types'
+import { EntityPartialKeys } from '@/utils/types'
 
 import { IRepository } from '../adapter'
 import {
@@ -48,7 +48,7 @@ import {
 } from '../types'
 import { createRelations, WithDatabaseErrorContext } from '../utils'
 
-const escapeLikeValue = (value: unknown): string => `${value}`.replace(/[\\%_]/g, '\\$&')
+const escapeLikeValue = (value: unknown): string => `${String(value)}`.replace(/[\\%_]/g, '\\$&')
 
 export class TypeORMRepository<
   TModel extends BaseEntity & IEntity = BaseEntity & IEntity,
@@ -62,7 +62,7 @@ export class TypeORMRepository<
   ) {}
 
   @WithDatabaseErrorContext
-  async updateWithOptimisticLock<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+  async updateWithOptimisticLock<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     versionProperty: TProperty,
     fn: (input: WithOptimisticLock<TEntity, TProperty>) => Promise<R>
   ): Promise<R> {
@@ -99,7 +99,7 @@ export class TypeORMRepository<
   }
 
   @WithDatabaseErrorContext
-  async updateWithFencingToken<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+  async updateWithFencingToken<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     fencingProperty: TProperty,
     fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>,
     fencingToken?: bigint
@@ -122,7 +122,7 @@ export class TypeORMRepository<
     })
   }
 
-  private runFencedUpdates<TProperty extends keyof EntityKeys<TEntity> & string, R>(
+  private runFencedUpdates<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     manager: EntityManager,
     fencingProperty: TProperty,
     column: ColumnMetadata,
@@ -256,7 +256,7 @@ export class TypeORMRepository<
   }
 
   @WithDatabaseErrorContext
-  async createOrUpdate<TUpdate = MakePartial<TEntity>>(updated: TUpdate): Promise<CreatedOrUpdateModel> {
+  async createOrUpdate<TUpdate = EntityPartialKeys<TEntity>>(updated: TUpdate): Promise<CreatedOrUpdateModel> {
     const documentEntity: IEntity = updated as IEntity
     if (!documentEntity?.id) {
       throw new ApiInternalServerException({
@@ -412,7 +412,7 @@ export class TypeORMRepository<
 
   @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
-  async updateOne<TQuery = MakePartialFilter<TEntity>, TUpdate = MakePartial<TEntity>>(
+  async updateOne<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
     updated: TUpdate
   ): Promise<UpdatedModel> {
@@ -428,7 +428,7 @@ export class TypeORMRepository<
 
   @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
-  async findOneAndUpdate<TQuery = MakePartialFilter<TEntity>, TUpdate = MakePartial<TEntity>>(
+  async findOneAndUpdate<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
     updated: TUpdate
   ): Promise<TEntity | null> {
@@ -439,7 +439,7 @@ export class TypeORMRepository<
 
   @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
-  async updateMany<TQuery = MakePartialFilter<TEntity>, TUpdate = MakePartial<TEntity>>(
+  async updateMany<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
     updated: TUpdate
   ): Promise<UpdatedModel> {

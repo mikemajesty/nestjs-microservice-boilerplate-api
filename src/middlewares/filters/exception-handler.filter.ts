@@ -12,7 +12,7 @@ import { ApiBadRequestException, ApiErrorType, ApiInternalServerException, BaseE
 import { DefaultErrorMessage } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
 import { AppFastifyRequest, TRACEID_HEADER } from '@/utils/request'
-import { ZodException } from '@/utils/schema'
+import { ZodError, ZodExceptionType } from '@/utils/schema'
 import { AnyType } from '@/utils/types'
 
 @Catch()
@@ -42,8 +42,8 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
 
     if (telemetryId) {
       Object.assign(exception, {
-        parameters: {
-          ...exception?.parameters,
+        metadata: {
+          ...exception?.metadata,
           telemetryId
         }
       })
@@ -55,11 +55,11 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
 
     const errorResponse: ApiErrorType = {
       error: {
-        code: exception?.parameters?.code,
+        code: exception.Medatada.code,
         status,
         [TRACEID_HEADER]: exception[TRACEID_HEADER],
-        context: exception.context ?? ObjectUtils.reach(exception, (o) => o.parameters.context),
-        details: ObjectUtils.reach(exception, (o) => o.parameters.details),
+        context: exception.context ?? ObjectUtils.reach(exception, (o) => o.metadata.context),
+        details: ObjectUtils.reach(exception, (o) => o.metadata.details),
         name: exception.name || ObjectUtils.reach(exception, (o) => o.constructor.name, Error.name),
         message,
         timestamp: DateUtils.toISOString(DateUtils.currentInstant()),
@@ -94,7 +94,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
       return [defaultError]
     }
 
-    if (exception instanceof ZodException) {
+    if (exception instanceof ZodExceptionType) {
       return this.formatZodErrors(exception)
     }
 
@@ -105,7 +105,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
     return this.formatBaseException(exception)
   }
 
-  private formatZodErrors(exception: ZodException): string[] {
+  private formatZodErrors(exception: ZodError): string[] {
     return exception.issues.map((issue: AnyType) => {
       const isUnrecognizedKeys = issue.code === 'unrecognized_keys'
 
@@ -154,7 +154,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
   }
 
   private getStatus(exception: BaseException): number {
-    if (exception instanceof ZodException) {
+    if (exception instanceof ZodExceptionType) {
       return ApiBadRequestException.STATUS
     }
 

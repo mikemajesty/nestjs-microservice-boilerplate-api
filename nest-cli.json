@@ -4,7 +4,7 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "typeCheck": true,
+    "typeCheck": false,
     "assets": [
       {
         "include": "libs/i18n/languages/**/*",

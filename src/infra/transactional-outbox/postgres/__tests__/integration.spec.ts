@@ -396,7 +396,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
       postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
     ).rejects.toMatchObject({
       name: ApiBadRequestException.name,
-      parameters: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_AGGREGATE_PAIR_INVALID' })
+      metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_AGGREGATE_PAIR_INVALID' })
     })
     await expect(outboxTable().count()).resolves.toBe(0)
   })
@@ -406,7 +406,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
       context.enqueuer.enqueue(createEnqueueInput(), postgres.getDataSource().manager)
     ).rejects.toMatchObject({
       name: ApiInternalServerException.name,
-      parameters: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
+      metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
     })
     await expect(outboxTable().count()).resolves.toBe(0)
   })
@@ -499,7 +499,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
         postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(duplicate, manager))
       ).rejects.toMatchObject({
         name: ApiConflictException.name,
-        parameters: expect.objectContaining({ code: 'OUTBOX_EVENT_ID_ALREADY_ENQUEUED', eventId })
+        metadata: expect.objectContaining({ code: 'OUTBOX_EVENT_ID_ALREADY_ENQUEUED', eventId })
       })
       await expect(outboxTable().count()).resolves.toBe(1)
       await expect(readOutboxRow(first.id)).resolves.toMatchObject({ payload: original.payload })

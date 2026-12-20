@@ -1,11 +1,11 @@
-import js from '@eslint/js'
-import pluginJest from 'eslint-plugin-jest'
-import pluginPrettier from 'eslint-plugin-prettier'
-import pluginSecurity from 'eslint-plugin-security'
-import simpleImportSort from 'eslint-plugin-simple-import-sort'
-import { defineConfig } from 'eslint/config'
-import globals from 'globals'
-import tseslint from 'typescript-eslint'
+
+import js from '@eslint/js';
+import pluginJest from 'eslint-plugin-jest';
+import pluginSecurity from 'eslint-plugin-security';
+import simpleImportSort from 'eslint-plugin-simple-import-sort';
+import { defineConfig } from 'eslint/config';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   {
@@ -14,7 +14,6 @@ export default defineConfig(
       'src/infra/database/postgres/migrations',
       'src/infra/database/mongo/migrations',
       'src/utils/collection.ts',
-      '**/test/*.ts',
       'scripts/*',
       '**/commitlint.config.js',
       '**/ecosystem.config.js',
@@ -24,7 +23,6 @@ export default defineConfig(
   },
 
   js.configs.recommended,
-  ...tseslint.configs.recommended,
 
   {
     files: ['**/*.ts', '**/*.js'],
@@ -33,8 +31,7 @@ export default defineConfig(
       '@typescript-eslint': tseslint.plugin,
       'simple-import-sort': simpleImportSort,
       jest: pluginJest,
-      security: pluginSecurity,
-      prettier: pluginPrettier
+      security: pluginSecurity
     },
 
     languageOptions: {
@@ -54,7 +51,8 @@ export default defineConfig(
 
     rules: {
       'no-console': ['error', { allow: ['error'] }],
-      'security/detect-unsafe-regex': 'error',
+
+      // TypeScript-specific style
       '@typescript-eslint/consistent-type-imports': [
         'error',
         {
@@ -62,22 +60,40 @@ export default defineConfig(
           fixStyle: 'separate-type-imports'
         }
       ],
-      'simple-import-sort/imports': 'error',
-      'simple-import-sort/exports': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          argsIgnorePattern: '^_'
+        }
+      ],
+      'no-unused-vars': 'off',
+
+      // Security
+      'security/detect-unsafe-regex': 'error',
       'security/detect-object-injection': 'off',
-      '@typescript-eslint/interface-name-prefix': 'off',
-      '@typescript-eslint/explicit-module-boundary-types': 'off',
-      '@typescript-eslint/no-explicit-any': 'error',
-      '@typescript-eslint/explicit-function-return-type': 'off',
-      'object-shorthand': 'error',
       'security/detect-non-literal-regexp': 'off',
       'security/detect-possible-timing-attacks': 'off',
-      '@typescript-eslint/no-unused-vars': 'error',
+
+      // Imports
+      'simple-import-sort/imports': 'error',
+      'simple-import-sort/exports': 'error',
+
+      // JavaScript
+      'object-shorthand': 'error',
+
+      // Jest
       'jest/no-disabled-tests': 'warn',
       'jest/no-focused-tests': 'error',
       'jest/no-identical-title': 'error',
       'jest/prefer-to-have-length': 'warn',
       'jest/valid-expect': 'error'
+    }
+  },
+
+  {
+    files: ['**/*.ts'],
+    rules: {
+      'no-undef': 'off'
     }
   }
 )

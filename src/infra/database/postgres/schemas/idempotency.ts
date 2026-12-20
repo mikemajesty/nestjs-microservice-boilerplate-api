@@ -40,7 +40,7 @@ export class IdempotencySchema extends BaseEntity implements IPostgresSchema {
   responseStatus!: number | null
 
   @Column({ type: 'jsonb', nullable: true })
-  responseBody!: unknown | null
+  responseBody!: unknown
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date

@@ -57,9 +57,7 @@ describe(CatController.name, () => {
   const permissionFixture = new PermissionFixture()
 
   beforeAll(async () => {
-    await mongoContainer.start()
-    await postgresContainer.start()
-    await redisContainer.start()
+    await Promise.all([postgresContainer.start(), redisContainer.start(), mongoContainer.start()])
 
     const moduleRef = await Test.createTestingModule({
       imports: [

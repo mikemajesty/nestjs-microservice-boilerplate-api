@@ -40,7 +40,7 @@ const SecretsSchema = Schema.object<ZodInferSchema<ISecretsAdapter>>({
 - **Automatic Optionality**: Correctly handles optional vs required fields
 - **Refactoring Safe**: Changes to interface automatically reflect in schema type checking
 
-### MakePartial<T>
+### EntityPartialKeys<T>
 
 Recursively makes all properties of an object and nested objects optional.
 
@@ -59,11 +59,11 @@ interface User {
   }
 }
 
-type UserUpdate = MakePartial<User>
+type UserUpdate = EntityPartialKeys<User>
 // Result: { name?: string, email?: string, profile?: { bio?: string, age?: number } }
 ```
 
-**Recommendation**: If you're not using `MakePartial` anywhere in your codebase, you can safely delete it. The built-in TypeScript `Partial<T>` might be sufficient for most use cases, though it doesn't work recursively.
+**Recommendation**: If you're not using `EntityPartialKeys` anywhere in your codebase, you can safely delete it. The built-in TypeScript `Partial<T>` might be sufficient for most use cases, though it doesn't work recursively.
 
 ## Internal Implementation Details
 
@@ -82,7 +82,7 @@ These are implementation details and should not be used directly in application 
 
 This type is **actively used** in your secrets module and provides real value for type-safe configuration validation.
 
-### Review MakePartial
+### Review EntityPartialKeys
 
 This type appears **unused** in your current codebase. Consider:
 
@@ -96,8 +96,8 @@ If removing unused types:
 
 ```typescript
 // Safe to remove if unused:
-export type MakePartial<T> = {
-  [P in keyof T]: T[P] extends object ? MakePartial<T[P]> : T[P]
+export type EntityPartialKeys<T> = {
+  [P in keyof T]: T[P] extends object ? EntityPartialKeys<T[P]> : T[P]
 }
 
 // Keep this - actively used:

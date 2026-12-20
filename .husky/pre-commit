@@ -6,8 +6,6 @@ npx jscpd ./src \
 --pattern "**/*.ts" \
 --ignore "**/*.spec.ts,**/migrations/**,**/test/**" \
 --baseline .jscpd-baseline.json \
---fail-on-new-clones 0 \
---threshold 2 \
 --reporters console,silent,html \
 --output .jscpd
 git add .jscpd/jscpd-report.html

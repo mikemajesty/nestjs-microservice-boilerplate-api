@@ -75,8 +75,8 @@ export const WithDatabaseErrorContext = WithErrorContext({
 
 export class ApiDatabaseException extends BaseException {
   static STATUS = HttpStatus.INTERNAL_SERVER_ERROR
-  constructor(message: MessageType, parameters: ParametersType) {
-    super(message, ApiDatabaseException.STATUS, parameters)
+  constructor(message: MessageType, metadata: ParametersType) {
+    super(message, ApiDatabaseException.STATUS, metadata)
   }
 }
 

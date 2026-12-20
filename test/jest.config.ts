@@ -1,9 +1,4 @@
 import type { Config } from '@jest/types'
-import { readFileSync } from 'fs'
-import { pathsToModuleNameMapper } from 'ts-jest'
-
-const tsconfig = JSON.parse(readFileSync('./tsconfig.json', 'utf-8'))
-const { compilerOptions } = tsconfig
 
 const config: Config.InitialOptions = {
   moduleFileExtensions: ['js', 'json', 'ts'],
@@ -18,7 +13,7 @@ const config: Config.InitialOptions = {
       '@swc/jest',
       {
         jsc: {
-          target: 'es2021',
+          target: 'es2022',
           parser: {
             syntax: 'typescript',
             decorators: true,
@@ -40,7 +35,10 @@ const config: Config.InitialOptions = {
   collectCoverageFrom: ['**/*.ts'],
   coverageDirectory: './coverage',
   coverageReporters: ['json-summary', 'lcov'],
-  moduleNameMapper: pathsToModuleNameMapper(compilerOptions.paths, { prefix: '<rootDir>/' })
+  moduleNameMapper: {
+    '^@/test/(.*)$': '<rootDir>/test/$1',
+    '^@/(.*)$': '<rootDir>/src/$1'
+  }
 }
 
 export default config

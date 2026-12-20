@@ -17,7 +17,7 @@ import {
   ApiServiceUnavailableException,
   ApiTimeoutException,
   BaseException,
-  exceptionFromStatus
+  toApiException
 } from '@/utils/exception'
 import { CLIENT_TIMEOUT_CODES, CONNECTION_REFUSED_CODE } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
@@ -647,7 +647,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     const keepAuthStatus = sentUserToken && [401, 403].includes(upstreamStatus)
     const status = keepAuthStatus ? upstreamStatus : (UPSTREAM_STATUS_TRANSLATION[upstreamStatus] ?? upstreamStatus)
 
-    return exceptionFromStatus({
+    return toApiException({
       status,
       message,
       metadata: {
@@ -658,10 +658,10 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
         upstreamStatus,
         cause: {
           code: axiosError.code,
+          curl: axiosError.curl,
           message: axiosError.message,
           status: axiosError.response?.status,
-          statusText: axiosError.response?.statusText,
-          curl: axiosError.curl
+          statusText: axiosError.response?.statusText
         },
         code: axiosError.code?.toString() ?? 'HTTP_DEPENDENCY_ERROR'
       }

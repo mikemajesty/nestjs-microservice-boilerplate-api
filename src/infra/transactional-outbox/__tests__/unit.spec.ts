@@ -321,7 +321,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
 
     expect(calls).toBeGreaterThanOrEqual(2)
     const loggedError = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
-    expect(loggedError.parameters.code).toBe('OUTBOX_SWEEPER_FAILED')
+    expect(loggedError.Medatada.code).toBe('OUTBOX_SWEEPER_FAILED')
     expect(loggedError.getCause()).toBe(databaseError)
   })
 })

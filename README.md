@@ -3,11 +3,11 @@
   <p><strong>Enterprise-grade, production-ready NestJS boilerplate with modern architecture patterns</strong></p>
 
 [![Node.js Version][node-image]][node-url]
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.0.3-blue.svg?style=flat-square)](https://www.typescriptlang.org/)
-[![NestJS](https://img.shields.io/badge/NestJS-12.x-E0234E.svg?style=flat-square&logo=nestjs)](https://nestjs.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.1.2-blue.svg?style=flat-square)](https://www.typescriptlang.org/)
+[![NestJS](https://img.shields.io/badge/NestJS-12.x.x-red.svg?style=flat-square&logo=nestjs)](https://nestjs.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
 
-[node-image]: https://img.shields.io/badge/node.js-%3E=_24.0.0-green.svg?style=flat-square
+[node-image]: https://img.shields.io/badge/node.js-%3E=_26.x-green.svg?style=flat-square
 [node-url]: https://nodejs.org/en/download
 
   <h3>Code Coverage</h3>

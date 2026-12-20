@@ -4,7 +4,7 @@
  */
 import type { IEntity } from '@/utils/domain'
 import type { PaginationInput, PaginationOutput } from '@/utils/pagination'
-import type { DatabaseTransaction, EntityKeys, MakePartial } from '@/utils/types'
+import type { DatabaseTransaction, EntityPartialKeys } from '@/utils/types'
 
 import type {
   CreatedModel,
@@ -120,7 +120,7 @@ export abstract class IRepository<T extends IEntity> {
    *     });
    *   });
    */
-  abstract updateWithOptimisticLock<TProperty extends keyof EntityKeys<T> & string, R>(
+  abstract updateWithOptimisticLock<TProperty extends keyof EntityPartialKeys<T> & string, R>(
     versionProperty: TProperty,
     fn: (input: WithOptimisticLock<T, TProperty>) => Promise<R>
   ): Promise<R>
@@ -141,7 +141,7 @@ export abstract class IRepository<T extends IEntity> {
    * @throws {ApiFencingTokenRejectedError} If the record exists but already has a newer token.
    * @throws {ApiNotFoundException} If the update criteria match no record.
    */
-  abstract updateWithFencingToken<TProperty extends keyof EntityKeys<T> & string, R>(
+  abstract updateWithFencingToken<TProperty extends keyof EntityPartialKeys<T> & string, R>(
     fencingProperty: TProperty,
     fn: (input: WithFencingTokenInput<T, TProperty>) => Promise<R>,
     fencingToken?: bigint
@@ -165,7 +165,7 @@ export abstract class IRepository<T extends IEntity> {
    * @example
    *   await repo.createOrUpdate({ id: 1, name: 'bar' })
    */
-  abstract createOrUpdate<TUpdate = MakePartial<T>, TOptions = unknown>(
+  abstract createOrUpdate<TUpdate = EntityPartialKeys<T>, TOptions = unknown>(
     updated: TUpdate,
     options?: TOptions
   ): Promise<CreatedOrUpdateModel>
@@ -308,7 +308,7 @@ export abstract class IRepository<T extends IEntity> {
    * @example
    *   await repo.updateOne({ id: '1' }, { name: 'novo' })
    */
-  abstract updateOne<TQuery = MakePartialFilter<T>, TUpdate = MakePartial<T>, TOptions = unknown>(
+  abstract updateOne<TQuery = MakePartialFilter<T>, TUpdate = EntityPartialKeys<T>, TOptions = unknown>(
     filter: TQuery,
     updated: TUpdate,
     options?: TOptions
@@ -323,7 +323,7 @@ export abstract class IRepository<T extends IEntity> {
    * @example
    *   await repo.findOneAndUpdate({ id: '1' }, { name: 'novo' })
    */
-  abstract findOneAndUpdate<TQuery = MakePartialFilter<T>, TUpdate = MakePartial<T>, TOptions = unknown>(
+  abstract findOneAndUpdate<TQuery = MakePartialFilter<T>, TUpdate = EntityPartialKeys<T>, TOptions = unknown>(
     filter: TQuery,
     updated: TUpdate,
     options?: TOptions
@@ -338,7 +338,7 @@ export abstract class IRepository<T extends IEntity> {
    * @example
    *   await repo.updateMany({ active: true }, { active: false })
    */
-  abstract updateMany<TQuery = MakePartialFilter<T>, TUpdate = MakePartial<T>, TOptions = unknown>(
+  abstract updateMany<TQuery = MakePartialFilter<T>, TUpdate = EntityPartialKeys<T>, TOptions = unknown>(
     filter: TQuery,
     updated: TUpdate,
     options?: TOptions

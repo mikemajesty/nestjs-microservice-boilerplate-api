@@ -134,14 +134,14 @@ export function TransformTypeOrmSearch<T>(allowedFilterList: AllowedFilter<T>[] 
               })
             })
 
-            where[`${field}`] = In<unknown>(filterList)
+            where[`${field}`] = In(filterList)
           }
 
           if (typeof filters === IS_SINGLE_FILTER || typeof filters === 'number') {
             where[`${field}`] = convertFilterValue({
-              value: filters,
+              value: filters as string,
               format: allowedFilter.format
-            })
+            }) as string
           }
         }
 
@@ -182,5 +182,5 @@ export function TransformTypeOrmSearch<T>(allowedFilterList: AllowedFilter<T>[] 
 }
 
 type TransformTypeOrmSearchInput = {
-  [key: string]: FindOperator<IEntity> | string | string[] | unknown
+  [key: string]: FindOperator<IEntity> | string | string[] | number
 }
