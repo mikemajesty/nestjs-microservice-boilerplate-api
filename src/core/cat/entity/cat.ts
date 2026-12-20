@@ -11,19 +11,13 @@ const ID = Schema.uuid()
 const Name = Schema.string().trim().min(1).max(200)
 const Breed = Schema.string().trim().min(1).max(200)
 const Age = Schema.int().min(0).max(30)
-const CreatedAt = Schema.date().optional()
-const UpdatedAt = Schema.date().optional()
-const DeletedAt = Schema.date().nullish()
 
 export const CatEntitySchema = Schema.object({
   id: ID,
   name: Name,
   breed: Breed,
-  age: Age,
-  createdAt: CreatedAt,
-  updatedAt: UpdatedAt,
-  deletedAt: DeletedAt
-})
+  age: Age
+}).extend(Schema.EntityFields)
 
 type Cat = InferSchema<typeof CatEntitySchema>
 

@@ -4,22 +4,16 @@
 import { BaseEntity } from '@/utils/domain'
 import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import { PasswordUtils } from '@/utils/password'
-import type { InferSchema} from '@/utils/schema';
+import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
 
 const ID = Schema.uuid()
 const Password = Schema.string()
-const CreatedAt = Schema.date().nullish()
-const UpdatedAt = Schema.date().nullish()
-const DeletedAt = Schema.date().nullish()
 
 export const UserPasswordEntitySchema = Schema.object({
   id: ID,
-  password: Password,
-  createdAt: CreatedAt,
-  updatedAt: UpdatedAt,
-  deletedAt: DeletedAt
-})
+  password: Password
+}).extend(Schema.EntityFields)
 
 type UserPassword = InferSchema<typeof UserPasswordEntitySchema>
 

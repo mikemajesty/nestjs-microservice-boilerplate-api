@@ -63,7 +63,7 @@ catches renamed or mistyped properties:
 ```typescript
 await TestUtils.expectZodError(
   () => usecase.execute({} as CatCreateInput, MockUtils.Tracing()),
-  (issues: ZodExceptionIssue[]) => {
+  (issues) => {
     expect(issues).toEqual([
       {
         message: 'Invalid input: expected string, received undefined',

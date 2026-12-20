@@ -14,10 +14,6 @@ const Name = Schema.string()
   .regex(/^[a-z]+:[a-z-]+$/)
   .transform((value) => value.trim().replace(/ /g, '_').toLowerCase())
 
-const CreatedAt = Schema.date().nullish().optional()
-const UpdatedAt = Schema.date().nullish().optional()
-const DeletedAt = Schema.date().nullish().optional()
-
 export const PermissionEntitySchema = Schema.object({
   id: ID,
   name: Name,
@@ -28,11 +24,8 @@ export const PermissionEntitySchema = Schema.object({
     return Schema.array(RoleEntitySchema.omit({ permissions: true }))
       .or(Schema.array(Schema.enum(RoleEnum)))
       .optional()
-  },
-  createdAt: CreatedAt,
-  updatedAt: UpdatedAt,
-  deletedAt: DeletedAt
-})
+  }
+}).extend(Schema.EntityFields)
 
 type Permission = InferSchema<typeof PermissionEntitySchema>
 

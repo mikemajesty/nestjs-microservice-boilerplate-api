@@ -1,16 +1,12 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
-import type {
-  PermissionEntity} from '@/core/permission/entity/permission';
-import {
-  PermissionEntitySchema,
-  PermissionHasAssociationException
-} from '@/core/permission/entity/permission'
+import type { PermissionEntity } from '@/core/permission/entity/permission'
+import { PermissionEntitySchema, PermissionHasAssociationException } from '@/core/permission/entity/permission'
 import { BaseEntity } from '@/utils/domain'
-import type { MetadataDomainException } from '@/utils/exception';
+import type { MetadataDomainException } from '@/utils/exception'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
-import type { InferSchema} from '@/utils/schema';
+import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
 import type { PredicateType } from '@/utils/types'
 
@@ -21,9 +17,6 @@ export enum RoleEnum {
 
 const ID = Schema.uuid()
 const Name = Schema.string().transform((value) => value.trim().replace(/ /g, '_').toUpperCase())
-const CreatedAt = Schema.date().nullish()
-const UpdatedAt = Schema.date().nullish()
-const DeletedAt = Schema.date().optional().nullish()
 
 export const RoleEntitySchema = Schema.object({
   id: ID,
@@ -33,11 +26,8 @@ export const RoleEntitySchema = Schema.object({
   // without it the mock generator recurses forever. Careful: nested `roles` are stripped on parse.
   get permissions() {
     return Schema.array(PermissionEntitySchema.omit({ roles: true })).optional()
-  },
-  createdAt: CreatedAt,
-  updatedAt: UpdatedAt,
-  deletedAt: DeletedAt
-})
+  }
+}).extend(Schema.EntityFields)
 
 type Role = InferSchema<typeof RoleEntitySchema>
 

@@ -5,7 +5,13 @@ import 'reflect-metadata'
 
 import { DateUtils } from '../date'
 import { ApiUnprocessableEntityException } from '../exception'
-import type { BaseZodType } from '../schema'
+import type {
+  CreatedAtEntitySchema,
+  DeletedAtEntitySchema,
+  InferSchema,
+  UpdatedAtEntitySchema} from '../schema';
+import {
+  type BaseZodType} from '../schema'
 import type { EntityKeys, EntityProperties, MakePartial } from '../types'
 import { UUIDUtils } from '../uuid'
 
@@ -169,9 +175,9 @@ export const BaseEntity = <T>() => {
 
 export interface IEntity {
   readonly id: string
-  readonly createdAt?: Date
-  readonly updatedAt?: Date
-  readonly deletedAt?: Date | null
+  readonly createdAt?: InferSchema<typeof CreatedAtEntitySchema>
+  readonly updatedAt?: InferSchema<typeof UpdatedAtEntitySchema>
+  readonly deletedAt?: InferSchema<typeof DeletedAtEntitySchema>
   toData(): unknown
 }
 

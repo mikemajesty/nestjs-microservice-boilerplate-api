@@ -104,7 +104,7 @@ assertion:
 ```typescript
 await TestUtils.expectZodError(
   () => usecase.execute({} as UserCreateInput, MockUtils.Tracing()),
-  (issues: ZodExceptionIssue[]) => {
+  (issues) => {
     expect(issues).toEqual([
       {
         message: 'Invalid input: expected string, received undefined',

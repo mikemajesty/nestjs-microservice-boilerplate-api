@@ -9,9 +9,43 @@ import { LoggerService } from '@/infra/logger/service'
 import type { SupportedLocale } from './locale'
 import { Locale } from './locale'
 
+export const CreatedAtEntitySchema = z.date().optional()
+export const UpdatedAtEntitySchema = z.date().optional()
+export const DeletedAtEntitySchema = z.date().nullish()
+
 export const Schema = {
   ...z,
-  mock: <T extends z.ZodType>(schema: T) => ZodMockSchema.create(schema)
+
+  /**
+   * Creates a mock data generator for the given schema.
+   *
+   * @example
+   * const user = Schema.mock(UserEntitySchema).generate({ overrides: { name: 'John' } })
+   *
+   * @param schema - Zod schema used to generate the mock data.
+   * @returns A mock generator bound to the schema.
+   */
+  mock: <T extends z.ZodType>(schema: T) => ZodMockSchema.create(schema),
+
+  /**
+   * Lifecycle date fields shared by every entity schema.
+   *
+   * - `createdAt` and `updatedAt`: optional dates.
+   * - `deletedAt`: nullish date, used for soft delete.
+   *
+   * Attach it with `.extend`, so each entity does not redeclare the dates.
+   *
+   * @example
+   * export const UserEntitySchema = Schema.object({
+   *   id: Schema.uuid(),
+   *   name: Schema.string()
+   * }).extend(Schema.EntityFields)
+   */
+  EntityFields: {
+    createdAt: CreatedAtEntitySchema,
+    updatedAt: UpdatedAtEntitySchema,
+    deletedAt: DeletedAtEntitySchema
+  }
 }
 
 const zodLocaleErrors = {

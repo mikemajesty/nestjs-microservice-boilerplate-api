@@ -5,7 +5,7 @@ import type { ClientSession, Connection, Model, PaginateModel } from 'mongoose'
 import type { EntityManager } from 'typeorm'
 import type { z } from 'zod'
 
-import type { IEntity } from './domain'
+import type { IEntity } from './domain/entity'
 
 type Equals<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false
 

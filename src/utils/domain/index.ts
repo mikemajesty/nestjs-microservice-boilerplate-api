@@ -1,3 +1,2 @@
-export * from './entity'
+export { BaseEntity, IEntity } from './entity'
 export * from './value-object'
-
