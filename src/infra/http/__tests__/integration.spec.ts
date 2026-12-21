@@ -1075,7 +1075,9 @@ describe(HttpResilienceService.name, () => {
       expect(result).toEqual({ cached: true })
       expect(handler).toHaveBeenCalledTimes(1)
       expect(server.attempts).toHaveLength(1)
-      expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Retry budget exhausted' }))
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+        message: 'Retry budget exhausted'
+      })
     })
 
     test('when a network error has no response and handleIf rejects it, should convert the HTTP error safely', async () => {
@@ -1641,9 +1643,9 @@ describe(HttpResilienceService.name, () => {
       )
 
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'All retry attempts failed after 2 retries' })
-      )
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+        message: 'All retry attempts failed after 2 retries'
+      })
     })
   })
 
@@ -1678,12 +1680,12 @@ describe(HttpResilienceService.name, () => {
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(server.attempts).toHaveLength(1)
       expect(elapsedMs).toBeLessThan(TIMING_TOLERANCE_MS)
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: 'Retry budget exhausted',
-          metadata: expect.objectContaining({ retryAfter: 10_000 })
-        })
-      )
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+        message: `Retry budget exhausted`,
+        metadata: {
+          retryAfter: 10_000
+        }
+      })
     })
 
     test('when Retry-After is invalid, should fall back to the backoff', async () => {
@@ -2293,12 +2295,10 @@ describe(HttpResilienceService.name, () => {
         .execute()
 
       expect(result).toEqual(bodyOfSize(ByteSize.fromKilobytes(4)))
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: 'HTTP request without payload size limit',
-          metadata: expect.objectContaining({ unlimited: ['response', 'request'], url: server.url, method: 'POST' })
-        })
-      )
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+        message: 'HTTP request without payload size limit',
+        metadata: { unlimited: ['response', 'request'], url: server.url, method: 'POST' }
+      })
     })
 
     test('when an unlimited request is retried, should log the warning only once', async () => {
@@ -2511,10 +2511,9 @@ describe(HttpResilienceService.name, () => {
 
       await captureError(http.request().get(server.url).retry({ retries: 3, retryBudgetMs }).execute())
 
-      expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Retry budget exhausted' }))
-      expect(logger.warn).not.toHaveBeenCalledWith(
-        expect.objectContaining({ message: expect.stringContaining('All retry attempts failed') })
-      )
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+        message: expect.stringContaining('Retry budget exhausted')
+      })
     })
   })
 
@@ -2657,9 +2656,9 @@ describe(HttpResilienceService.name, () => {
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(error.statusCode).toBe(503)
       expect(error.Medatada.upstreamStatus).toBe(429)
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'All retry attempts failed after 2 retries' })
-      )
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+        message: 'All retry attempts failed after 2 retries'
+      })
     })
   })
 

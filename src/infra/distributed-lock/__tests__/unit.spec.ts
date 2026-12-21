@@ -74,6 +74,7 @@ describe(DistributedLockService.name, () => {
 
     await expect(service.tryAcquireLock(input)).rejects.toBe(error)
   })
+
   test('when a lock is available, should acquire it and return its fencing token and release function', async () => {
     cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1')
 
@@ -83,7 +84,8 @@ describe(DistributedLockService.name, () => {
     })
 
     expect(cache.client.eval).toHaveBeenCalledTimes(1)
-    expect(cache.client.eval).toHaveBeenCalledWith(
+    TestUtils.expectToHaveBeenCalledWith(
+      cache.client.eval,
       expect.stringContaining('redis.call("incr", KEYS[2])'),
       2,
       expect.stringMatching(/^distributed-lock:\{[a-f0-9]{64}\}:lock$/),
@@ -179,17 +181,18 @@ describe(DistributedLockService.name, () => {
       expect(cause.Medatada.code).toBe('INVALID_DISTRIBUTED_LOCK_RELEASE_RESULT')
     }
   )
+
   test('when the lock is no longer owned, should warn without throwing during release', async () => {
     cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(0)
     const acquired = await service.tryAcquireLock(input)
 
     await expect(acquired!.release()).resolves.toBeUndefined()
 
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        metadata: expect.objectContaining({ code: 'DISTRIBUTED_LOCK_OWNERSHIP_LOST' })
-      })
-    )
+    TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      metadata: {
+        code: 'DISTRIBUTED_LOCK_OWNERSHIP_LOST'
+      }
+    })
   })
 
   test('when release fails, should log the error without throwing', async () => {
@@ -199,9 +202,10 @@ describe(DistributedLockService.name, () => {
 
     await expect(acquired!.release()).resolves.toBeUndefined()
 
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('Failed to release distributed lock') })
-    )
+    TestUtils.expectToHaveBeenCalledWith(logger.error, {
+      message: expect.stringContaining('Failed to release distributed lock')
+    })
+
     const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
     expect(logged).toBeInstanceOf(ApiInternalServerException)
     expect(logged.Medatada.code).toBe('DISTRIBUTED_LOCK_RELEASE_FAILED')

@@ -2,13 +2,13 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import { Injectable } from '@nestjs/common'
+import { Injectable, OnApplicationShutdown } from '@nestjs/common'
+import { bold, red } from 'colorette'
 import Redis, { ChainableCommander } from 'ioredis'
 
-import type { ErrorType } from '@/infra/logger'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema, WithErrorContext } from '@/utils/decorators'
-import { ApiInternalServerException } from '@/utils/exception'
+import { ApiInternalServerException, toError } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import type { AnyType } from '@/utils/types'
 
@@ -25,7 +25,7 @@ import type { CacheRedisKeyArgument, CacheRedisSetInput, CacheRedisValueArgument
 import { CacheRedisKeyArgumentSchema, CacheRedisSetSchema, CacheRedisValueArgumentSchema } from './types'
 
 @Injectable()
-export class CacheRedisService implements ICacheAdapter<Redis> {
+export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShutdown {
   client!: Redis
 
   constructor(
@@ -74,7 +74,7 @@ export class CacheRedisService implements ICacheAdapter<Redis> {
       const result = await Promise.race([this.client.ping(), timeout])
       return result as string
     } catch (error) {
-      this.logger.error({ ...(error as object), context: `${CacheRedisService.name}.ping` } as ErrorType)
+      this.logger.error(new ApiInternalServerException(toError(error)))
       return 'DOWN'
     } finally {
       if (timer) clearTimeout(timer)
@@ -115,19 +115,21 @@ export class CacheRedisService implements ICacheAdapter<Redis> {
   @WithErrorContext()
   async connect(): Promise<Redis> {
     if (this.client.status !== 'ready') {
-      await new Promise<void>((resolve, reject) => {
-        const onReady = () => {
-          this.client.off('error', onError)
-          resolve()
-        }
-        const onError = (err: Error) => {
-          this.client.off('ready', onReady)
-          reject(err)
-        }
-        this.client.once('ready', onReady)
-        this.client.once('error', onError)
-      })
+      const { promise, resolve, reject } = Promise.withResolvers<void>()
+      const onReady = () => resolve()
+      const onError = (error: Error) => reject(error)
+
+      this.client.once('ready', onReady)
+      this.client.once('error', onError)
+
+      try {
+        await promise
+      } finally {
+        this.client.off('ready', onReady)
+        this.client.off('error', onError)
+      }
     }
+
     this.logger.log('🎯 redis connected!\n')
     return this.client
   }
@@ -204,5 +206,22 @@ export class CacheRedisService implements ICacheAdapter<Redis> {
   @WithErrorContext()
   async eval({ script, keys, args }: CacheEvalInput): Promise<unknown> {
     return this.client.eval(script, keys.length, ...keys, ...args)
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    if (this.client.status === 'end') return
+
+    if (this.client.status !== 'ready') {
+      this.client.disconnect()
+      return
+    }
+
+    try {
+      await this.client.quit()
+      this.logger.log(bold(red('🎯 redis disconnected')))
+    } catch (error) {
+      this.logger.error(new ApiInternalServerException(toError(error)))
+      this.client.disconnect()
+    }
   }
 }

@@ -7,9 +7,10 @@ import type { Provider } from '@nestjs/common'
 
 import type { BaseException } from '@/utils/exception'
 import { ApiBadRequestException } from '@/utils/exception'
-import { type ZodExceptionIssue,ZodExceptionType } from '@/utils/schema'
+import { type ZodExceptionIssue, ZodExceptionType } from '@/utils/schema'
 
-import type { AnyType } from '../types'
+import { ObjectUtils } from '../object'
+import type { AnyType, DeepPartial } from '../types'
 
 const isZodExceptionIssue = (value: unknown): value is ZodExceptionIssue => {
   return (
@@ -39,7 +40,13 @@ type ZodExceptionAssertionIssue = {
   path: ZodExceptionIssue['path'][number] | undefined
 }
 
+type PartialArgs<A extends unknown[]> = { [K in keyof A]: DeepPartial<A[K]> }
+
 export class TestUtils {
+  static expectToHaveBeenCalledWith<F extends MockAnyFunction>(mock: F, ...expected: PartialArgs<Parameters<F>>): void {
+    expect(mock).toHaveBeenCalledWith(...expected.map(deepContaining))
+  }
+
   static getMockCalls<T>(mock: T) {
     return <K extends MethodKeys<T>>(method: K) =>
       new MockCalls<Extract<T[K], MockAnyFunction>>(
@@ -184,6 +191,7 @@ class MockCalls<T extends MockAnyFunction> {
   }
 
   last() {
+    if (!this.calls.length) throw new Error('Mock was never called')
     return this.order(this.calls.length)
   }
 
@@ -194,4 +202,12 @@ class MockCalls<T extends MockAnyFunction> {
   all() {
     return this.calls
   }
+}
+
+const deepContaining = (value: unknown): unknown => {
+  if (!ObjectUtils.isPlainObject(value)) return value
+
+  return expect.objectContaining(
+    Object.fromEntries(Object.entries(value as object).map(([key, item]) => [key, deepContaining(item)]))
+  )
 }

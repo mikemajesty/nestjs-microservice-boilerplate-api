@@ -4,7 +4,7 @@
  */
 import { Module } from '@nestjs/common'
 import { MongooseModule } from '@nestjs/mongoose'
-import { yellow } from 'colorette'
+import { bold, red, yellow } from 'colorette'
 import { Connection } from 'mongoose'
 
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
@@ -53,15 +53,7 @@ import { MongoService } from './service'
               logger.log('🎯 mongo connected successfully!')
             }
             connection.on('disconnected', () => {
-              logger.error(
-                new ApiInternalServerException({
-                  message: 'mongo disconnected!',
-                  metadata: {
-                    context: 'MongoConnection',
-                    code: 'MONGO_DISCONNECTED'
-                  }
-                })
-              )
+              logger.log(bold(red('🎯 mongo disconnected')))
             })
             connection.on('reconnected', () => {
               logger.log(yellow('mongo reconnected!\n'))

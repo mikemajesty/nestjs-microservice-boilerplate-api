@@ -183,6 +183,6 @@ describe(ResetPasswordConfirmUsecase.name, () => {
     const saved = TestUtils.getMockCalls<IUserRepository>(userRepository)(`create`).first().params(0)
     expect(saved.password.password).not.toBe(input.password)
     await expect(PasswordUtils.compare(input.password, saved.password.password)).resolves.toBe(true)
-    expect(session.revokeAll).toHaveBeenCalledWith(storedUser.id)
+    TestUtils.expectToHaveBeenCalledWith(session.revokeAll, storedUser.id)
   })
 })

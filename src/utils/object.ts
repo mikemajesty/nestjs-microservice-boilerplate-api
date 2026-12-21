@@ -1,8 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/object.md
  */
-import type { AnyFunction} from './types';
-import { type AnyType, type DeepNullable } from './types'
+import type { AnyFunction, DeepPartial } from './types'
+import { type AnyType } from './types'
 
 export class ObjectUtils {
   /**
@@ -37,7 +37,7 @@ export class ObjectUtils {
     obj: T | null | undefined,
     selector: (obj: DeepRequired<T>) => NotFunction<R>,
     defaultValue: NotFunction<Partial<R>> | NotFunction<R>
-  ): NotFunction<DeepNullable<R>>
+  ): NotFunction<DeepPartial<R>>
   static reach<T extends object, R>(
     obj: T | null | undefined,
     selector: (obj: DeepRequired<T>) => NotFunction<R>

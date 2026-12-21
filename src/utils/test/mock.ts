@@ -151,7 +151,6 @@ export class MockInfraUtils {
   static Database = (input?: MockPartialInput<IDatabaseAdapter>): jest.Mocked<IDatabaseAdapter> => {
     const mock: IDatabaseAdapter = {
       getConnection: TestUtils.mockImplementation(),
-      getDatabase: TestUtils.mockImplementation(),
       ...input
     }
 

@@ -7,7 +7,7 @@ import type { MongooseModuleOptions } from '@nestjs/mongoose'
 import type { IDatabaseAdapter } from '../adapter'
 import type { ConnectionType } from '../types'
 
-export class MongoService implements Partial<IDatabaseAdapter> {
+export class MongoService implements IDatabaseAdapter {
   getConnection<TOpt = MongooseModuleOptions>({ URI }: ConnectionType): TOpt {
     return {
       uri: URI

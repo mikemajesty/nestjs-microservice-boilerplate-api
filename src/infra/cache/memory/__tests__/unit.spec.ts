@@ -5,7 +5,7 @@
  */
 import { ApiBadRequestException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, TestUtils } from '@/utils/test'
+import { TestUtils } from '@/utils/test'
 
 import { CacheMemoryService } from '../service'
 import { CacheMemoryConnectConfigSchema, CacheMemorySetConfigSchema, CacheMemorySetSchema } from '../types'
@@ -14,7 +14,7 @@ describe(CacheMemoryService.name, () => {
   let service: CacheMemoryService
 
   beforeEach(() => {
-    service = new CacheMemoryService(MockInfraUtils.Logger())
+    service = new CacheMemoryService()
     service.connect()
   })
 

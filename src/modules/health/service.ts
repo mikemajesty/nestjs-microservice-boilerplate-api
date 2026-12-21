@@ -74,6 +74,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
   private gc: GcOutput = HealthService.emptyGc()
   private windowStartedAt = performance.now()
   private cpuBaseline = process.cpuUsage()
+  private readonly MEMORY_WARN_PERCENT = 80
 
   constructor(
     private readonly logger: ILoggerAdapter,
@@ -147,6 +148,11 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     const constrained = process.constrainedMemory()
     const limit = constrained > 0 && constrained < Number.MAX_SAFE_INTEGER ? constrained : null
 
+    const heapPercent = round((heapStats.used_heap_size / heapStats.heap_size_limit) * 100)
+    const rssPercent = limit === null ? null : round((processMemory.rss / limit) * 100)
+
+    this.warnHighMemory(heapPercent, rssPercent)
+
     return {
       process: {
         usedRam: toMb(processMemory.rss),
@@ -162,7 +168,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       },
       container: {
         limit: limit === null ? null : toMb(limit),
-        rssPercent: limit === null ? null : round((processMemory.rss / limit) * 100)
+        rssPercent
       },
       heapSpaces: v8.getHeapSpaceStatistics().map<HeapSpaceOutput>((space) => ({
         name: space.space_name,
@@ -498,6 +504,17 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
   private static emptyGc(): GcOutput {
     return { count: 0, minor: 0, major: 0, totalPauseMs: 0, maxPauseMs: 0 }
+  }
+
+  private warnHighMemory(heapPercent: number, rssPercent: number | null): void {
+    const isHigh = heapPercent >= this.MEMORY_WARN_PERCENT || (rssPercent ?? 0) >= this.MEMORY_WARN_PERCENT
+
+    if (!isHigh) return
+
+    this.logger.warn({
+      message: `⚠️ High memory usage - heap: ${heapPercent}%, container: ${rssPercent ?? 'n/a'}%`,
+      metadata: { context: this.constructor.name }
+    })
   }
 }
 

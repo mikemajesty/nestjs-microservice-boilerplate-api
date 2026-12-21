@@ -13,7 +13,7 @@ const config: Config.InitialOptions = {
       '@swc/jest',
       {
         jsc: {
-          target: 'es2022',
+          target: 'es2024',
           parser: {
             syntax: 'typescript',
             decorators: true,

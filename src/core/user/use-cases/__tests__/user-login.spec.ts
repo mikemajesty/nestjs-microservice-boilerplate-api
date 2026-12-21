@@ -114,6 +114,6 @@ describe(LoginUsecase.name, () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute(input)).resolves.toEqual(tokens)
-    expect(session.start).toHaveBeenCalledWith(expect.objectContaining({ id: user.id }))
+    TestUtils.expectToHaveBeenCalledWith(session.start, { id: user.id })
   })
 })

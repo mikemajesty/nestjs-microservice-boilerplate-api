@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/tracing.md
  */
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage } from 'node:http'
 import { ClientRequest } from 'node:http'
 
 import type { Span } from '@opentelemetry/api'
@@ -12,9 +12,11 @@ import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
 import { MongoDBInstrumentation } from '@opentelemetry/instrumentation-mongodb'
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg'
 import { RedisInstrumentation } from '@opentelemetry/instrumentation-redis'
+import { RuntimeNodeInstrumentation } from '@opentelemetry/instrumentation-runtime-node'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import type { NodeSDKConfiguration } from '@opentelemetry/sdk-node'
 import { NodeSDK } from '@opentelemetry/sdk-node'
+import { bold, red } from 'colorette'
 import { ServerResponse } from 'http'
 
 import { LoggerService } from '@/infra/logger/service'
@@ -54,17 +56,15 @@ const writeHeader = (request: IncomingMessage | ClientRequest, headerName: strin
   request.headers[headerName] = value
 }
 
-/** Low-cardinality span name: never include span IDs, query strings or other per-request values. */
+const normalizePath = (url = '/'): string => generalizePath(url.split('?')[0]) || '/'
+
 const buildSpanName = (request: IncomingMessage | ClientRequest): string => {
   if (request instanceof ClientRequest) {
-    const protocol = request.protocol || 'http:'
-    const host = request.host || 'unknown-host'
-    const path = generalizePath(request.path.split('?')[0]) || '/'
-    return `${request.method} ${protocol}//${host}${path}`
+    const { method, protocol, host, path } = request
+    return `${method} ${protocol}//${host}${normalizePath(path)}`
   }
 
-  const path = generalizePath(request.url?.split('?')[0] ?? '/') || '/'
-  return `${request.method ?? 'GET'} ${path}`
+  return `${request.method ?? 'GET'} ${normalizePath(request.url)}`
 }
 
 const httpInstrumentation = new HttpInstrumentation({
@@ -124,7 +124,13 @@ const pgInstrumentation = new PgInstrumentation({
 const sdkConfig: Partial<NodeSDKConfiguration> = {
   traceExporter: new OTLPTraceExporter({ timeoutMillis: 30000 }),
   metricReaders: [metricReader],
-  instrumentations: [httpInstrumentation, redisInstrumentation, mongodbInstrumentation, pgInstrumentation],
+  instrumentations: [
+    httpInstrumentation,
+    redisInstrumentation,
+    mongodbInstrumentation,
+    pgInstrumentation,
+    new RuntimeNodeInstrumentation()
+  ],
   serviceName: name
 }
 
@@ -152,10 +158,6 @@ const start = (): void => {
   }
 }
 
-/**
- * Flushes and stops tracing. Call it from the application shutdown lifecycle
- * (e.g. `onApplicationShutdown`), so it runs after in-flight requests finish.
- */
 export const shutdown = async (): Promise<void> => {
   if (!isInitialized) {
     logger.warn({ message: 'Tracing not initialized, skipping shutdown' })
@@ -165,7 +167,7 @@ export const shutdown = async (): Promise<void> => {
   try {
     await sdk.shutdown()
     isInitialized = false
-    logger.log('✅ Tracing terminated gracefully')
+    logger.log(bold(red('🎯 tracing disconnected')))
   } catch (error) {
     logger.error(
       new ApiInternalServerException({
@@ -180,11 +182,8 @@ export const shutdown = async (): Promise<void> => {
 start()
 
 const getOriginRequest = (response: IncomingMessage | ServerResponse): IncomingMessage | ClientRequest | undefined => {
-  // Server side: the response exposes the incoming request.
   if (response instanceof ServerResponse) return response.req
 
-  // Client side: the response is an IncomingMessage. Node sets `req` at runtime but doesn't type it,
-  // so read it through a guarded lookup instead of a cast.
   const origin = Reflect.get(response, 'req')
   return origin instanceof ClientRequest ? origin : undefined
 }

@@ -191,7 +191,8 @@ describe(UserController.name, () => {
       .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
       .send({})
       .expect(ApiUnauthorizedException.STATUS)
-    expect(sessionAdapter.isActive).toHaveBeenCalledWith({
+
+    TestUtils.expectToHaveBeenCalledWith(sessionAdapter.isActive, {
       userId: userFixture.entity.id,
       sessionId: TestEnd2EndUtils.SESSION_ID
     })

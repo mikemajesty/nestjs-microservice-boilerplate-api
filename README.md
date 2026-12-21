@@ -839,7 +839,7 @@ new RolePermissionValueObject({ action: 'read', resource: 'cat' }).equals(
 3. **Equality by value** — `equals(other)` returns `true` when both instances are of the same class and have deeply equal data
 4. **Immutability** — `freeze()` calls `Object.freeze(this)`. Call it at the end of the constructor.
 
-> **Important:** declare Value Object properties with `declare readonly prop: Type`, never `prop!: Type`. Since ES2022, class fields are part of JavaScript and SWC compiles them with these standard semantics by default (`useDefineForClassFields`, regardless of `target`), so a `prop!:` field is re-initialized to `undefined` after `super()` returns, wiping the values that `BaseValueObject` just assigned. Entities don't have this problem because they call `this.validate()` after `super()`.
+> **Important:** declare Value Object properties with `declare readonly prop: Type`, never `prop!: Type`. Since es2024, class fields are part of JavaScript and SWC compiles them with these standard semantics by default (`useDefineForClassFields`, regardless of `target`), so a `prop!:` field is re-initialized to `undefined` after `super()` returns, wiping the values that `BaseValueObject` just assigned. Entities don't have this problem because they call `this.validate()` after `super()`.
 
 **Constructor pattern:**
 

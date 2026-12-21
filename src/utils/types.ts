@@ -5,8 +5,6 @@ import type { ClientSession, Connection, Model, PaginateModel } from 'mongoose'
 import type { EntityManager } from 'typeorm'
 import type { z } from 'zod'
 
-import type { IEntity } from './domain/entity'
-
 type Equals<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false
 
 type NonUndefined<T> = Exclude<T, undefined>
@@ -21,12 +19,6 @@ export type ZodInferSchema<T extends object> = {
 export type EntityPartialKeys<T> = {
   [P in keyof T as P extends '_schema' ? never : T[P] extends AnyFunction ? never : P]?: T[P]
 }
-
-export type EntityProperties<T> = {
-  [K in keyof T as T[K] extends IEntity ? K : never]: T[K]
-}
-
-export type DeepNullable<T> = T extends object ? { [K in keyof T]?: DeepNullable<T[K]> } : T
 
 export type ArrayKeys<T> = {
   [K in keyof T as T[K] extends readonly unknown[] ? K : never]: T[K]
@@ -46,11 +38,6 @@ export interface IPostgresSchema {
 export type AnyType = any
 
 export type AnyFunction = Function
-
-export type ConditionalDispatch<K extends PropertyKey, R = unknown> = {
-  condition: K
-  execute: () => R
-}
 
 export type DatabaseTransaction = EntityManager | ClientSession
 

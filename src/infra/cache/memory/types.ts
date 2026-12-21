@@ -19,7 +19,6 @@ export const CacheMemorySetSchema = Schema.object({
   config: CacheMemorySetConfigSchema.optional()
 }).strict()
 
-/** Supported node-cache options for direct CacheMemoryService configuration. */
 export const CacheMemoryConnectConfigSchema = Schema.object({
   forceString: Schema.boolean().optional(),
   objectValueSize: Schema.number().nonnegative().optional(),

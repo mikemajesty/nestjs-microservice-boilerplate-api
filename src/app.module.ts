@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common'
+import { Module, OnApplicationShutdown } from '@nestjs/common'
 
 import { InfraModule } from '@/infra/module'
 import { CatModule } from '@/modules/cat/module'
@@ -14,7 +14,7 @@ import { AlertModule } from './modules/alert/module'
 import { PermissionModule } from './modules/permission/module'
 import { ResetPasswordModule } from './modules/reset-password/module'
 import { RoleModule } from './modules/role/module'
-
+import { shutdown as shutdownTracing } from './utils/tracing'
 @Module({
   imports: [
     InfraModule,
@@ -32,4 +32,8 @@ import { RoleModule } from './modules/role/module'
     InterceptorsModule
   ]
 })
-export class AppModule {}
+export class AppModule implements OnApplicationShutdown {
+  async onApplicationShutdown(): Promise<void> {
+    await shutdownTracing().catch(() => {})
+  }
+}

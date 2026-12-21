@@ -5,7 +5,6 @@
 import { Injectable } from '@nestjs/common'
 import NodeCache from 'node-cache'
 
-import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema } from '@/utils/decorators'
 import { ApiNotImplementedException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
@@ -28,8 +27,6 @@ import { CacheMemoryConnectConfigSchema, CacheMemorySetSchema } from './types'
 export class CacheMemoryService implements ICacheAdapter<NodeCache> {
   client!: NodeCache
 
-  constructor(private readonly logger: ILoggerAdapter) {}
-
   @ValidateSchema(CacheKeyArgumentSchema)
   getTtl(key: CacheKeyArgument): number | undefined {
     const expiresAt = this.client.getTtl(this.toMemoryKey(key))
@@ -41,7 +38,6 @@ export class CacheMemoryService implements ICacheAdapter<NodeCache> {
   connect(config?: CacheMemoryConnectConfigInput): NodeCache {
     const options = config === undefined ? { stdTTL: 3600, checkperiod: 3600 } : config
     this.client = new NodeCache(options)
-    this.logger.log('🎯 cacheMemory connected!')
     return this.client
   }
 

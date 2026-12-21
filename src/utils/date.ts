@@ -48,14 +48,7 @@ export class DateUtils {
   }
 
   static toDate(value: InstantInput): Date {
-    const date = new Date(this.toInstant(value).epochMilliseconds)
-    if (Number.isNaN(date.getTime())) {
-      throw new ApiInternalServerException({
-        message: 'Instant is outside the JavaScript Date range.',
-        metadata: { code: 'DATE_OUT_OF_RANGE' }
-      })
-    }
-    return date
+    return new Date(this.toInstant(value).epochMilliseconds)
   }
 
   static toEpochMilliseconds(value: InstantInput): number {

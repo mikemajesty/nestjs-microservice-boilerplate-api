@@ -106,18 +106,15 @@ describe(LoginController.name, () => {
       })
       await waitForLog('info', 'Google OAuth circuit breaker closed')
 
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: 'Google OAuth circuit breaker opened',
-          metadata: expect.objectContaining({ name: 'google-oauth', from: 'closed', to: 'open' })
-        })
-      )
-      expect(logger.info).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: 'Google OAuth circuit breaker closed',
-          metadata: expect.objectContaining({ name: 'google-oauth', from: 'half-open', to: 'closed' })
-        })
-      )
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+        message: 'Google OAuth circuit breaker opened',
+        metadata: { name: 'google-oauth', from: 'closed', to: 'open' }
+      })
+
+      TestUtils.expectToHaveBeenCalledWith(logger.info, {
+        message: 'Google OAuth circuit breaker closed',
+        metadata: { name: 'google-oauth', from: 'half-open', to: 'closed' }
+      })
       expect(circuitBreakerServer.attempts).toHaveLength(2)
     })
   })

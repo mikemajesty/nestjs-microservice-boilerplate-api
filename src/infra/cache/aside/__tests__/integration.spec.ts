@@ -111,7 +111,7 @@ describe(CacheAsideService.name, () => {
     )
 
     await expect(service.readThroughMany(keys, loader, { ttlSeconds })).resolves.toEqual([first, second, first])
-    expect(loader).toHaveBeenCalledWith([keys[0], keys[1]])
+    TestUtils.expectToHaveBeenCalledWith(loader, [keys[0], keys[1]])
     expect(await redis().mget(keys[0], keys[1])).toEqual([JSON.stringify(first), JSON.stringify(second)])
   })
   test('when a real value equals the null sentinel, should cache and return the value rather than null', async () => {
@@ -143,7 +143,8 @@ describe(CacheAsideService.name, () => {
       cachedThird
     ])
 
-    expect(loader).toHaveBeenCalledWith([keys[1]])
+    TestUtils.expectToHaveBeenCalledWith(loader, [keys[1]])
+
     expect(await redis().mget(...keys)).toEqual([
       JSON.stringify(cachedFirst),
       JSON.stringify(loadedSecond),
@@ -223,7 +224,7 @@ describe(CacheAsideService.name, () => {
 
     await expect(service.readThroughMany(keys, loader, { ttlSeconds })).resolves.toEqual([cached, null, reloaded])
 
-    expect(loader).toHaveBeenCalledWith([keys[2]])
+    TestUtils.expectToHaveBeenCalledWith(loader, [keys[2]])
     expect(await redis().mget(...keys)).toEqual([
       JSON.stringify(cached),
       JSON.stringify(NULL_SENTINEL),

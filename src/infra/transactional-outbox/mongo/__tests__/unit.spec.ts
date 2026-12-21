@@ -256,7 +256,11 @@ describe(TransactionalOutboxUtils.name, () => {
     } as const
 
     expect(() => TransactionalOutboxUtils.emitEvent(event, logger, payload)).not.toThrow()
-    expect(event.emit).toHaveBeenCalledWith({ event: payload.type, payload })
+
+    TestUtils.expectToHaveBeenCalledWith(event.emit, {
+      event: payload.type,
+      payload
+    })
     expect(logger.warn).not.toHaveBeenCalled()
   })
 
@@ -277,7 +281,8 @@ describe(TransactionalOutboxUtils.name, () => {
     } as const
 
     expect(() => TransactionalOutboxUtils.emitEvent(event, logger, payload)).not.toThrow()
-    expect(logger.warn).toHaveBeenCalledWith({
+
+    TestUtils.expectToHaveBeenCalledWith(logger.warn, {
       message: `error on emit event: ${payload.type}`,
       metadata: { cause, code: 'OUTBOX_EMIT_EVENT_FAILED' }
     })
@@ -351,17 +356,10 @@ describe('TransactionalOutboxMongoRepository dependency failures', () => {
 
     await expect(repository.claimPending({ limit: 1, leaseSeconds: 30 })).rejects.toBe(failure)
     expect(endSession).toHaveBeenCalledTimes(1)
-    expect(logger.debug).toHaveBeenCalledWith(
-      expect.objectContaining({
-        metadata: expect.objectContaining({
-          code: 'MONGO_OUTBOX_CLAIM_BATCH_FINISHED',
-          retries: 0,
-          requested: 1,
-          claimed: 0,
-          committed: false
-        })
-      })
-    )
+
+    TestUtils.expectToHaveBeenCalledWith(logger.debug, {
+      metadata: { code: 'MONGO_OUTBOX_CLAIM_BATCH_FINISHED', retries: 0, requested: 1, claimed: 0, committed: false }
+    })
   })
 })
 

@@ -6,15 +6,7 @@ import { SortEnum } from './sort'
 
 export class CollectionUtils {
   static groupBy<T, K extends keyof T>(arr: Maybe<readonly T[]>, key: K): Map<T[K], T[]> {
-    const result = new Map<T[K], T[]>()
-
-    for (const item of arr ?? []) {
-      const group = result.get(item[key])
-      if (group) group.push(item)
-      else result.set(item[key], [item])
-    }
-
-    return result
+    return Map.groupBy(arr ?? [], (item) => item[key])
   }
 
   static maxBy<T>(arr: Maybe<readonly T[]>, key: KeysOfType<T, NumericInput>): T | null {

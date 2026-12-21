@@ -7,7 +7,7 @@ import { DateUtils } from '../date'
 import { ApiUnprocessableEntityException } from '../exception'
 import type { CreatedAtEntitySchema, DeletedAtEntitySchema, InferSchema, UpdatedAtEntitySchema } from '../schema'
 import { type BaseZodType } from '../schema'
-import type { EntityPartialKeys, EntityProperties } from '../types'
+import type { EntityPartialKeys } from '../types'
 import { UUIDUtils } from '../uuid'
 
 const normalizeID = (entity: { _id?: string; id?: string }) => {
@@ -121,8 +121,8 @@ export const BaseEntity = <T>() => {
     }
 
     setInChildEntity<
-      K extends keyof EntityProperties<T>,
-      E extends EntityProperties<T>[K] & IEntity,
+      K extends keyof EntityPartialKeys<T>,
+      E extends EntityPartialKeys<T>[K] & IEntity,
       P extends keyof EntityPartialKeys<E> = keyof EntityPartialKeys<E>
     >(key: K, property: P, value: EntityPartialKeys<E>[P] | undefined | null): this {
       const current = this[key] as E

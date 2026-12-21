@@ -13,7 +13,7 @@ import { NestFactory } from '@nestjs/core'
 import { FastifyAdapter } from '@nestjs/platform-fastify'
 import { metrics } from '@opentelemetry/api'
 import { bold } from 'colorette'
-import type { FastifyReply, FastifyRequest, HookHandlerDoneFunction } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest, HookHandlerDoneFunction } from 'fastify'
 import fs from 'fs'
 import yaml from 'js-yaml'
 import path from 'path'
@@ -25,12 +25,15 @@ import { ByteSize } from '@/utils/byte-size'
 
 import { name, version } from '../package.json'
 import { AppModule } from './app.module'
-import type { ErrorType } from './infra/logger'
 import { EnvEnum } from './infra/secrets/types'
+import { GracefulCrashUtils } from './utils/graceful-crash'
 import { Locale } from './utils/locale'
+import { PasswordUtils } from './utils/password'
 import { type AppFastifyRequest, ensureTraceId, TRACEID_HEADER } from './utils/request'
 import { RequestContextStore } from './utils/request/context'
 import { initI18n } from './utils/schema'
+
+const gracefulCrash = new GracefulCrashUtils().register()
 
 async function bootstrap() {
   const app = await NestFactory.create(
@@ -39,17 +42,15 @@ async function bootstrap() {
       bodyLimit: ByteSize.fromMegabytes(10)
     }),
     {
-      routeConflictPolicy: {
-        duplicate: 'error',
-        shadow: 'warn'
-      },
+      abortOnError: false,
+      routeConflictPolicy: { duplicate: 'error', shadow: 'warn' },
       routeResolutionStrategy: 'specificity',
-      bufferLogs: true,
-      cors: true
+      bufferLogs: true
     }
   )
 
   const loggerService = app.get(ILoggerAdapter)
+  gracefulCrash.attach(app, loggerService)
 
   loggerService.setApplication(name)
   app.useLogger(loggerService)
@@ -70,130 +71,23 @@ async function bootstrap() {
   })
 
   app.enableShutdownHooks()
+  app.enableVersioning({ type: VersioningType.URI })
 
   await initI18n('en-US')
 
-  const fastify = app.getHttpAdapter().getInstance()
-  const meter = metrics.getMeter(name, version)
-  const requestCounter = meter.createCounter('http_server_requests_count', {
-    description: 'Total HTTP requests',
-    unit: 'requests'
-  })
-  const requestDuration = meter.createHistogram('http_server_requests_duration', {
-    description: 'Duration of HTTP requests',
-    unit: 'ms'
-  })
-  const activeRequests = meter.createUpDownCounter('http_server_requests_active', {
-    description: 'Number of active HTTP requests',
-    unit: 'requests'
+  const secret = app.get(ISecretsAdapter)
+
+  app.enableCors({
+    origin: secret.IS_PRODUCTION ? secret.CORS_ORIGINS : true
   })
 
-  const requestStartTimes = new WeakMap<object, bigint>()
+  const fastify = app.getHttpAdapter().getInstance() as FastifyInstance
 
-  const debugRoute = () => {
-    return `/.well-known/appspecific/com.chrome.devtools.json`
-  }
-  const isSkippedRoute = (url: string | undefined): boolean => {
-    const isSkipped = ['/api-docs', '/health', debugRoute()].some((route) => url?.startsWith(route))
-    if (isSkipped) {
-      return true
-    }
-
-    return url === `/`
-  }
-
-  const isNoContentRoute = (url: string | undefined): boolean => {
-    const isNoContent = ['/favicon.ico', debugRoute()].some((route) => url?.startsWith(route))
-    return isNoContent
-  }
-
-  fastify.addHook(
-    'onRequest',
-    (request: FastifyRequest<{ Querystring: LanguageQuery }>, reply: FastifyReply, done: HookHandlerDoneFunction) => {
-      if (isNoContentRoute(request.raw.url)) {
-        reply.status(204).send()
-        return done()
-      }
-
-      if (isSkippedRoute(request.raw.url)) {
-        return done()
-      }
-
-      const traceId = ensureTraceId(request as AppFastifyRequest)
-      const requestContext = { [TRACEID_HEADER]: traceId, authorization: request.headers.authorization }
-
-      reply.header('X-Trace-Id', traceId)
-
-      Locale.runRequest(request, () => RequestContextStore.run(requestContext, done))
-    }
-  )
-
-  fastify.addHook('onRequest', (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction) => {
-    if (isNoContentRoute(request.raw.url)) {
-      reply.status(204).send()
-      return done()
-    }
-
-    if (isSkippedRoute(request.raw.url)) {
-      return done()
-    }
-    const route = request.routeOptions?.url
-    if (!route) {
-      return done()
-    }
-
-    requestStartTimes.set(request, process.hrtime.bigint())
-
-    activeRequests.add(1, { 'http.method': request.method, 'http.route': route })
-    done()
-  })
-
-  fastify.addHook('onResponse', (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction) => {
-    if (isSkippedRoute(request.raw.url)) {
-      return done()
-    }
-
-    const route = request.routeOptions?.url
-
-    if (!route) {
-      return done()
-    }
-
-    const startTime = requestStartTimes.get(request)
-    if (!startTime) {
-      return done()
-    }
-
-    const statusCode = Number(reply.statusCode) || 500
-    const labels = {
-      'http.method': request.method,
-      'http.route': route,
-      'http.status_code': statusCode,
-      'http.status_class': `${Math.floor(statusCode / 100)}xx`
-    }
-
-    requestCounter.add(1, labels)
-    requestDuration.record(Number(process.hrtime.bigint() - startTime) / 1_000_000, labels)
-    requestStartTimes.delete(request)
-    activeRequests.add(-1, { 'http.method': request.method, 'http.route': route })
-    done()
-  })
-
-  const {
-    ENV,
-    MONGO: { MONGO_URL, MONGO_EXPRESS_URL },
-    POSTGRES: { POSTGRES_URL, POSTGRES_PGADMIN_URL },
-    PORT,
-    HOST,
-    ZIPKIN_URL,
-    PROMETHUES_URL,
-    GRAFANA_URL,
-    IS_PRODUCTION
-  } = app.get(ISecretsAdapter)
+  setupRequestHooks(fastify)
 
   const styleSrc = {
     [EnvEnum.PRD]: [`'self'`]
-  }[ENV] ?? [`'self'`, `'unsafe-inline'`]
+  }[secret.ENV] ?? [`'self'`, `'unsafe-inline'`]
 
   await fastify.register(fastifyHelmet, {
     contentSecurityPolicy: {
@@ -218,21 +112,8 @@ async function bootstrap() {
     threshold: ByteSize.fromKilobytes(1)
   })
 
-  app.enableVersioning({ type: VersioningType.URI })
-
-  process.on('uncaughtException', (error) => {
-    loggerService.error(error as ErrorType)
-    process.exit(1)
-  })
-
-  process.on('unhandledRejection', (error) => {
-    loggerService.error(error as ErrorType)
-    process.exit(1)
-  })
-
-  if (!IS_PRODUCTION) {
+  if (!secret.IS_PRODUCTION) {
     try {
-      // Generated by TypeSpec as OpenAPI 3; `yaml.load` returns `unknown`.
       const swaggerDocument = yaml.load(
         fs.readFileSync(path.join(__dirname, '../api-spec/tsp-output/@typespec/openapi3/openapi.api.1.0.yaml'), 'utf8')
       ) as StaticDocumentSpec['document']
@@ -254,27 +135,132 @@ async function bootstrap() {
     } catch (error) {
       loggerService.warn({ message: 'Failed to load Swagger documentation', metadata: { cause: error } })
     }
+
+    logInfraUrls(loggerService, secret)
   }
 
-  loggerService.log(`🔵 Postgres listening at ${bold(POSTGRES_URL)}`)
-  loggerService.log(
-    `🔶 PgAdmin listening at ${bold(POSTGRES_PGADMIN_URL)} user: ${bold('pgadmin@gmail.com')} password: ${bold('PgAdmin2019!')}`
-  )
-  loggerService.log(`🔵 Mongo listening at ${bold(MONGO_URL)}`)
-  loggerService.log(
-    `🔶 Mongo express listening at ${bold(MONGO_EXPRESS_URL)} user: ${bold('admin')} password: ${bold('pass')}\n`
-  )
-  loggerService.log(`⚪ Grafana[${bold('Graphs')}] listening at ${bold(GRAFANA_URL)}`)
-  loggerService.log(`⚪ Zipkin[${bold('Tracing')}] listening at ${bold(ZIPKIN_URL)}`)
-  loggerService.log(`⚪ Promethues[${bold('Metrics')}] listening at ${bold(PROMETHUES_URL)}\n`)
-
-  await app.listen(PORT, '0.0.0.0', () => {
-    loggerService.log(`🟢 ${name} listening at ${bold(PORT)} on ${bold(ENV?.toUpperCase())} 🟢`)
-    if (!IS_PRODUCTION) loggerService.log(`🟢 Swagger listening at ${bold(`${HOST}/api-docs`)} 🟢`)
+  await app.listen(secret.PORT, '0.0.0.0', () => {
+    loggerService.log(`🟢 ${name} listening at ${bold(secret.PORT)} on ${bold(secret.ENV?.toUpperCase())} 🟢`)
+    if (!secret.IS_PRODUCTION) loggerService.log(`🟢 Swagger listening at ${bold(`${secret.HOST}/api-docs`)} 🟢`)
   })
 }
 
-void bootstrap()
+bootstrap().catch(gracefulCrash.handle)
+
+const DEVTOOLS_ROUTE = '/.well-known/appspecific/com.chrome.devtools.json'
+
+const getPathname = (url: string | undefined): string => (url ?? '').split('?')[0]
+
+const isNoContentRoute = (url: string | undefined): boolean => {
+  const pathname = getPathname(url)
+  return pathname === '/favicon.ico' || pathname === DEVTOOLS_ROUTE
+}
+
+const isSkippedRoute = (url: string | undefined): boolean => {
+  const pathname = getPathname(url)
+
+  return (
+    pathname === '/' || pathname === '/health' || pathname.startsWith('/health/') || pathname.startsWith('/api-docs')
+  )
+}
+
+const setupRequestHooks = (fastify: FastifyInstance) => {
+  const meter = metrics.getMeter(name, version)
+
+  const requestCounter = meter.createCounter('http_server_requests_count', {
+    description: 'Total HTTP requests',
+    unit: 'requests'
+  })
+  const requestDuration = meter.createHistogram('http_server_requests_duration', {
+    description: 'Duration of HTTP requests',
+    unit: 'ms'
+  })
+  const activeRequests = meter.createUpDownCounter('http_server_requests_active', {
+    description: 'Number of active HTTP requests',
+    unit: 'requests'
+  })
+
+  const metricsState = new WeakMap<object, RequestMetricsState>()
+
+  fastify.addHook(
+    'onRequest',
+    (request: FastifyRequest<{ Querystring: LanguageQuery }>, reply: FastifyReply, done: HookHandlerDoneFunction) => {
+      const url = request.raw.url
+
+      if (isNoContentRoute(url)) {
+        void reply.status(204).send()
+        return
+      }
+
+      if (isSkippedRoute(url)) {
+        return done()
+      }
+
+      const route = request.routeOptions?.url
+      if (route) {
+        metricsState.set(request, { startTime: process.hrtime.bigint(), route })
+        activeRequests.add(1, { 'http.method': request.method, 'http.route': route })
+      }
+
+      const traceId = ensureTraceId(request as AppFastifyRequest)
+      const requestContext = { [TRACEID_HEADER]: traceId, authorization: request.headers.authorization }
+
+      reply.header('X-Trace-Id', traceId)
+
+      Locale.runRequest(request, () => RequestContextStore.run(requestContext, done))
+    }
+  )
+
+  fastify.addHook('onResponse', (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction) => {
+    const state = metricsState.get(request)
+    if (!state) {
+      return done()
+    }
+
+    metricsState.delete(request)
+
+    const statusCode = reply.statusCode
+    const labels = {
+      'http.method': request.method,
+      'http.route': state.route,
+      'http.status_code': statusCode,
+      'http.status_class': `${Math.floor(statusCode / 100)}xx`
+    }
+
+    requestCounter.add(1, labels)
+    requestDuration.record(Number(process.hrtime.bigint() - state.startTime) / 1_000_000, labels)
+    activeRequests.add(-1, { 'http.method': request.method, 'http.route': state.route })
+    done()
+  })
+
+  fastify.addHook('onRequestAbort', (request: FastifyRequest, done: HookHandlerDoneFunction) => {
+    const state = metricsState.get(request)
+    if (state) {
+      metricsState.delete(request)
+      activeRequests.add(-1, { 'http.method': request.method, 'http.route': state.route })
+    }
+    done()
+  })
+}
+
+const logInfraUrls = (logger: ILoggerAdapter, secret: ISecretsAdapter) => {
+  const {
+    MONGO: { MONGO_URL, MONGO_EXPRESS_URL },
+    POSTGRES: { POSTGRES_URL, POSTGRES_PGADMIN_URL },
+    ZIPKIN_URL,
+    PROMETHEUS_URL,
+    GRAFANA_URL
+  } = secret
+  logger.log(`🔵 Postgres listening at ${bold(PasswordUtils.maskPasswordUrl(POSTGRES_URL))}`)
+  logger.log(`🔶 PgAdmin listening at ${bold(POSTGRES_PGADMIN_URL)}`)
+  logger.log(`🔵 Mongo listening at ${bold(PasswordUtils.maskPasswordUrl(MONGO_URL))}`)
+  logger.log(`🔶 Mongo express listening at ${bold(MONGO_EXPRESS_URL)}\n`)
+  logger.log(`⚪ Grafana[${bold('Graphs')}] listening at ${bold(GRAFANA_URL)}`)
+  logger.log(`⚪ Zipkin[${bold('Tracing')}] listening at ${bold(ZIPKIN_URL)}`)
+  logger.log(`⚪ Prometheus[${bold('Metrics')}] listening at ${bold(PROMETHEUS_URL)}\n`)
+}
+
+type RequestMetricsState = { startTime: bigint; route: string }
 
 type LanguageQuery = {
   lang?: string

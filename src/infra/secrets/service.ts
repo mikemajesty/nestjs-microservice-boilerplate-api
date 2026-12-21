@@ -26,6 +26,7 @@ export class SecretsService {
         POSTGRES_URL: SecretsService.PostgresUrl,
         POSTGRES_PGADMIN_URL: this.get('PGADMIN_URL')
       },
+      CORS_ORIGINS: this.get<string[]>(`CORS_ORIGINS`),
       EMAIL: {
         HOST: this.get('EMAIL_HOST'),
         PORT: this.get<number>('EMAIL_PORT'),
@@ -35,7 +36,7 @@ export class SecretsService {
       },
       REDIS_URL: this.get('REDIS_URL'),
       ZIPKIN_URL: this.get('ZIPKIN_URL'),
-      PROMETHUES_URL: this.get('PROMETHUES_URL'),
+      PROMETHEUS_URL: this.get('PROMETHUES_URL'),
       GRAFANA_URL: this.get('GRAFANA_URL'),
       TOKEN_EXPIRATION: this.get<number>('TOKEN_EXPIRATION'),
       REFRESH_TOKEN_EXPIRATION: this.get<number>('REFRESH_TOKEN_EXPIRATION'),

@@ -64,7 +64,7 @@ export class BaseException extends HttpException {
     }
 
     if (metadata && 'cause' in metadata) {
-      const cause = normalizeErrorCause(metadata.cause)
+      const cause = toError(metadata.cause)
 
       if ('stack' in cause && typeof cause.stack === 'string') {
         this.stack ??= cause.stack
@@ -209,43 +209,6 @@ export class ApiExternalRequestException extends BaseException {
   }
 }
 
-export const normalizeErrorCause = (error: unknown): Error => {
-  if (error instanceof Error) return error
-
-  if (typeof error === 'object' && error !== null && ('message' in error || 'stack' in error)) {
-    const { message } = error as { message?: unknown }
-    return new Error(typeof message === 'string' ? message : inspect(error, { depth: 2 }), { cause: error })
-  }
-
-  if (error === null || error === undefined) {
-    return new Error(`Thrown ${String(error)}`, { cause: error })
-  }
-
-  if (typeof error === 'string') return new Error(error, { cause: error })
-
-  if (typeof error === 'number' || typeof error === 'boolean' || typeof error === 'bigint') {
-    return new Error(error.toString(), { cause: error })
-  }
-
-  if (typeof error === 'symbol') {
-    return new Error(error.description ?? 'Symbol', { cause: error })
-  }
-
-  if (typeof error === 'function') {
-    return new Error(`[Function ${error.name || 'anonymous'}]`, { cause: error })
-  }
-
-  let message: string
-
-  try {
-    message = JSON.stringify(error) ?? inspect(error, { depth: 2 })
-  } catch {
-    message = inspect(error, { depth: 2 })
-  }
-
-  return new Error(message.slice(0, MAX_MESSAGE_LENGTH), { cause: error })
-}
-
 export type MetadataDomainException = { identifier?: string } & NoInfer<ParametersType> & { code?: string }
 
 export type MessageType = string
@@ -277,7 +240,7 @@ export const toApiException = (input: ApiExceptionOptions & { status: number }):
   })
 
   if (metadata?.cause !== undefined) {
-    exception.cause = normalizeErrorCause(metadata.cause).cause
+    exception.cause = toError(metadata.cause).cause
   }
 
   return exception

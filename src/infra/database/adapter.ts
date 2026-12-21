@@ -7,7 +7,4 @@ import type { ConnectionType } from './types'
 export abstract class IDatabaseAdapter {
   /** Returns a named database connection. */
   abstract getConnection<TConnection>(model: ConnectionType): TConnection
-
-  /** Returns the configured database client. */
-  abstract getDatabase<TInstance = unknown>(): TInstance
 }

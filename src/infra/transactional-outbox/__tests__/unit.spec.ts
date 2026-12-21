@@ -227,9 +227,12 @@ describe(TransactionalOutboxSweeperService.name, () => {
     await destroyService()
 
     expect(calls).toBe(2)
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_SWEEPER_SWEPT', count: 3 }) })
-    )
+    TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      metadata: {
+        code: 'OUTBOX_SWEEPER_SWEPT',
+        count: 3
+      }
+    })
   })
 
   test('when a sweep is in flight, should skip overlapping ticks and wait for it on shutdown', async () => {

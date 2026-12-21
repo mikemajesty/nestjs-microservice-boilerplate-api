@@ -52,12 +52,12 @@ import { HealthService } from './service'
     },
     {
       provide: IHealthCacheAdapter,
-      useFactory: (logger: ILoggerAdapter): IHealthCacheAdapter => {
-        const cache = new CacheMemoryService(logger)
+      useFactory: (): IHealthCacheAdapter => {
+        const cache = new CacheMemoryService()
         cache.connect()
         return cache
       },
-      inject: [ILoggerAdapter]
+      inject: []
     }
   ],
   exports: [IHealthAdapter]

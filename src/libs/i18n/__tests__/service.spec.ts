@@ -1,6 +1,7 @@
 import type { I18nService as Service } from 'nestjs-i18n'
 
 import { Locale } from '@/utils/locale'
+import { TestUtils } from '@/utils/test'
 import type { DeepPartial } from '@/utils/types'
 
 import type { I18nTranslations } from '../languages/i18n.generated'
@@ -26,12 +27,12 @@ describe(I18nService.name, () => {
   ] as const)('uses the request locale %s as translation language %s', (locale, language) => {
     Locale.run(locale, () => service.translate({ key: 'info.HELLO' }))
 
-    expect(translate).toHaveBeenCalledWith('info.HELLO', { returnObjects: true, lang: language })
+    TestUtils.expectToHaveBeenCalledWith(translate, 'info.HELLO', { returnObjects: true, lang: language })
   })
 
   test('uses an explicitly provided translation language over the request locale', () => {
     Locale.run('es-ES', () => service.translate({ key: 'info.HELLO', options: { lang: 'pt' } }))
 
-    expect(translate).toHaveBeenCalledWith('info.HELLO', { lang: 'pt', returnObjects: true })
+    TestUtils.expectToHaveBeenCalledWith(translate, 'info.HELLO', { lang: 'pt', returnObjects: true })
   })
 })

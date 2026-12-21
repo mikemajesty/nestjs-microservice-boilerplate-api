@@ -192,11 +192,9 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
     await expect(repository.claimPending(validInput)).resolves.toEqual({ events: [] })
 
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        metadata: expect.objectContaining({ code: 'OUTBOX_CLAIM_INVALID_ROW_CLAIM_LOST' })
-      })
-    )
+    TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      metadata: { code: 'OUTBOX_CLAIM_INVALID_ROW_CLAIM_LOST' }
+    })
   })
 
   test('when deferring an invalid claimed row fails, should log the update error and keep the batch result', async () => {

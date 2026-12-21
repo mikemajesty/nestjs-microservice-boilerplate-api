@@ -35,7 +35,7 @@ describe(LogoutUsecase.name, () => {
     const trace = MockUtils.Tracing()
 
     await expect(usecase.execute(trace)).resolves.toBeUndefined()
-    expect(session.revoke).toHaveBeenCalledWith({ userId: trace.user.id, sessionId: trace.user.sid })
+    TestUtils.expectToHaveBeenCalledWith(session.revoke, { userId: trace.user.id, sessionId: trace.user.sid })
     expect(session.revoke).toHaveBeenCalledTimes(1)
   })
 })

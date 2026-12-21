@@ -882,9 +882,11 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         claimToken: row.claimToken
       })
       expect(context.lifecycleSignals).toEqual([])
-      expect(context.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_PUBLISHED_CLAIM_LOST' }) })
-      )
+      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+        metadata: {
+          code: `OUTBOX_PUBLISHED_CLAIM_LOST`
+        }
+      })
     })
   })
 
@@ -1011,9 +1013,11 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         claimToken: row.claimToken
       })
       expect(context.lifecycleSignals).toEqual([])
-      expect(context.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_FAILED_CLAIM_LOST' }) })
-      )
+      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+        metadata: {
+          code: `OUTBOX_FAILED_CLAIM_LOST`
+        }
+      })
     })
   })
 
@@ -1075,9 +1079,11 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         claimToken: row.claimToken
       })
       expect(context.lifecycleSignals).toEqual([])
-      expect(context.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_PERMANENT_FAILURE_CLAIM_LOST' }) })
-      )
+      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+        metadata: {
+          code: `OUTBOX_PERMANENT_FAILURE_CLAIM_LOST`
+        }
+      })
     })
   })
 
@@ -1092,9 +1098,11 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       updated: true
     })
     await expect(readRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.PUBLISHED })
-    expect(context.logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_EMIT_EVENT_FAILED' }) })
-    )
+    TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      metadata: {
+        code: `OUTBOX_EMIT_EVENT_FAILED`
+      }
+    })
   })
 })
 
@@ -1233,9 +1241,12 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
       { outboxId: row.id, eventId: row.eventId, attempts: row.attempts }
     ])
     await expect(readRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.FAILED })
-    expect(context.logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_EMIT_EVENT_FAILED' }) })
-    )
+
+    TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      metadata: {
+        code: `OUTBOX_EMIT_EVENT_FAILED`
+      }
+    })
   })
 })
 

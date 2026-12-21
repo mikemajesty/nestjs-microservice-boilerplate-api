@@ -75,19 +75,19 @@
         <div class="dashboard">
           <div class="stat-card stat-blue">
             <h3>Total Files</h3>
-            <div class="val">216</div>
+            <div class="val">217</div>
           </div>
           <div class="stat-card stat-green">
             <h3>Total Lines of Code</h3>
-            <div class="val">20011</div>
+            <div class="val">20023</div>
           </div>
           <div class="stat-card stat-yellow">
             <h3>Number of Clones</h3>
-            <div class="val">25</div>
+            <div class="val">24</div>
           </div>
           <div class="stat-card stat-red">
             <h3>Duplicated Lines</h3>
-            <div class="val">321 (1.60%)</div>
+            <div class="val">310 (1.55%)</div>
           </div>
         </div>
       </section>
@@ -111,20 +111,20 @@
             
             <tr>
               <td><a href="#typescript-clones">typescript</a></td>
-              <td>216</td>
-              <td>20011</td>
-              <td>25</td>
-              <td>321 (1.60%)</td>
-              <td>1840 (1.90%)</td>
+              <td>217</td>
+              <td>20023</td>
+              <td>24</td>
+              <td>310 (1.55%)</td>
+              <td>1784 (1.84%)</td>
             </tr>
             
             <tr style="font-weight: 700;">
               <td>Total</td>
-              <td>216</td>
-              <td>20011</td>
-              <td>25</td>
-              <td>321 (1.60%)</td>
-              <td>1840 (1.90%)</td>
+              <td>217</td>
+              <td>20023</td>
+              <td>24</td>
+              <td>310 (1.55%)</td>
+              <td>1784 (1.84%)</td>
             </tr>
           </tbody>
         </table>
@@ -1529,74 +1529,13 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              main.ts (Line 112:61 - Line 122:12),
-              main.ts (Line 131:56 - Line 140:10)
+              modules/cat/controller.ts (Line 54:31 - Line 66:15),
+              modules/permission/controller.ts (Line 69:38 - Line 81:15)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-19" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
             <div id="code-typescript-19" class="code-pair">
-              
-              <div class="code-side">
-                <div class="code-file">main.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">112
-113
-114
-115
-116
-117
-118
-119
-120
-121
-122</pre><pre class="code-text"><code class="language-typescript">    (request: FastifyRequest&#60;{ Querystring: LanguageQuery }&#62;, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
-      if (isNoContentRoute(request.raw.url)) {
-        reply.status(204).send()
-        return done()
-      }
-
-      if (isSkippedRoute(request.raw.url)) {
-        return done()
-      }
-
-      const traceId = ensureTraceId(request as AppFastifyRequest)</code></pre></div>
-              </div>
-              
-              <div class="code-side">
-                <div class="code-file">main.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">131
-132
-133
-134
-135
-136
-137
-138
-139
-140</pre><pre class="code-text"><code class="language-typescript">  fastify.addHook(&#39;onRequest&#39;, (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction) =&#62; {
-    if (isNoContentRoute(request.raw.url)) {
-      reply.status(204).send()
-      return done()
-    }
-
-    if (isSkippedRoute(request.raw.url)) {
-      return done()
-    }
-    const route = request.routeOptions?.url</code></pre></div>
-              </div>
-              
-            </div>
-          </div>
-          
-          <div class="clone-item">
-            <div class="clone-info">
-              modules/cat/controller.ts (Line 54:31 - Line 66:15),
-              modules/permission/controller.ts (Line 69:38 - Line 81:15)
-            </div>
-            <div>
-              <button class="toggle-btn" data-code="code-typescript-20" onclick="toggle(this.dataset.code)">Show code</button>
-            </div>
-            <div id="code-typescript-20" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">modules/cat/controller.ts</div>
@@ -1665,9 +1604,9 @@ export class IdempotencyPostgresService</code></pre></div>
               modules/role/controller.ts (Line 65:32 - Line 77:15)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-21" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-20" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-21" class="code-pair">
+            <div id="code-typescript-20" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">modules/cat/controller.ts</div>
@@ -1736,9 +1675,9 @@ export class IdempotencyPostgresService</code></pre></div>
               modules/user/controller.ts (Line 49:32 - Line 59:4)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-22" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-21" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-22" class="code-pair">
+            <div id="code-typescript-21" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">modules/cat/controller.ts</div>
@@ -1799,9 +1738,9 @@ export class IdempotencyPostgresService</code></pre></div>
               utils/decorators/filter/typeorm/transform-type-orm-search.decorator.ts (Line 103:51 - Line 110:20)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-23" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-22" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-23" class="code-pair">
+            <div id="code-typescript-22" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">utils/decorators/filter/mongoose/transform-mongoose-search.decorator.ts</div>
@@ -1850,9 +1789,9 @@ export class IdempotencyPostgresService</code></pre></div>
               utils/jitter.ts (Line 20:22 - Line 28:7)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-24" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-23" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-24" class="code-pair">
+            <div id="code-typescript-23" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">utils/jitter.ts</div>
@@ -1905,9 +1844,9 @@ export class JitterUtils {</code></pre></div>
               utils/sort.ts (Line 13:29 - Line 21:15)
             </div>
             <div>
-              <button class="toggle-btn" data-code="code-typescript-25" onclick="toggle(this.dataset.code)">Show code</button>
+              <button class="toggle-btn" data-code="code-typescript-24" onclick="toggle(this.dataset.code)">Show code</button>
             </div>
-            <div id="code-typescript-25" class="code-pair">
+            <div id="code-typescript-24" class="code-pair">
               
               <div class="code-side">
                 <div class="code-file">utils/search.ts</div>

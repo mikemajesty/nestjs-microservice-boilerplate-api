@@ -153,7 +153,7 @@ export function TransformMongooseSearch<T>(allowedFilterList: AllowedFilter<T>[]
           if (typeof filters === IS_SINGLE_FILTER || typeof filters === 'number') {
             where?.$and?.push({
               [field]: convertFilterValue({
-                value: filters,
+                value: filters as string,
                 format: allowedFilter.format
               })
             })

@@ -849,9 +849,12 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         updated: true
       })
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.PUBLISHED })
-      expect(context.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_EMIT_EVENT_FAILED' }) })
-      )
+
+      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+        metadata: {
+          code: 'OUTBOX_EMIT_EVENT_FAILED'
+        }
+      })
     })
 
     test('when the claim token is wrong, should not update the row or emit PUBLISHED', async () => {
@@ -867,9 +870,10 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         publishedAt: null
       })
       expect(context.lifecycleSignals).toEqual([])
-      expect(context.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_PUBLISHED_CLAIM_LOST' }) })
-      )
+
+      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+        metadata: { code: 'OUTBOX_PUBLISHED_CLAIM_LOST' }
+      })
     })
 
     test('when an event has no matching row, should return updated false', async () => {
@@ -1036,9 +1040,13 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         status: TransactionOutboxStatusEnum.PROCESSING,
         claimToken: row.claimToken
       })
-      expect(context.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_FAILED_CLAIM_LOST' }) })
-      )
+
+      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+        metadata: {
+          code: 'OUTBOX_FAILED_CLAIM_LOST'
+        }
+      })
+
       expect(context.lifecycleSignals).toEqual([])
     })
   })
@@ -1127,9 +1135,11 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         status: TransactionOutboxStatusEnum.PROCESSING,
         claimToken: row.claimToken
       })
-      expect(context.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_PERMANENT_FAILURE_CLAIM_LOST' }) })
-      )
+      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+        metadata: {
+          code: `OUTBOX_PERMANENT_FAILURE_CLAIM_LOST`
+        }
+      })
       expect(context.lifecycleSignals).toEqual([])
     })
   })
@@ -1258,9 +1268,12 @@ describe(TransactionalOutboxPostgresSweeperRepository.name, () => {
       { outboxId: row.id, eventId: row.eventId, attempts: row.attempts }
     ])
     await expect(readOutboxRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.FAILED })
-    expect(context.logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ metadata: expect.objectContaining({ code: 'OUTBOX_EMIT_EVENT_FAILED' }) })
-    )
+
+    TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      metadata: {
+        code: 'OUTBOX_EMIT_EVENT_FAILED'
+      }
+    })
   })
 
   test('when worker failure races the sweeper at maxAttempts, should terminalize once', async () => {

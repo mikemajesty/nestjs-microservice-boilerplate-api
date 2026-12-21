@@ -108,7 +108,10 @@ describe(RefreshTokenUsecase.name, () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute(input)).resolves.toEqual(tokens)
-    expect(session.rotate).toHaveBeenCalledWith({ refreshToken: input.refreshToken, loadUser: expect.any(Function) })
-    expect(repository.findOneWithRelation).toHaveBeenCalledWith({ id: userId }, { roles: true })
+    TestUtils.expectToHaveBeenCalledWith(session.rotate, {
+      refreshToken: input.refreshToken,
+      loadUser: expect.any(Function)
+    })
+    TestUtils.expectToHaveBeenCalledWith(repository.findOneWithRelation, { id: userId }, { roles: true })
   })
 })

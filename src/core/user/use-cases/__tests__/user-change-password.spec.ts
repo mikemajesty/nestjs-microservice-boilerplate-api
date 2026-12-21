@@ -126,6 +126,6 @@ describe(UserChangePasswordUsecase.name, () => {
 
     await expect(usecase.execute(input)).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
-    expect(session.revokeAll).toHaveBeenCalledWith(user.id)
+    TestUtils.expectToHaveBeenCalledWith(session.revokeAll, user.id)
   })
 })

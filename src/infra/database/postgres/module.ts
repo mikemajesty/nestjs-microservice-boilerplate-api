@@ -4,6 +4,7 @@
  */
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
+import { bold, red } from 'colorette'
 import path from 'path'
 import { DataSource, DataSourceOptions } from 'typeorm'
 
@@ -44,6 +45,13 @@ const logger = new LoggerService()
       },
       async dataSourceFactory(options) {
         const dataSource = new DataSource(options as DataSourceOptions)
+        const destroy = dataSource.destroy.bind(dataSource)
+
+        dataSource.destroy = async () => {
+          await destroy()
+          logger.log(bold(red('🎯 postgres disconnected')))
+        }
+
         return dataSource.initialize()
       },
       imports: [SecretsModule],

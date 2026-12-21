@@ -69,7 +69,7 @@ describe(CacheAsideService.name, () => {
 
     await expect(service.readThroughMany([key], loader, { ttlSeconds })).resolves.toEqual([loaded])
 
-    expect(loader).toHaveBeenCalledWith([key])
+    TestUtils.expectToHaveBeenCalledWith(loader, [key])
     expect(logger.warn).toHaveBeenCalledTimes(1)
   })
 
@@ -108,7 +108,7 @@ describe(CacheAsideService.name, () => {
 
     await expect(service.readThroughMany(keys, loader, { ttlSeconds })).resolves.toEqual([{ id: '1' }, { id: '2' }])
 
-    expect(loader).toHaveBeenCalledWith(keys)
+    TestUtils.expectToHaveBeenCalledWith(loader, keys)
     expect(cache.multiExec).toHaveBeenCalledTimes(1)
     expect(logger.error).toHaveBeenCalledTimes(1)
   })
@@ -127,7 +127,7 @@ describe(CacheAsideService.name, () => {
     expect(applyTtl).toHaveBeenNthCalledWith(1, options.ttlSeconds)
     expect(applyTtl).toHaveBeenNthCalledWith(2, options.nullTtlSeconds)
     expect(applyTtl).toHaveBeenNthCalledWith(3, options.nullTtlSeconds)
-    expect(cache.multiExec).toHaveBeenCalledWith([
+    TestUtils.expectToHaveBeenCalledWith(cache.multiExec, [
       ['set', keys[1], JSON.stringify(found), 'PX', 60_000],
       ['set', keys[0], cachedNull, 'PX', 10_000],
       ['set', keys[2], cachedNull, 'PX', 10_000]
@@ -181,7 +181,7 @@ describe(CacheAsideService.name, () => {
       })
     ).resolves.toEqual([null])
 
-    expect(cache.multiExec).toHaveBeenCalledWith([['set', key, cachedNull, 'PX', 10_000]])
+    TestUtils.expectToHaveBeenCalledWith(cache.multiExec, [['set', key, cachedNull, 'PX', 10_000]])
   })
 
   test('when a batch loader returns null and null caching is disabled, should not cache it', async () => {
@@ -203,7 +203,7 @@ describe(CacheAsideService.name, () => {
       service.readThroughMany(keys, () => new Map([[keys[0], null]]), { ttlSeconds, cacheNullResults: true })
     ).resolves.toEqual([null, null])
 
-    expect(cache.multiExec).toHaveBeenCalledWith([
+    TestUtils.expectToHaveBeenCalledWith(cache.multiExec, [
       ['set', keys[0], cachedNull, 'PX', DEFAULT_NULL_TTL_SECONDS * 1000],
       ['set', keys[1], cachedNull, 'PX', DEFAULT_NULL_TTL_SECONDS * 1000]
     ])
@@ -216,7 +216,9 @@ describe(CacheAsideService.name, () => {
 
     await expect(service.readThrough(key, () => null, { ttlSeconds, cacheNullResults: true })).resolves.toBeNull()
 
-    expect(cache.multiExec).toHaveBeenCalledWith([['set', key, cachedNull, 'PX', DEFAULT_NULL_TTL_SECONDS * 1000]])
+    TestUtils.expectToHaveBeenCalledWith(cache.multiExec, [
+      ['set', key, cachedNull, 'PX', DEFAULT_NULL_TTL_SECONDS * 1000]
+    ])
   })
 
   test('when a batch loader returns undefined, should not cache that value', async () => {
@@ -346,7 +348,7 @@ describe(CacheAsideService.name, () => {
 
     await expect(service.invalidateByTag(tag)).resolves.toBeUndefined()
 
-    expect(cache.eval).toHaveBeenCalledWith(expect.objectContaining({ keys: [`${TAG_PREFIX}${tag}`] }))
+    TestUtils.expectToHaveBeenCalledWith(cache.eval, { keys: [`${TAG_PREFIX}${tag}`] })
   })
 
   test('when tag invalidation returns a non-numeric result, should resolve', async () => {
@@ -396,7 +398,7 @@ describe(CacheAsideService.name, () => {
 
     expect(applyTtl).toHaveBeenNthCalledWith(1, ttlSeconds)
     expect(applyTtl).toHaveBeenNthCalledWith(2, 30)
-    expect(cache.multiExec).toHaveBeenCalledWith([
+    TestUtils.expectToHaveBeenCalledWith(cache.multiExec, [
       ['set', key, JSON.stringify(loaded), 'PX', 60_000],
       ['hSet', `${TAG_PREFIX}${tag}`, key, '1'],
       ['pExpire', `${TAG_PREFIX}${tag}`, 60_000, 'NX'],

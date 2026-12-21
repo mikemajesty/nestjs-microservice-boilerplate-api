@@ -12,7 +12,6 @@ export class SingleFlight {
     return waitFor(this.acquire(key, operation).promise, signal)
   }
 
-  /** Runs or joins an operation and reports whether this call joined. */
   async runDetailed<T>({ key, operation, signal }: SingleFlightRunInput<T>): Promise<SingleFlightRunDetailedOutput<T>> {
     if (signal?.aborted) throw signal.reason
 
@@ -22,7 +21,6 @@ export class SingleFlight {
     return { value, joined }
   }
 
-  /** Allows a subsequent call to start a new operation for this key. */
   forget(key: string): void {
     this.pending.delete(key)
   }
@@ -48,7 +46,6 @@ export class SingleFlight {
   }
 }
 
-/** Waits for the shared operation unless this caller's signal aborts. */
 const waitFor = <T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> => {
   if (!signal) return promise
 

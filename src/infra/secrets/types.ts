@@ -28,6 +28,12 @@ export const SecretsSchema = () =>
       .default(5000),
     HOST: Schema.string(),
     IS_LOCAL: Schema.boolean(),
+    CORS_ORIGINS: Schema.string().transform((v) =>
+      v
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+    ),
     IS_DOCUMENTDB: Schema.boolean().optional(),
     IS_PRODUCTION: Schema.boolean(),
     JWT_SECRET_KEY: Schema.string(),
@@ -44,7 +50,7 @@ export const SecretsSchema = () =>
     PORT: Schema.number()
       .or(Schema.string())
       .transform((value) => Number(value)),
-    PROMETHUES_URL: Schema.url(),
+    PROMETHEUS_URL: Schema.url(),
     GRAFANA_URL: Schema.url(),
     REDIS_URL: Schema.url(),
     TOKEN_EXPIRATION: Schema.number()

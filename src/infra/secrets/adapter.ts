@@ -11,6 +11,8 @@ export abstract class ISecretsAdapter {
 
   HOST!: string
 
+  CORS_ORIGINS!: string[]
+
   LOG_LEVEL!: string
 
   MONGO!: {
@@ -36,7 +38,7 @@ export abstract class ISecretsAdapter {
 
   ZIPKIN_URL!: string
 
-  PROMETHUES_URL!: string
+  PROMETHEUS_URL!: string
   GRAFANA_URL!: string
 
   TOKEN_EXPIRATION!: number
