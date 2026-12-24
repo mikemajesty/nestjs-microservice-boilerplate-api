@@ -5,6 +5,7 @@
 import { Injectable } from '@nestjs/common'
 
 import { ILoggerAdapter } from '@/infra/logger'
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiExceptionOptions, ApiInternalServerException } from '@/utils/exception'
 import { JitterUtils } from '@/utils/jitter'
 import { SingleFlight } from '@/utils/single-flight'
@@ -52,6 +53,7 @@ const INVALIDATE_BY_TAG_SCRIPT = `
 `
 
 @Injectable()
+@WithErrorOperation()
 export class CacheAsideService implements ICacheAsideAdapter {
   private readonly singleFlight = new SingleFlight()
 
@@ -267,7 +269,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
       throw new CacheAsideException({
         message: 'Unable to serialize cache options for single-flight coordination',
         metadata: {
-          context: `${this.constructor.name}.getSingleFlightOptionsKey`,
+          operation: `${this.constructor.name}.getSingleFlightOptionsKey`,
           details: ['Cache options could not be serialized to coordinate concurrent requests'],
           metadata,
           cause: error,

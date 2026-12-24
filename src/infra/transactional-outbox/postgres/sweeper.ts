@@ -10,6 +10,7 @@ import { TransactionalOutboxSchema } from '@/infra/database/postgres/schemas/tra
 import type { ILoggerAdapter } from '@/infra/logger'
 import { TypeORMRepository } from '@/infra/repository/postgres/repository'
 import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
+import { WithErrorOperation } from '@/utils/decorators'
 
 import type { ITransactionalOutboxSweeperAdapter } from '../adapter'
 import { TransactionalOutboxEntity, TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from '../entity'
@@ -24,6 +25,7 @@ const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
  * Terminalizes events that reached `maxAttempts` but remained in
  * `PENDING`/`PROCESSING` because the worker died before calling `markFailed`.
  */
+@WithErrorOperation()
 export class TransactionalOutboxPostgresSweeperRepository
   extends TypeORMRepository<TransactionalOutboxPostgresModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxSweeperAdapter

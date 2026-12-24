@@ -1,5 +1,5 @@
 import type { INestApplication, Type } from '@nestjs/common'
-import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { FastifyAdapter } from '@nestjs/platform-fastify'
 import type { TestingModule } from '@nestjs/testing'
 import { TypeOrmModule } from '@nestjs/typeorm'
@@ -20,6 +20,7 @@ import { RoleController } from '@/modules/role/controller'
 import { UserController } from '@/modules/user/controller'
 import { PERMISSION_GUARD } from '@/utils/decorators'
 import type { ApiRequest } from '@/utils/request'
+import type { PickProperties } from '@/utils/types'
 
 import { MockUtils } from '../mock'
 import type { TestPostgresContainer } from './containers'
@@ -127,6 +128,6 @@ export type RoleMockRequestMinimal = {
   permissions?: PermisisonRequestMinimal[]
 }
 
-export type UserMockRequest = Pick<UserEntity, 'email'> & {
+export type UserMockRequest = PickProperties<UserEntity, 'email'> & {
   roles?: RoleMockRequestMinimal[]
 }

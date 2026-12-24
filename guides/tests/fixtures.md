@@ -54,9 +54,9 @@ export class {Entity}Fixture extends DatabaseFixture<{Entity}Schema> implements 
 - Implement `ITestFixture<Entity>` with the **domain entity**.
 - Implement only the members that apply, using `Omit` or `Pick` instead of
   empty methods:
-  - `Omit<ITestFixture<Entity>, 'override'>` when `entity` is a list with no
+  - `OmitProperties<ITestFixture<Entity>, 'override'>` when `entity` is a list with no
     single item to override;
-  - `Pick<ITestFixture<Entity>, 'down'>` when the fixture only cleans rows the
+  - `PickProperties<ITestFixture<Entity>, 'down'>` when the fixture only cleans rows the
     API creates during the test.
 
 ### `entity`

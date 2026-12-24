@@ -12,6 +12,7 @@
  */
 import type { EntityManager, QueryDeepPartialEntity } from 'typeorm'
 
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { UUIDUtils } from '@/utils/uuid'
 
@@ -34,6 +35,7 @@ import type {
 import { IdempotencyAcquireStatusEnum, IdempotencyCompleteStatus } from '../types'
 import { IdempotencyUtils } from '../utils'
 
+@WithErrorOperation()
 export class IdempotencyPostgresRepository
   extends TypeORMRepository<IdempotencyPostgresModel, IdempotencyEntity>
   implements IIdempotencyRepository, IIdempotencyTransactionRepository<EntityManager>

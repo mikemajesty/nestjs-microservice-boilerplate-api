@@ -23,8 +23,15 @@ import { LoggerService } from '@/infra/logger/service'
 
 import { name } from '../../package.json'
 import { ApiInternalServerException } from './exception'
-import { generalizePath, TRACEID_HEADER } from './request'
-import { UUIDUtils } from './uuid'
+import type {
+  ApiNodeRequest} from './request';
+import {
+  CORRELATION_ID_HEADER,
+  ensureTraceFields,
+  generalizePath,
+  REQUEST_ID_HEADER,
+  TRACE_ID_HEADER
+} from './request'
 
 const logger = new LoggerService()
 diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ERROR)
@@ -36,25 +43,6 @@ const metricReader = new PeriodicExportingMetricReader({
   exportIntervalMillis: 30000,
   exportTimeoutMillis: 25000
 })
-
-const readHeader = (request: IncomingMessage | ClientRequest, headerName: string): string | undefined => {
-  if (request instanceof ClientRequest) {
-    const value = request.getHeader(headerName)
-    return typeof value === 'string' ? value : undefined
-  }
-
-  const value = request.headers[headerName]
-  return Array.isArray(value) ? value[0] : value
-}
-
-const writeHeader = (request: IncomingMessage | ClientRequest, headerName: string, value: string): void => {
-  if (request instanceof ClientRequest) {
-    request.setHeader(headerName, value)
-    return
-  }
-
-  request.headers[headerName] = value
-}
 
 const normalizePath = (url = '/'): string => generalizePath(url.split('?')[0]) || '/'
 
@@ -79,17 +67,26 @@ const httpInstrumentation = new HttpInstrumentation({
   },
   requestHook: (span, request) => {
     try {
-      const existingTraceId = readHeader(request, TRACEID_HEADER)
+      const { correlationId, requestId } = ensureTraceFields(request as ApiNodeRequest)
 
-      if (existingTraceId) {
-        span.setAttribute(TRACEID_HEADER, existingTraceId)
-      } else {
-        writeHeader(request, TRACEID_HEADER, UUIDUtils.v4())
-      }
+      span.setAttribute(CORRELATION_ID_HEADER, correlationId)
+      span.setAttribute(REQUEST_ID_HEADER, requestId)
+
+      const { spanId, traceId } = span.spanContext()
+
+      Object.assign(request, {
+        [TRACE_ID_HEADER]: traceId,
+        [CORRELATION_ID_HEADER]: correlationId,
+        [REQUEST_ID_HEADER]: requestId,
+        spanId
+      })
 
       span.updateName(buildSpanName(request))
     } catch (error) {
-      logger.warn({ message: 'Error in HTTP request hook', metadata: { cause: error } })
+      logger.warn({
+        message: 'Error in HTTP request hook',
+        metadata: { cause: error }
+      })
     }
   }
 })

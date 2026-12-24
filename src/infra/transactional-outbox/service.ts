@@ -5,6 +5,7 @@ import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import type { SchedulerRegistry } from '@nestjs/schedule'
 
 import type { ILoggerAdapter } from '@/infra/logger'
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { type InferSchema, Schema } from '@/utils/schema'
 
@@ -25,6 +26,7 @@ export type TransactionalOutboxSweeperServiceConfig = InferSchema<typeof Transac
  * skipped. On shutdown, the interval is cleared and the in-flight sweep is
  * awaited, so it does not fail against a closing database connection.
  */
+@WithErrorOperation()
 export class TransactionalOutboxSweeperService implements OnModuleInit, OnModuleDestroy {
   private readonly intervalName: string
 

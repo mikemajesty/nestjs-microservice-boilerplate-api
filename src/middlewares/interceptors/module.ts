@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common'
 import { APP_INTERCEPTOR, Reflector } from '@nestjs/core'
 
-import { HttpLoggerInterceptor } from './http-logger.interceptor'
 import { RequestTimeoutInterceptor } from './request-timeout.interceptor'
 import { TracingInterceptor } from './tracing.interceptor'
 
@@ -13,12 +12,6 @@ import { TracingInterceptor } from './tracing.interceptor'
         return new RequestTimeoutInterceptor(reflector)
       },
       inject: [Reflector]
-    },
-    {
-      provide: APP_INTERCEPTOR,
-      useFactory() {
-        return new HttpLoggerInterceptor()
-      }
     },
     {
       provide: APP_INTERCEPTOR,

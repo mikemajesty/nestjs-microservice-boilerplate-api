@@ -54,3 +54,11 @@ export type DeepPartial<T> =
                 [K in keyof T]?: DeepPartial<T[K]>
               }
             : T)
+
+type KnownKeys<T> = {
+  [K in keyof T as string extends K ? never : number extends K ? never : symbol extends K ? never : K]: T[K]
+}
+
+export type OmitProperties<T, K extends keyof KnownKeys<T>> = Omit<KnownKeys<T>, K>
+
+export type PickProperties<T, K extends keyof KnownKeys<T>> = Pick<KnownKeys<T>, K>

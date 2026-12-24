@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common'
 
 import { ISecretsAdapter } from '@/infra/secrets'
 import { SecretsService } from '@/infra/secrets/service'
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiUnauthorizedException } from '@/utils/exception'
 
 import { ITokenAdapter } from './adapter'
@@ -22,6 +23,7 @@ import {
 } from './types'
 
 @Injectable()
+@WithErrorOperation()
 export class TokenService implements ITokenAdapter {
   constructor(private readonly secret: ISecretsAdapter) {}
 
@@ -54,7 +56,7 @@ export class TokenService implements ITokenAdapter {
             return rej(
               new ApiUnauthorizedException({
                 message: error.message,
-                metadata: { context: this.constructor.name, code: 'AUTH_TOKEN_INVALID' }
+                metadata: { operation: this.constructor.name, code: 'AUTH_TOKEN_INVALID' }
               })
             )
 

@@ -11,15 +11,17 @@ Even though this is **core domain functionality**, it's located in utils because
 **CRITICAL**: Every business rule that involves **state changes** or **state comparisons** must be implemented in the entity, never in services or usecases. The entity is the **guardian of business logic** and domain invariants.
 
 ### ✅ Business Logic BELONGS in Entity:
+
 - **State validation** (can user perform action?)
-- **State transitions** (pending → confirmed → shipped)  
+- **State transitions** (pending → confirmed → shipped)
 - **Business rule enforcement** (user cannot delete own account if admin)
 - **Domain calculations** (order total, user age, etc.)
 - **Conditional logic** (based on entity state)
 
 ### ❌ Business Logic NEVER in Service/UseCase:
+
 - Services only **orchestrate** entities and external calls
-- UseCases only **coordinate** between repositories and entities  
+- UseCases only **coordinate** between repositories and entities
 - No domain logic in application layer
 
 ## Essential Integration Pattern
@@ -105,6 +107,7 @@ const userEntitySchema = z.object({
 The `toData()` method is **essential** for converting entities back to plain objects. This is used constantly throughout the application:
 
 ### Repository Layer
+
 ```typescript
 export class UserRepository implements IUserRepository {
   async save(user: UserEntity): Promise<void> {
@@ -121,26 +124,27 @@ export class UserRepository implements IUserRepository {
   async findById(id: string): Promise<UserEntity | null> {
     const userData = await this.model.findById(id)
     if (!userData) return null
-    
+
     // Always instantiate entity in usecase, not repository
-    return userData  // Returns plain object
+    return userData // Returns plain object
   }
 }
 ```
 
 ### UseCase Layer - Entity Instantiation
+
 ```typescript
 export class GetUserUsecase implements IUsecase {
   async execute(input: GetUserInput): Promise<GetUserOutput> {
     const userData = await this.userRepository.findById(input.userId)
-    
+
     if (!userData) {
       throw new ApiNotFoundException('userNotFound')
     }
 
     // Always create entity instance in usecase
     const user = new UserEntity(userData)
-    
+
     // Entity handles all business logic
     if (user.isDeleted()) {
       throw new ApiNotFoundException('userNotFound')
@@ -153,61 +157,63 @@ export class GetUserUsecase implements IUsecase {
 export class UpdateUserUsecase implements IUsecase {
   async execute(input: UpdateUserInput): Promise<UpdateUserOutput> {
     const userData = await this.userRepository.findById(input.userId)
-    const user = new UserEntity(userData)  // Instantiate entity
-    
+    const user = new UserEntity(userData) // Instantiate entity
+
     // All business rules happen in entity
     const updatedUser = user.updateProfile(input.updates)
-    
+
     // Convert back to plain object for persistence
     await this.userRepository.save(updatedUser)
-    
+
     return { user: updatedUser.toData() }
   }
 }
 ```
 
 ### API Response Serialization
+
 ```typescript
 export class UserController {
   @Get(':id')
   async getUser(@Param('id') id: string): Promise<UserResponse> {
     const result = await this.getUserUsecase.execute({ userId: id })
-    
+
     // toData() already called in usecase
     return {
       success: true,
-      data: result.user  // Already plain object from usecase
+      data: result.user // Already plain object from usecase
     }
   }
 
   @Post(':id/promote')
   async promoteUser(@Param('id') id: string): Promise<UserResponse> {
     const result = await this.promoteUserUsecase.execute({ userId: id })
-    
+
     return {
       success: true,
-      data: result.user  // Plain object for API response
+      data: result.user // Plain object for API response
     }
   }
 }
 ```
 
 ### Event Publishing
+
 ```typescript
 export class PromoteUserUsecase implements IUsecase {
   async execute(input: PromoteUserInput): Promise<PromoteUserOutput> {
     const userData = await this.userRepository.findById(input.userId)
-    const user = new UserEntity(userData)  // Instantiate entity
-    
+    const user = new UserEntity(userData) // Instantiate entity
+
     // Business logic handled by entity
-    const promotedUser = user.makeAdmin()  // All validation inside entity
-    
+    const promotedUser = user.makeAdmin() // All validation inside entity
+
     await this.userRepository.save(promotedUser)
 
     // Publish event with plain object data
     await this.eventBus.publish('user.promoted', {
       userId: promotedUser.id,
-      userData: promotedUser.toData()  // Plain object for event payload
+      userData: promotedUser.toData() // Plain object for event payload
     })
 
     return { user: promotedUser.toData() }
@@ -223,22 +229,22 @@ export class PromoteUserUsecase implements IUsecase {
 export class GetUserProfileUsecase implements IUsecase {
   async execute(input: GetUserProfileInput): Promise<GetUserProfileOutput> {
     const userData = await this.userRepository.findById(input.userId)
-    
+
     if (!userData) {
       throw new ApiNotFoundException('userNotFound')
     }
 
     // Always instantiate entity to check business rules
     const user = new UserEntity(userData)
-    
+
     // Entity handles business logic for status checking
     if (user.isDeleted()) {
       throw new ApiNotFoundException('userNotFound', {
-        context: 'GetUserProfileUsecase.execute',
+        operation: 'GetUserProfileUsecase.execute',
         details: [{ userId: input.userId, reason: 'User has been deactivated' }]
       })
     }
-    
+
     return { user: user.toData() }
   }
 }
@@ -246,13 +252,13 @@ export class GetUserProfileUsecase implements IUsecase {
 export class ListActiveUsersUsecase implements IUsecase {
   async execute(): Promise<ListActiveUsersOutput> {
     const usersData = await this.userRepository.findAll()
-    
-    // Instantiate entities and use business logic
-    const users = usersData.map(data => new UserEntity(data))
-    const activeUsers = users.filter(user => user.isActive())
 
-    return { 
-      users: activeUsers.map(user => user.toData()) 
+    // Instantiate entities and use business logic
+    const users = usersData.map((data) => new UserEntity(data))
+    const activeUsers = users.filter((user) => user.isActive())
+
+    return {
+      users: activeUsers.map((user) => user.toData())
     }
   }
 }
@@ -265,7 +271,7 @@ export class DeactivateUserUsecase implements IUsecase {
   async execute(input: DeactivateUserInput): Promise<DeactivateUserOutput> {
     const userData = await this.userRepository.findById(input.userId)
     const user = new UserEntity(userData)
-    
+
     // Entity handles the deactivation business logic
     const deactivatedUser = user.deactivate()
     await this.userRepository.save(deactivatedUser)
@@ -284,7 +290,7 @@ export class ReactivateUserUsecase implements IUsecase {
   async execute(input: ReactivateUserInput): Promise<ReactivateUserOutput> {
     const userData = await this.userRepository.findById(input.userId)
     const user = new UserEntity(userData)
-    
+
     // Entity handles the reactivation business logic
     const activatedUser = user.activate()
     await this.userRepository.save(activatedUser)
@@ -299,9 +305,9 @@ export class ReactivateUserUsecase implements IUsecase {
 `ensureID()` sets `id` only when it is empty. By default it generates a UUID v4; pass a generator to choose another strategy:
 
 ```typescript
-this.ensureID()                                          // UUID v4 (default)
-this.ensureID(UUIDUtils.v7)                              // time-ordered
-this.ensureID(() => UUIDUtils.v5(this.email, USER_NS))   // deterministic, call after validate()
+this.ensureID() // UUID v4 (default)
+this.ensureID(UUIDUtils.v7) // time-ordered
+this.ensureID(() => UUIDUtils.v5(this.email, USER_NS)) // deterministic, call after validate()
 ```
 
 See [UUID](./uuid.md) for when to use each version.
@@ -311,12 +317,12 @@ export class UserEntity extends BaseEntity<UserEntityProps>() {
   constructor(entity: UserEntityProps) {
     super(userEntitySchema)
     this.validate(entity)
-    
+
     // Automatically generate ID if not provided
-    this.ensureID()  // Generates a UUID v4 when id is empty
+    this.ensureID() // Generates a UUID v4 when id is empty
   }
 
-  static createNew(userData: Omit<UserEntityProps, 'id' | 'createdAt'>): UserEntity {
+  static createNew(userData: OmitProperties<UserEntityProps, 'id' | 'createdAt'>): UserEntity {
     return new UserEntity({
       ...userData,
       id: '', // Will be generated by ensureID()
@@ -346,15 +352,15 @@ export class UserService {
 export class UserService {
   async duplicateUserAsTemplate(userId: string, newEmail: string): Promise<UserEntity> {
     const originalUser = await this.userRepository.findById(userId)
-    
+
     // Clone the user with modifications
     const clonedUser = originalUser.clone()
     const newUser = clonedUser.merge({
-      id: UUIDUtils.v4(),  // New ID
-      email: newEmail,              // New email
-      createdAt: new Date(),        // New creation date
-      updatedAt: undefined,         // Reset update date
-      deletedAt: null               // Ensure it's active
+      id: UUIDUtils.v4(), // New ID
+      email: newEmail, // New email
+      createdAt: new Date(), // New creation date
+      updatedAt: undefined, // Reset update date
+      deletedAt: null // Ensure it's active
     })
 
     return await this.userRepository.save(newUser)
@@ -368,22 +374,22 @@ export class UserService {
 export class UserService {
   async updateUserProfile(userId: string, updates: Partial<UserEntityProps>): Promise<UserEntity> {
     const user = await this.userRepository.findById(userId)
-    
+
     // Create new instance with merged data
     const updatedUser = user.merge({
       ...updates,
-      updatedAt: new Date()  // Always update timestamp
+      updatedAt: new Date() // Always update timestamp
     })
 
     // Validate the merged result
     updatedUser.validate(updatedUser.toData())
-    
+
     return await this.userRepository.save(updatedUser)
   }
 
   async promoteToAdmin(userId: string): Promise<UserEntity> {
     const user = await this.userRepository.findById(userId)
-    
+
     // Immutable update to admin role
     const adminUser = user.merge({
       role: 'admin',
@@ -408,19 +414,19 @@ export class UserService {
   async findUsersByField(fieldName: keyof UserEntityProps, value: string): Promise<UserEntity[]> {
     // Type-safe field name access
     const field = UserEntity.nameOf(fieldName)
-    
+
     return await this.userRepository.findByField(field, value)
   }
 
   async validateEmailUnique(email: string, excludeUserId?: string): Promise<boolean> {
     // Type-safe field reference
     const emailField = UserEntity.nameOf('email')
-    
+
     const existingUser = await this.userRepository.findByField(emailField, email)
-    
+
     if (!existingUser) return true
     if (excludeUserId && existingUser.id === excludeUserId) return true
-    
+
     return false
   }
 }
@@ -471,7 +477,7 @@ export class OrderEntity extends BaseEntity<OrderEntityProps>() {
     const orderData = this.toData()
     return {
       ...orderData,
-      _id: orderData.id  // Map to MongoDB _id if needed
+      _id: orderData.id // Map to MongoDB _id if needed
     }
   }
 }
@@ -480,25 +486,25 @@ export class OrderEntity extends BaseEntity<OrderEntityProps>() {
 ## Benefits of BaseEntity Architecture
 
 ### Consistency Across Entities
+
 - **Standard interface** for all domain entities
 - **Unified validation** using Zod schemas
 - **Consistent ID management** across all entities
 - **Standard soft delete** behavior
 
 ### Data Flow Optimization
+
 - **toData()** ensures clean serialization for APIs, databases, events
 - **Immutable updates** with merge() prevent accidental mutations
 - **Validation** ensures data integrity at entity level
 - **Type safety** with nameOf() prevents field name typos
 
-### Developer Experience  
+### Developer Experience
+
 - **Familiar patterns** across all entities in the codebase
 - **Built-in functionality** reduces boilerplate in entity classes
 - **Type-safe operations** with full TypeScript support
 - **Clear separation** between domain logic and infrastructure concerns
-
-
-
 
 ## Domain Events
 
@@ -509,11 +515,13 @@ BaseEntity natively supports domain events, allowing entities to publish relevan
 A domain event is an asynchronous notification that represents a meaningful state change in an aggregate (entity or root). It captures something that has happened in the domain that other parts of the system may be interested in, such as "UserPromoted", "OrderCompleted", etc. Domain events are not direct actions—they are facts about the past, emitted after the aggregate's state has changed and committed.
 
 **A domain event is:**
+
 - An async message/fact about a state change in the aggregate (e.g., user promoted, order shipped)
 - Used to decouple business logic and enable eventual consistency, integration, or side effects
 - Emitted only after the aggregate's invariants and rules have been enforced
 
 **A domain event is NOT:**
+
 - A direct command to perform an external action (e.g., send email, call payment API)
 - An infrastructure or application event (e.g., log entry, HTTP request, notification)
 - A technical event unrelated to business meaning
@@ -579,6 +587,7 @@ export class PromoteUserUsecase implements IUsecase {
 ---
 
 ### Production Benefits
+
 - **Automatic ID generation** prevents missing identifiers
 - **Soft delete** preserves data integrity and audit trails
 - **Validation** catches data issues at the entity level

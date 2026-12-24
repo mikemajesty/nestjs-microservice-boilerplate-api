@@ -7,7 +7,7 @@ import { DateUtils } from '../date'
 import { ApiUnprocessableEntityException } from '../exception'
 import type { CreatedAtEntitySchema, DeletedAtEntitySchema, InferSchema, UpdatedAtEntitySchema } from '../schema'
 import { type BaseZodType } from '../schema'
-import type { EntityPartialKeys } from '../types'
+import type { EntityPartialKeys, OmitProperties } from '../types'
 import { UUIDUtils } from '../uuid'
 
 const normalizeID = (entity: { _id?: string; id?: string }) => {
@@ -190,4 +190,4 @@ export type DomainEvent<T> = {
   occurredAt: Date
 }
 
-type AddEventInput<T> = Omit<DomainEvent<T>, 'occurredAt'>
+type AddEventInput<T> = OmitProperties<DomainEvent<T>, 'occurredAt'>

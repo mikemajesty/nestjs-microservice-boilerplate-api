@@ -12,6 +12,9 @@ import axios from 'axios'
 
 import { CustomAxiosError } from '@/utils/axios'
 import { ByteSize } from '@/utils/byte-size'
+import type {
+  ParametersType
+} from '@/utils/exception';
 import {
   ApiBadGatewayException,
   ApiBadRequestException,
@@ -27,7 +30,8 @@ import {
   ApiUnprocessableEntityException,
   BaseException
 } from '@/utils/exception'
-import { TRACEID_HEADER } from '@/utils/request'
+import { CORRELATION_ID_HEADER } from '@/utils/request'
+import type { RequestContext} from '@/utils/request/context';
 import { RequestContextStore } from '@/utils/request/context'
 import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
@@ -298,7 +302,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when retrying a request with propagated and custom headers, should resend those headers', async () => {
       server.alwaysReply({ status: 503 })
-      const context = { [TRACEID_HEADER]: 'trace-retry', authorization: 'Bearer token' }
+      const context = { correlationId: 'correlationId-retry', authorization: 'Bearer token' }
 
       await RequestContextStore.run(context, () =>
         captureError(
@@ -314,7 +318,7 @@ describe(HttpResilienceService.name, () => {
 
       expect(server.attempts).toHaveLength(3)
       server.attempts.forEach((attempt) => {
-        expect(attempt.headers[TRACEID_HEADER]).toBe('trace-retry')
+        expect(attempt.headers[CORRELATION_ID_HEADER]).toBe('correlationId-retry')
         expect(attempt.headers.authorization).toBe('Bearer token')
         expect(attempt.headers['x-custom']).toBe('custom')
       })
@@ -1893,7 +1897,7 @@ describe(HttpResilienceService.name, () => {
 
   describe('context propagation', () => {
     test('when forwarding request context, should always propagate traceid and authorization only when requested', async () => {
-      const context = { [TRACEID_HEADER]: 'trace-123', authorization: 'Bearer token' }
+      const context = { correlationId: 'correlationId-123', authorization: 'Bearer token' }
 
       const deadline = new Deadline(Date.now() + 10_000)
 
@@ -1908,7 +1912,7 @@ describe(HttpResilienceService.name, () => {
         })
       )
 
-      expect(server.attempts[0].headers[TRACEID_HEADER]).toBe('trace-123')
+      expect(server.attempts[0].headers[CORRELATION_ID_HEADER]).toBe('correlationId-123')
       expect(server.attempts[0].headers['x-request-deadline']).toBe(
         String(TimeoutBudget.getPropagatedDeadline(deadline))
       )
@@ -2075,7 +2079,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when upstream returns 401 with propagateAuth and a user token, should keep 401', async () => {
       server.alwaysReply({ status: 401 })
-      const context = { [TRACEID_HEADER]: 'trace', authorization: 'Bearer user-token' }
+      const context = { correlationId: 'correlationId', authorization: 'Bearer user-token' }
 
       const error = await RequestContextStore.run(context, () =>
         captureError(http.request().get(server.url).propagateAuthorization().execute())
@@ -2088,7 +2092,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when upstream returns 403 with propagateAuth and a user token, should keep 403', async () => {
       server.alwaysReply({ status: 403 })
-      const context = { [TRACEID_HEADER]: 'trace', authorization: 'Bearer user-token' }
+      const context: RequestContext = { correlationId: 'correlationId', authorization: 'Bearer user-token' }
 
       const error = await RequestContextStore.run(context, () =>
         captureError(http.request().get(server.url).propagateAuthorization().execute())
@@ -2101,7 +2105,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when upstream returns 401 with propagateAuth but no user token, should convert to 503', async () => {
       server.alwaysReply({ status: 401 })
-      const context = { [TRACEID_HEADER]: 'trace' } // no authorization
+      const context: RequestContext = { correlationId: 'trace' }
 
       const error = await RequestContextStore.run(context, () =>
         captureError(http.request().get(server.url).propagateAuthorization().execute())
@@ -2143,7 +2147,11 @@ describe(HttpResilienceService.name, () => {
 
       expect(error.cause).toBeDefined()
       expect(error.metadata).toEqual(
-        expect.objectContaining({ url: `${server.url}/users/1`, method: 'DELETE', context: 'HttpBuilder' })
+        TestUtils.objectContaining<ParametersType>({
+          url: `${server.url}/users/1`,
+          method: 'DELETE',
+          operation: 'HttpBuilder'
+        })
       )
     })
   })

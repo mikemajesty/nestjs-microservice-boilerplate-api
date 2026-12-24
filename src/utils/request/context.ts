@@ -2,11 +2,6 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/request-context.md
  */
 import { AsyncContext } from '../async-context'
-import type { TraceIdField } from '.'
-
-export type RequestContext = Readonly<TraceIdField> & {
-  readonly authorization?: string
-}
 
 export class RequestContextStore {
   private static readonly storage = new AsyncContext<RequestContext>()
@@ -22,11 +17,28 @@ export class RequestContextStore {
    * AsyncLocalStorage keeps concurrent task executions isolated. This does not acquire a
    * distributed lock or prevent duplicate executions; use a lock separately when needed.
    */
-  static runWithTraceId<T>(traceId: string, callback: () => T): T {
-    return RequestContextStore.run({ ...RequestContextStore.getCurrent(), traceid: traceId }, callback)
+  static runWithCorrelationId<T>(correlationId: string, callback: () => T): T {
+    return RequestContextStore.run({ ...RequestContextStore.getCurrent(), correlationId }, callback)
   }
 
-  static getCurrent(): RequestContext | undefined {
-    return RequestContextStore.storage.getCurrent()
+  static getCurrent(): RequestContext {
+    return (
+      RequestContextStore.storage.getCurrent() ??
+      ({
+        correlationId: null,
+        authorization: undefined,
+        requestId: undefined,
+        spanId: undefined,
+        traceId: undefined
+      } as RequestContext)
+    )
   }
+}
+
+export type RequestContext = {
+  readonly correlationId: string | null
+  readonly requestId?: string
+  readonly traceId?: string
+  readonly authorization?: string
+  readonly spanId?: string
 }

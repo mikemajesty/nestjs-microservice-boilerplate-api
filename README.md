@@ -1167,13 +1167,13 @@ type UserCreateInput = {
 }
 
 // ✅ CORRECT - Compose from Entity
-type UserCreateInput = Pick<UserEntity, 'name' | 'email' | 'password'>
+type UserCreateInput = PickProperties<UserEntity, 'name' | 'email' | 'password'>
 
 // ✅ CORRECT - Extend when needed
-type UserUpdateInput = Pick<UserEntity, 'id'> & Partial<Pick<UserEntity, 'name' | 'email'>>
+type UserUpdateInput = PickProperties<UserEntity, 'id'> & Partial<PickProperties<UserEntity, 'name' | 'email'>>
 
 // ✅ CORRECT - Omit sensitive fields for output
-type UserOutput = Omit<UserEntity, 'password' | 'deletedAt'>
+type UserOutput = OmitProperties<UserEntity, 'password' | 'deletedAt'>
 ```
 
 #### Rule 2: Use `z.infer` for Validated Types
@@ -1217,11 +1217,11 @@ type UserOutput = z.infer<typeof UserOutputSchema>
 
 ```typescript
 // Naming examples
-type UserCreateInput = Pick<UserEntity, 'name' | 'email' | 'password'>
-type UserCreateOutput = Pick<UserEntity, 'id' | 'name' | 'email' | 'createdAt'>
+type UserCreateInput = PickProperties<UserEntity, 'name' | 'email' | 'password'>
+type UserCreateOutput = PickProperties<UserEntity, 'id' | 'name' | 'email' | 'createdAt'>
 
-type UserUpdateInput = Pick<UserEntity, 'id'> & Partial<Pick<UserEntity, 'name'>>
-type UserUpdateOutput = Pick<UserEntity, 'id' | 'name' | 'updatedAt'>
+type UserUpdateInput = PickProperties<UserEntity, 'id'> & Partial<PickProperties<UserEntity, 'name'>>
+type UserUpdateOutput = PickProperties<UserEntity, 'id' | 'name' | 'updatedAt'>
 
 type UserListInput = { pagination: PaginationInput; search?: string }
 type UserListOutput = { data: UserOutput[]; pagination: PaginationOutput }

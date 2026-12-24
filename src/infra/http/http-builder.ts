@@ -21,7 +21,7 @@ import {
 } from '@/utils/exception'
 import { CLIENT_TIMEOUT_CODES, CONNECTION_REFUSED_CODE } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
-import { TRACEID_HEADER } from '@/utils/request'
+import { CORRELATION_ID_HEADER, TRACE_ID_HEADER } from '@/utils/request'
 import { type RequestContext, RequestContextStore } from '@/utils/request/context'
 import { Deadline, REQUEST_DEADLINE_HEADER, type RequestDeadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
@@ -231,7 +231,6 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
   }
 
   async execute(): Promise<Response> {
-    // Relógio monotônico: só para medir duração, nunca para deadline absoluto.
     const startedAt = performance.now()
     const elapsedMs: ElapsedMs = () => Math.round(performance.now() - startedAt)
 
@@ -490,7 +489,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     return new ApiTimeoutException({
       message,
       metadata: {
-        context: this.constructor.name,
+        operation: this.constructor.name,
         duration: elapsedMs(),
         url: this.requestConfig.url,
         method: this.requestConfig.method,
@@ -506,7 +505,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     return new ApiTimeoutException({
       message: `Fallback timed out after ${timeoutMs}ms`,
       metadata: {
-        context: this.constructor.name,
+        operation: this.constructor.name,
         duration: elapsedMs(),
         url: this.requestConfig.url,
         method: this.requestConfig.method,
@@ -528,7 +527,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     throw new ApiBadGatewayException({
       message: 'Dependency response does not match the expected schema',
       metadata: {
-        context: this.constructor.name,
+        operation: this.constructor.name,
         duration: elapsedMs(),
         url: this.requestConfig.url,
         method: this.requestConfig.method,
@@ -551,7 +550,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     throw new ApiInternalServerException({
       message: 'Fallback response does not match the expected schema',
       metadata: {
-        context: this.constructor.name,
+        operation: this.constructor.name,
         duration: elapsedMs(),
         url: this.requestConfig.url,
         method: this.requestConfig.method,
@@ -587,8 +586,12 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
   private getPropagationHeaders(context: RequestContext | undefined): Record<string, string> {
     const headers: Record<string, string> = {}
 
-    if (context?.[TRACEID_HEADER]) {
-      headers[TRACEID_HEADER] = context[TRACEID_HEADER]
+    if (context?.correlationId) {
+      headers[CORRELATION_ID_HEADER] = context.correlationId
+    }
+
+    if (context?.traceId) {
+      headers[TRACE_ID_HEADER] = context.traceId
     }
 
     if (this.requestConfig.propagateAuth && context?.authorization) {
@@ -603,7 +606,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       return new ApiRequestCancelledException({
         message: 'Request was cancelled',
         metadata: {
-          context: this.constructor.name,
+          operation: this.constructor.name,
           duration,
           url: this.requestConfig.url,
           method: this.requestConfig.method,
@@ -616,7 +619,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       return new ApiServiceUnavailableException({
         message: error.message,
         metadata: {
-          context: this.constructor.name,
+          operation: this.constructor.name,
           duration,
           url: this.requestConfig.url,
           method: this.requestConfig.method,
@@ -651,7 +654,7 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
       status,
       message,
       metadata: {
-        context: this.constructor.name,
+        operation: this.constructor.name,
         duration,
         url: this.requestConfig.url,
         method: this.requestConfig.method,

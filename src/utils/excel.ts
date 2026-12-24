@@ -5,6 +5,7 @@ import type { CellObject, Row } from 'write-excel-file/node'
 import writeXlsxFile from 'write-excel-file/node'
 
 import { ApiBadRequestException } from './exception'
+import type { OmitProperties } from './types'
 
 export class ExcelUtils {
   private static readonly MAX_SYNC_LIMIT = 10000
@@ -52,7 +53,7 @@ type GenerateExcelV2ConfigInput = {
   property: string
   header: string
   type: StringConstructor | DateConstructor | NumberConstructor | BooleanConstructor
-  config?: Omit<CellObject, 'value' | 'type'>
+  config?: OmitProperties<CellObject, 'value' | 'type'>
 }
 
 type GenerateExcelV2DataInput = {

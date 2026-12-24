@@ -6,7 +6,7 @@ import { Injectable } from '@nestjs/common'
 import { EntityManager } from 'typeorm'
 
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema, WithErrorContext } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../adapter'
@@ -31,6 +31,7 @@ import {
 } from '../types'
 import { IdempotencyUtils } from '../utils'
 @Injectable()
+@WithErrorOperation()
 export class IdempotencyPostgresService
   implements IIdempotencyAdapter, IIdempotencyTransactionalAdapter<EntityManager>
 {
@@ -40,7 +41,6 @@ export class IdempotencyPostgresService
   ) {}
 
   @ValidateSchema(IdempotencyAcquireSchema)
-  @WithErrorContext()
   async acquire(input: IdempotencyAcquireInput, transaction?: EntityManager): Promise<IdempotencyAcquireOutput> {
     const owner = UUIDUtils.v4()
     const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
@@ -61,7 +61,6 @@ export class IdempotencyPostgresService
     return IdempotencyUtils.toAcquireOutput(owner, result)
   }
   @ValidateSchema(IdempotencyCompleteSchema)
-  @WithErrorContext()
   async complete(input: IdempotencyCompleteInput, transaction?: EntityManager): Promise<IdempotencyCompleteOutput> {
     if (transaction) {
       return (this.repository as IIdempotencyTransactionRepository<EntityManager>).complete(input, transaction)
@@ -76,7 +75,6 @@ export class IdempotencyPostgresService
    * records are never released.
    */
   @ValidateSchema(IdempotencyReleaseSchema)
-  @WithErrorContext()
   async release(input: IdempotencyReleaseInput): Promise<IdempotencyReleaseOutput> {
     return (this.repository as IIdempotencyRepository).release(input)
   }
@@ -89,7 +87,6 @@ export class IdempotencyPostgresService
    * receive FAILED, but no response is replayed.
    */
   @ValidateSchema(IdempotencyFailSchema)
-  @WithErrorContext()
   async fail(input: IdempotencyFailInput, transaction?: EntityManager): Promise<IdempotencyFailOutput> {
     if (transaction) {
       return (this.repository as IIdempotencyTransactionRepository<EntityManager>).fail(input, transaction)

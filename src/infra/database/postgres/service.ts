@@ -4,10 +4,13 @@
  */
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm'
 
+import { WithErrorOperation } from '@/utils/decorators'
+
 import { name } from '../../../../package.json'
 import type { IDatabaseAdapter } from '../adapter'
 import type { ConnectionType } from '../types'
 
+@WithErrorOperation()
 export class PostgresService implements IDatabaseAdapter {
   getConnection<TOpt = TypeOrmModuleOptions & { url: string }>({ URI }: ConnectionType): TOpt {
     const postgresUrl = new URL(URI)

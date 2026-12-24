@@ -8,17 +8,18 @@ import { RequestContextStore } from '@/utils/request/context'
 import { MockPinoHttp } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
+import type { ILoggerAdapter } from '../adapter'
 import { LoggerService } from '../service'
 
 describe(LoggerService.name, () => {
   test('when requests log concurrently, should keep each traceid isolated', async () => {
-    const logger = new LoggerService()
+    const logger: ILoggerAdapter = new LoggerService()
     logger.logger = MockPinoHttp()
 
     logger.info = TestUtils.mockReturnValue()
     await Promise.all(
       ['trace-a', 'trace-b'].map((traceid) =>
-        RequestContextStore.runWithTraceId(traceid, async () => {
+        RequestContextStore.runWithCorrelationId(traceid, async () => {
           await new Promise((resolve) => setTimeout(resolve, traceid === 'trace-a' ? 10 : 0))
           logger.info({ message: traceid })
         })

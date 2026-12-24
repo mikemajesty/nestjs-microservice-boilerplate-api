@@ -11,7 +11,7 @@ import SMTPTransport from 'nodemailer/lib/smtp-transport'
 import path from 'path'
 
 import { InProcessEventNameEnum } from '@/libs/event-emitter'
-import { ValidateSchema, WithErrorContext } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 
 import { ILoggerAdapter } from '../logger'
 import { ISecretsAdapter } from '../secrets'
@@ -19,6 +19,7 @@ import { IEmailAdapter } from './adapter'
 import { type EmailSendInput, type EmailSendOutput, EmailSendSchema } from './types'
 
 @Injectable()
+@WithErrorOperation()
 export class EmailService implements IEmailAdapter {
   constructor(
     private readonly secrets: ISecretsAdapter,
@@ -27,7 +28,6 @@ export class EmailService implements IEmailAdapter {
   ) {}
 
   @ValidateSchema(EmailSendSchema)
-  @WithErrorContext()
   async send(input: EmailSendInput): Promise<EmailSendOutput> {
     const source = fs.readFileSync(path.join(__dirname, `/templates/${input.template}.handlebars`), 'utf8')
     const compiledTemplate = handlebars.compile(source)

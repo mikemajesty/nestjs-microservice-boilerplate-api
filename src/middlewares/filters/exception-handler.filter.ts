@@ -4,15 +4,23 @@
 import { ArgumentsHost, Catch, ExceptionFilter as AppExceptionFilter, HttpException } from '@nestjs/common'
 import { SpanStatusCode } from '@opentelemetry/api'
 import { AxiosError } from 'axios'
+import { RawRequest } from 'convert-pino-request-to-curl'
 import { FastifyReply } from 'fastify'
 
 import { ILoggerAdapter } from '@/infra/logger/adapter'
 import { DateUtils } from '@/utils/date'
-import { ApiBadRequestException, ApiErrorType, ApiInternalServerException, BaseException } from '@/utils/exception'
+import {
+  ApiBadRequestException,
+  ApiErrorType,
+  ApiInternalServerException,
+  ApiObservabilityError,
+  BaseException
+} from '@/utils/exception'
 import { DefaultErrorMessage } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
-import { AppFastifyRequest, TRACEID_HEADER } from '@/utils/request'
-import { ZodError, ZodExceptionType } from '@/utils/schema'
+import { AppFastifyRequest } from '@/utils/request'
+import { RequestContextStore } from '@/utils/request/context'
+import { ZodError, ZodExceptionIssue, ZodExceptionType } from '@/utils/schema'
 import { AnyType } from '@/utils/types'
 
 @Catch()
@@ -26,44 +34,48 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
 
     const status = this.getStatus(exception)
 
-    const requestId = request.id
-    exception[TRACEID_HEADER] = [exception?.[TRACEID_HEADER], requestId].find(Boolean) as string
-    const telemetryId = request.tracing?.span?.spanContext?.().traceId
+    const { correlationId, requestId, traceId, spanId } = RequestContextStore.getCurrent()
 
     response.code(status)
 
     const rawRequest = Object.assign(request.raw, {
-      id: request.id,
-      context: request.context,
+      id: requestId,
+      operation: exception.operation ?? exception.Medatada?.operation,
       protocol: request.protocol
-    })
+    } as RawRequest)
 
     this.loggerService.logger(rawRequest, response.raw)
 
-    if (telemetryId) {
-      Object.assign(exception, {
-        metadata: {
-          ...exception?.metadata,
-          telemetryId
-        }
-      })
+    const observability: ApiObservabilityError = {
+      correlationId: correlationId as string,
+      requestId: requestId as string,
+      traceId: traceId as string,
+      spanId: spanId as string
     }
+
+    Object.assign(exception, {
+      metadata: {
+        ...exception?.metadata,
+        observability
+      }
+    })
+
+    const message = this.getErrorMessage(exception, status)
+    exception.message = message.join(`, `)
 
     this.logError(exception)
     this.finishTracing(request, exception, status)
-    const message = this.getErrorMessage(exception, status)
 
     const errorResponse: ApiErrorType = {
       error: {
-        code: exception.Medatada.code,
+        code: exception.Medatada?.code,
         status,
-        [TRACEID_HEADER]: exception[TRACEID_HEADER],
-        context: exception.context ?? ObjectUtils.reach(exception, (o) => o.metadata.context),
         details: ObjectUtils.reach(exception, (o) => o.metadata.details),
         name: exception.name || ObjectUtils.reach(exception, (o) => o.constructor.name, Error.name),
         message,
         timestamp: DateUtils.toISOString(DateUtils.currentInstant()),
-        path: request.url
+        path: request.url,
+        observability
       }
     }
 
@@ -71,6 +83,9 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
   }
 
   private logError(exception: BaseException): void {
+    if (exception?.['x-correlation-id']) {
+      Reflect.deleteMetadata(exception, 'x-correlation-id')
+    }
     this.loggerService.error(exception)
   }
 
@@ -95,6 +110,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
     }
 
     if (exception instanceof ZodExceptionType) {
+      exception.name = ApiBadRequestException.name
       return this.formatZodErrors(exception)
     }
 
@@ -106,18 +122,20 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
   }
 
   private formatZodErrors(exception: ZodError): string[] {
-    return exception.issues.map((issue: AnyType) => {
-      const isUnrecognizedKeys = issue.code === 'unrecognized_keys'
+    return exception.issues.map((issue: ZodExceptionIssue) => {
+      const path = issue.path.map(String).join('.') || 'key'
 
-      const path = isUnrecognizedKeys
-        ? (issue as ZodUnrecognizedKeysIssue).keys?.join('.')
-        : issue.path?.join('.') || 'key'
+      const arrayIndex = issue.path.findIndex((segment) => typeof segment === 'number')
 
-      const arrayPositionMatch = /^\d+/.exec(path)
-      if (arrayPositionMatch?.[0]) {
-        const position = Number(arrayPositionMatch[0])
-        const property = path.replace(/^\d+\./, '')
-        return `array position: ${position}, property: ${property}: ${issue.message.toLowerCase()}`
+      if (arrayIndex !== -1) {
+        const position = issue.path[arrayIndex]
+        const property = [...issue.path.slice(0, arrayIndex), ...issue.path.slice(arrayIndex + 1)].join('.') || 'key'
+
+        return `array position: ${String(position)}, property: ${property}: ${issue.message}`
+      }
+
+      if (issue.code === 'custom' && issue.params) {
+        return `${issue.params.key}: ${issue.message}. Expected: ${issue.params.expected}`
       }
 
       return `${path}: ${issue.message}`
@@ -164,11 +182,4 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
 
     return exception['status'] || ApiInternalServerException.STATUS
   }
-}
-
-type ZodUnrecognizedKeysIssue = {
-  code: 'unrecognized_keys'
-  keys: string[]
-  path: (string | number)[]
-  message: string
 }

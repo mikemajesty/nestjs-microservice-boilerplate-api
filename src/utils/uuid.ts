@@ -25,7 +25,7 @@ export class UUIDUtils {
     if (!validate(namespace)) {
       throw new ApiInternalServerException({
         message: 'UUID v5 namespace must be a valid UUID',
-        metadata: { context: UUIDUtils.name, code: 'INVALID_UUID_NAMESPACE' }
+        metadata: { operation: UUIDUtils.name, code: 'INVALID_UUID_NAMESPACE' }
       })
     }
 

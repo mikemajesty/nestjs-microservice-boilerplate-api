@@ -22,6 +22,7 @@ import { PostgresService } from '@/infra/database/postgres/service'
 import type { EntityConstructor } from '@/infra/repository'
 import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import type { IEntity } from '@/utils/domain'
+import type { OmitProperties } from '@/utils/types'
 
 import { ApiInternalServerException, ApiUnprocessableEntityException } from '../../exception'
 import { MockInfraUtils } from '../mock'
@@ -100,7 +101,7 @@ export class TestPostgresContainer {
     const container = this.getStartedContainer()
     const conn = new PostgresService().getConnection({
       URI: container.getConnectionUri()
-    }) as Omit<DataSourceOptions, 'type'>
+    }) as OmitProperties<DataSourceOptions, 'type'>
 
     const baseDir = path.join(process.cwd(), 'src', 'infra', 'database', 'postgres')
 
@@ -130,7 +131,7 @@ export class TestPostgresContainer {
       throw new ApiInternalServerException({
         message: 'Test PostgreSQL container has not been started. Call start() before accessing it.',
         metadata: {
-          context: this.constructor.name,
+          operation: this.constructor.name,
           code: 'TEST_POSTGRES_CONTAINER_NOT_STARTED'
         }
       })
@@ -144,7 +145,7 @@ export class TestPostgresContainer {
       throw new ApiInternalServerException({
         message: 'Test PostgreSQL container has not been started. Call start() before accessing it.',
         metadata: {
-          context: this.constructor.name,
+          operation: this.constructor.name,
           code: 'TEST_POSTGRES_CONTAINER_NOT_STARTED'
         }
       })
@@ -230,7 +231,7 @@ export class TestMongoContainer {
       throw new ApiInternalServerException({
         message: 'Test MongoDB container has not been started. Call start() before accessing it.',
         metadata: {
-          context: this.constructor.name,
+          operation: this.constructor.name,
           code: 'TEST_MONGO_CONTAINER_NOT_STARTED'
         }
       })
@@ -244,7 +245,7 @@ export class TestMongoContainer {
       throw new ApiInternalServerException({
         message: 'Test MongoDB container has not been started. Call start() before accessing it.',
         metadata: {
-          context: this.constructor.name,
+          operation: this.constructor.name,
           code: 'TEST_MONGO_CONTAINER_NOT_STARTED'
         }
       })
@@ -346,7 +347,7 @@ export class TestRedisContainer {
       throw new ApiInternalServerException({
         message: 'Test Redis container has not been started. Call start() before accessing it.',
         metadata: {
-          context: this.constructor.name,
+          operation: this.constructor.name,
           code: 'TEST_REDIS_CONTAINER_NOT_STARTED'
         }
       })
@@ -360,7 +361,7 @@ export class TestRedisContainer {
       throw new ApiInternalServerException({
         message: 'Test Redis container has not been started. Call start() before accessing it.',
         metadata: {
-          context: this.constructor.name,
+          operation: this.constructor.name,
           code: 'TEST_REDIS_CONTAINER_NOT_STARTED'
         }
       })

@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { ISessionAdapter } from '@/libs/session'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
 import { InferSchema } from '@/utils/schema'
@@ -16,6 +16,7 @@ export const LoginSchema = UserEntitySchema.pick({
   email: true
 }).and(UserPasswordEntitySchema.pick({ password: true }))
 
+@WithErrorOperation()
 export class LoginUsecase implements IUsecase {
   constructor(
     private readonly userRepository: IUserRepository,

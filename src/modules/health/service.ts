@@ -248,7 +248,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         if (error) {
           this.logger.warn({
             message: 'Unable to collect HTTP connection count',
-            metadata: { context: this.constructor.name, error: error.message }
+            metadata: { operation: this.constructor.name, error: error.message }
           })
           resolve(null)
           return
@@ -377,7 +377,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
     this.logger.warn({
       message: 'WiredTiger cache not available - check MongoDB version/config',
-      metadata: { context: this.constructor.name }
+      metadata: { operation: this.constructor.name }
     })
   }
 
@@ -393,7 +393,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     if (status !== 'healthy 🟢') {
       this.logger.warn({
         message: `Host CPU ${status} - Load: ${load.toFixed(2)}, CPUs: ${cpus}, Usage: ${percentage.toFixed(1)}%`,
-        metadata: { context: this.constructor.name }
+        metadata: { operation: this.constructor.name }
       })
     }
 
@@ -407,7 +407,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       const ok = await this.withTimeout(check(), name)
       return { status: ok ? HealthStatus.UP : HealthStatus.DOWN, latencyMs: latencyMs() }
     } catch (error) {
-      this.logError(error, `${name}`)
+      this.logError(error, `runCheck`)
       return { status: HealthStatus.DOWN, latencyMs: latencyMs() }
     }
   }
@@ -420,7 +420,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
           reject(
             new HealthCheckException({
               message: `${label} timed out after ${CHECK_TIMEOUT_MS}ms`,
-              context: `${label}`
+              operation: `${label}`
             })
           ),
         CHECK_TIMEOUT_MS
@@ -492,11 +492,11 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     })
   }
 
-  private logError(error: unknown, context: string): void {
+  private logError(error: unknown, operation: string): void {
     this.logger.error(
       new HealthCheckException({
         message: 'Health check failed',
-        context: `${this.constructor.name}.${context}`,
+        operation: `${this.constructor.name}.${operation}`,
         cause: error
       })
     )
@@ -513,7 +513,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
     this.logger.warn({
       message: `⚠️ High memory usage - heap: ${heapPercent}%, container: ${rssPercent ?? 'n/a'}%`,
-      metadata: { context: this.constructor.name }
+      metadata: { operation: this.constructor.name }
     })
   }
 }
@@ -538,10 +538,10 @@ type HealthCachedInput<T> = {
 
 class HealthCheckException extends ApiInternalServerException {
   static readonly code = 'HEALTH_CHECK_FAILED'
-  constructor({ message, context, cause }: { message: string; context: string; cause?: unknown }) {
+  constructor({ message, operation, cause }: { message: string; operation: string; cause?: unknown }) {
     super({
       message,
-      metadata: { context, code: HealthCheckException.code, cause }
+      metadata: { operation, code: HealthCheckException.code, cause }
     })
   }
 }

@@ -250,12 +250,12 @@ its own instance).
 
 ### Pitfalls
 
-| Don't                                                                  | Why                                                                                                                             |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `abstract class IHealthCacheAdapter extends ICacheAdapter`             | Inherits **every** abstract method (`eval`, `multiExec`...). The implementation lacks some of them, so it only fits with a cast |
-| `abstract class X {}` + `interface X extends Pick<ICacheAdapter, ...>` | Class/interface declaration merging is rejected by `@typescript-eslint/no-unsafe-declaration-merging`                           |
-| `{ provide: IHealthCacheAdapter, useExisting: ICacheAdapter }`         | Inside this module `ICacheAdapter` resolves to whatever was imported (here, **Redis**), not to the implementation you wanted    |
-| Import `CacheMemoryModule` to get the memory instance                  | Brings back the token clash this pattern avoids                                                                                 |
+| Don't                                                                            | Why                                                                                                                             |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `abstract class IHealthCacheAdapter extends ICacheAdapter`                       | Inherits **every** abstract method (`eval`, `multiExec`...). The implementation lacks some of them, so it only fits with a cast |
+| `abstract class X {}` + `interface X extends PickProperties<ICacheAdapter, ...>` | Class/interface declaration merging is rejected by `@typescript-eslint/no-unsafe-declaration-merging`                           |
+| `{ provide: IHealthCacheAdapter, useExisting: ICacheAdapter }`                   | Inside this module `ICacheAdapter` resolves to whatever was imported (here, **Redis**), not to the implementation you wanted    |
+| Import `CacheMemoryModule` to get the memory instance                            | Brings back the token clash this pattern avoids                                                                                 |
 
 ### When to use it
 
@@ -300,10 +300,10 @@ import { CatRepository } from './repository'
       useFactory: async (connection: Connection) => {
         type Model = mongoose.PaginateModel<CatMongoModel>
 
-        const repository: CatMongoModelRepository = connection.model<
-          CatMongoModel,
-          Model
-        >(Cat.name, CatSchema as Schema)
+        const repository: CatMongoModelRepository = connection.model<CatMongoModel, Model>(
+          Cat.name,
+          CatSchema as Schema
+        )
 
         repository.connection = connection
 

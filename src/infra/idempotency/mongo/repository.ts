@@ -7,8 +7,10 @@ import type { ClientSession, UpdateWithAggregationPipeline } from 'mongoose'
 
 import type { IdempotencyMongoModel, IdempotencyMongoModelRepository } from '@/infra/database/mongo/schemas/idempotency'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { MongoUtils } from '@/utils/mongoose'
+import { PickProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { IdempotencyEntity, IdempotencyStatusEnum } from '../entity'
@@ -24,11 +26,12 @@ import type {
 import { IdempotencyAcquireStatusEnum, IdempotencyCompleteStatus } from '../types'
 import { IdempotencyUtils } from '../utils'
 
-type IdempotencyIdentity = Pick<IdempotencyTryAcquireInput, 'scope' | 'namespace' | 'key'>
+type IdempotencyIdentity = PickProperties<IdempotencyTryAcquireInput, 'scope' | 'namespace' | 'key'>
 type IdempotencyResponseState = IdempotencyEntity & { expired: boolean }
 type IdempotencyReadState = { record: IdempotencyEntity; expired: boolean }
 type IdempotencyAcquireAttempt = { kind: 'RESULT'; output: IdempotencyTryAcquireOutput } | { kind: 'RETRY' }
 
+@WithErrorOperation()
 export class IdempotencyMongoRepository
   extends MongoRepository<IdempotencyMongoModel, IdempotencyEntity>
   implements IIdempotencyRepository, IIdempotencyTransactionRepository<ClientSession>

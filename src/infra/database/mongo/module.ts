@@ -30,7 +30,7 @@ import { MongoService } from './service'
               new ApiInternalServerException({
                 message: error?.message ?? 'MongoDB connection failed',
                 metadata: {
-                  context: 'MongoConnection',
+                  operation: 'MongoConnection',
                   cause: error?.cause,
                   code: 'MONGO_CONNECTION_FAILED'
                 }
@@ -63,7 +63,7 @@ import { MongoService } from './service'
                 new ApiInternalServerException({
                   message: error.message || error,
                   metadata: {
-                    context: 'MongoConnection',
+                    operation: 'MongoConnection',
                     code: 'MONGO_CONNECTION_FAILED'
                   }
                 })

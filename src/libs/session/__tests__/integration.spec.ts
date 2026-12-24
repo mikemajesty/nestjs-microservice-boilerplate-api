@@ -5,18 +5,20 @@
 import type { Redis } from 'ioredis'
 
 import type { ICacheAdapter } from '@/infra/cache'
+import type { ITokenAdapter} from '@/libs/token';
 import { TokenService } from '@/libs/token'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
+import type { ISessionAdapter } from '../adapter'
 import type { SessionUser } from '../service'
 import { SessionService } from '../service'
 
 describe(SessionService.name, () => {
   const redisContainer = new TestRedisContainer()
-  const token = new TokenService(
+  const token: ITokenAdapter = new TokenService(
     MockInfraUtils.Secret({
       JWT_SECRET_KEY: 'access-secret',
       JWT_REFRESH_SECRET_KEY: 'refresh-secret',
@@ -24,8 +26,9 @@ describe(SessionService.name, () => {
       REFRESH_TOKEN_EXPIRATION: 600
     })
   )
+
   let cache: ICacheAdapter<Redis>
-  let service: SessionService
+  let service: ISessionAdapter
 
   const user: SessionUser = MockUtils.User()
   const loadUser = TestUtils.mockResolvedValue<SessionUser>(user)

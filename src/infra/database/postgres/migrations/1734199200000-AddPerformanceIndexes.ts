@@ -2,9 +2,10 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/migration.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import { OmitProperties } from '@/utils/types'
 import { MigrationInterface, QueryRunner } from 'typeorm'
 
-export class AddPerformanceIndexes1734199200000 implements Omit<MigrationInterface, 'down'> {
+export class AddPerformanceIndexes1734199200000 implements OmitProperties<MigrationInterface, 'down'> {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`)
     await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS unaccent`)

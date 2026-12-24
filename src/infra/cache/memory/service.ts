@@ -5,7 +5,7 @@
 import { Injectable } from '@nestjs/common'
 import NodeCache from 'node-cache'
 
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ApiNotImplementedException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { AnyType } from '@/utils/types'
@@ -24,6 +24,7 @@ import type { CacheMemoryConnectConfigInput, CacheMemorySetInput } from './types
 import { CacheMemoryConnectConfigSchema, CacheMemorySetSchema } from './types'
 
 @Injectable()
+@WithErrorOperation()
 export class CacheMemoryService implements ICacheAdapter<NodeCache> {
   client!: NodeCache
 
@@ -136,7 +137,7 @@ export class CacheMemoryService implements ICacheAdapter<NodeCache> {
       message: `${method} is not supported by ${this.constructor.name}`,
       metadata: {
         code: 'METHOD_NOT_IMPLEMENTED',
-        context: this.constructor.name,
+        operation: this.constructor.name,
         details: [
           `The ${method} operation requires backend features that are not available in an in-memory cache.`,
           'node-cache stores plain key/value pairs and does not support atomic or structured commands.',

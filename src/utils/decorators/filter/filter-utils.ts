@@ -5,11 +5,12 @@ import type { FindOperator } from 'typeorm'
 import type { IEntity } from '@/utils/domain'
 import { ApiBadRequestException } from '@/utils/exception'
 import { MongoUtils } from '@/utils/mongoose'
+import type { PickProperties } from '@/utils/types'
 
 import type { AllowedFilter } from '../types'
 
 export const convertFilterValue = (
-  input: Pick<AllowedFilter<unknown>, 'format'> & {
+  input: PickProperties<AllowedFilter<unknown>, 'format'> & {
     value: string | Date | boolean | number | ObjectId | FindOperator<IEntity>
   }
 ): string | Date | boolean | number | ObjectId => {

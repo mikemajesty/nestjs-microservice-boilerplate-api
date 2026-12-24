@@ -6,7 +6,7 @@ import { Injectable } from '@nestjs/common'
 import type { ClientSession } from 'mongoose'
 
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema, WithErrorContext } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../adapter'
@@ -31,6 +31,7 @@ import {
 } from '../types'
 import { IdempotencyUtils } from '../utils'
 @Injectable()
+@WithErrorOperation()
 export class IdempotencyMongoService implements IIdempotencyAdapter, IIdempotencyTransactionalAdapter<ClientSession> {
   constructor(
     private readonly repository: IIdempotencyRepository | IIdempotencyTransactionRepository<ClientSession>,
@@ -38,7 +39,6 @@ export class IdempotencyMongoService implements IIdempotencyAdapter, IIdempotenc
   ) {}
 
   @ValidateSchema(IdempotencyAcquireSchema)
-  @WithErrorContext()
   async acquire(input: IdempotencyAcquireInput, transaction?: ClientSession): Promise<IdempotencyAcquireOutput> {
     const owner = UUIDUtils.v4()
     const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
@@ -59,7 +59,6 @@ export class IdempotencyMongoService implements IIdempotencyAdapter, IIdempotenc
     return IdempotencyUtils.toAcquireOutput(owner, result)
   }
   @ValidateSchema(IdempotencyCompleteSchema)
-  @WithErrorContext()
   async complete(input: IdempotencyCompleteInput, transaction?: ClientSession): Promise<IdempotencyCompleteOutput> {
     if (transaction) {
       return (this.repository as IIdempotencyTransactionRepository<ClientSession>).complete(input, transaction)
@@ -68,13 +67,11 @@ export class IdempotencyMongoService implements IIdempotencyAdapter, IIdempotenc
   }
 
   @ValidateSchema(IdempotencyReleaseSchema)
-  @WithErrorContext()
   async release(input: IdempotencyReleaseInput): Promise<IdempotencyReleaseOutput> {
     return (this.repository as IIdempotencyRepository).release(input)
   }
 
   @ValidateSchema(IdempotencyFailSchema)
-  @WithErrorContext()
   async fail(input: IdempotencyFailInput, transaction?: ClientSession): Promise<IdempotencyFailOutput> {
     if (transaction) {
       return (this.repository as IIdempotencyTransactionRepository<ClientSession>).fail(input, transaction)

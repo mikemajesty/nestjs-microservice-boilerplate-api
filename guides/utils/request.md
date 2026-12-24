@@ -12,7 +12,7 @@ Default interface used by all controller methods throughout the application.
 export interface ApiRequest {
   readonly body: any
   readonly tracing: TracingType
-  readonly user: UserRequest  
+  readonly user: UserRequest
   readonly params: { [key: string]: string | number }
   readonly query: { [key: string]: string | number }
   readonly headers: Headers & { authorization: string }
@@ -26,6 +26,7 @@ export interface ApiRequest {
 **Purpose**: Every controller method receives `ApiRequest` as the default request type, allowing consistent access to `body`, `params`, `query`, `user`, and `tracing` across all endpoints without framework-specific dependencies.
 
 **Example Usage**:
+
 ```typescript
 @Controller('cats')
 export class CatController {
@@ -39,7 +40,7 @@ export class CatController {
   }
 
   @Get(':id')
-  @Permission('cat:getbyid')  
+  @Permission('cat:getbyid')
   async getById(@Req() { params }: ApiRequest): Promise<CatGetByIdOutput> {
     // params: URL parameters like { id: "123" }
     return await this.getByIdUsecase.execute(params)
@@ -114,7 +115,7 @@ Outbound HTTP calls don't need `tracing` to propagate context: any [`IHttpBuilde
 Simplified user representation extracted from the authenticated user context.
 
 ```typescript
-export type UserRequest = Pick<UserEntity, 'email' | 'name' | 'id'>
+export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'>
 ```
 
 **Where Used**: Controllers and use cases that need user context for business operations and audit trails.
@@ -126,7 +127,7 @@ export type UserRequest = Pick<UserEntity, 'email' | 'name' | 'id'>
 Specialized type that extracts only tracing and user context from requests.
 
 ```typescript
-export type ApiTrancingInput = Pick<ApiRequest, 'user' | 'tracing'>
+export type ApiTrancingInput = PickProperties<ApiRequest, 'user' | 'tracing'>
 ```
 
 **Where Used**: Use case `execute()` methods as the second parameter for operations that need user context and tracing.
@@ -136,13 +137,17 @@ export type ApiTrancingInput = Pick<ApiRequest, 'user' | 'tracing'>
 ## Usage Context
 
 ### Controller Layer
+
 Controllers receive `ApiRequest` through the `@Req()` decorator, providing access to all request data, user authentication, and tracing capabilities.
 
-### Use Case Layer  
+### Use Case Layer
+
 Use cases receive `ApiTrancingInput` to access user context for business rules and tracing for observability, without being coupled to HTTP request details.
 
 ### File Upload Support
+
 The `files` property supports file upload scenarios with complete file metadata including buffer, encoding, mimetype, and size information.
 
 ### Framework Independence
+
 These types abstract away NestJS/Express request objects, making the core business logic framework-agnostic while providing all necessary request context.

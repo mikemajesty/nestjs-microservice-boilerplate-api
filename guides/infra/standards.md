@@ -67,7 +67,7 @@ For a shared adapter with provider-specific configuration, export a named input/
 ## Errors, configuration, and resources
 
 - Read secrets through `ISecretsAdapter` / `SecretsModule`; do not read environment variables directly inside a provider implementation.
-- Add `@WithErrorContext()` to asynchronous provider operations when errors need the service and method context. Use its `map` option to translate driver errors, and preserve the original cause. See [WithErrorContext](../decorators/with-error-context.md).
+- Add `@WithErrorOperation()` to asynchronous provider operations when errors need the service and method context. Use its `map` option to translate driver errors, and preserve the original cause. See [WithErrorOperation](../decorators/with-error-context.md).
 - Do not swallow dependency errors or log secrets and payloads. Use the injected logger for operational diagnostics.
 - Give long-lived clients a clear owner and lifecycle. Close clients and timers in the owning provider or module, and always close them in tests.
 

@@ -10,9 +10,10 @@ import type {
 import type { ILoggerAdapter } from '@/infra/logger'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
 import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
+import { PickProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { ITransactionalOutboxRepository } from '../adapter'
@@ -38,6 +39,7 @@ import {
 } from '../types'
 import { TransactionalOutboxUtils } from '../utils'
 
+@WithErrorOperation()
 export class TransactionalOutboxMongoRepository
   extends MongoRepository<TransactionalOutboxMongoModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxRepository
@@ -292,7 +294,7 @@ export class TransactionalOutboxMongoRepository
   }
 
   private transition(
-    filter: Partial<Pick<TransactionalOutboxEntity, `id` | `eventId` | `claimToken`>>,
+    filter: Partial<PickProperties<TransactionalOutboxEntity, `id` | `eventId` | `claimToken`>>,
     set: Record<string, unknown>
   ): Promise<TransactionalOutboxMongoModel | null> {
     return this.repository

@@ -3,6 +3,7 @@
 ## Problem
 
 Sending emails in applications requires:
+
 - Managing HTML templates manually with string concatenation
 - Configuring SMTP connections everywhere you need to send email
 - Duplicating sending logic across multiple use cases
@@ -13,21 +14,21 @@ Sending emails in applications requires:
 export class UserCreateUsecase {
   async execute(input: UserCreateInput) {
     const user = await this.userRepository.create(entity.toData())
-    
+
     // 😱 Inline template, manual SMTP, blocking the response
     const transporter = nodemailer.createTransport({
       host: process.env.EMAIL_HOST,
       port: 587,
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
     })
-    
+
     await transporter.sendMail({
       from: 'noreply@app.com',
       to: user.email,
       subject: 'Welcome',
       html: `<html><body><p>Hi ${user.name},</p><p>Welcome!</p></body></html>`
     })
-    
+
     return user // Response waits for email to be sent
   }
 }
@@ -38,6 +39,7 @@ export class UserCreateUsecase {
 ## Solution
 
 The **EmailService** centralizes all email sending with:
+
 - **Handlebars Templates** — Reusable `.handlebars` files
 - **Event-Driven** — Emails are sent via events (doesn't block the response)
 - **Centralized configuration** — SMTP via `SecretsModule`
@@ -66,15 +68,15 @@ src/infra/email/
 
 ```handlebars
 <html>
-    <head>
-        <style>
-            /* CSS customizado */
-        </style>
-    </head>
-    <body>
-        <p>Hi {{name}},</p>
-        <p>Welcome to your new account</p>
-    </body>
+  <head>
+    <style>
+      /* CSS customizado */
+    </style>
+  </head>
+  <body>
+    <p>Hi {{name}},</p>
+    <p>Welcome to your new account</p>
+  </body>
 </html>
 ```
 
@@ -82,23 +84,23 @@ src/infra/email/
 
 ```handlebars
 <html>
-    <body>
-        <p>Hi {{name}},</p>
-        <p>You requested to reset your password.</p>
-        <p>Please, click the link below to reset your password</p>
-        <a href="{{link}}">Reset Password</a>
-    </body>
+  <body>
+    <p>Hi {{name}},</p>
+    <p>You requested to reset your password.</p>
+    <p>Please, click the link below to reset your password</p>
+    <a href='{{link}}'>Reset Password</a>
+  </body>
 </html>
 ```
 
 ### 🎯 Handlebars Benefits
 
-| Benefit | Description |
-|---------|-------------|
-| **Separation** | HTML outside TypeScript code |
-| **Reusability** | Same template in multiple places |
-| **Variables** | `{{name}}`, `{{link}}` automatically substituted |
-| **Maintenance** | Designer can edit HTML without touching code |
+| Benefit         | Description                                      |
+| --------------- | ------------------------------------------------ |
+| **Separation**  | HTML outside TypeScript code                     |
+| **Reusability** | Same template in multiple places                 |
+| **Variables**   | `{{name}}`, `{{link}}` automatically substituted |
+| **Maintenance** | Designer can edit HTML without touching code     |
 
 ---
 
@@ -124,7 +126,7 @@ export class UserCreateUsecase implements IUsecase {
     this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
       email: input.email,
       subject: 'Welcome',
-      template: 'welcome',        // Name of .handlebars file
+      template: 'welcome', // Name of .handlebars file
       payload: { name: input.name } // Template variables
     })
 
@@ -146,14 +148,11 @@ export class EmailService implements IEmailAdapter {
 
   async send(input: EmailSendInput): Promise<EmailSendOutput> {
     // 1. Reads template from filesystem
-    const source = fs.readFileSync(
-      path.join(__dirname, `/templates/${input.template}.handlebars`), 
-      'utf8'
-    )
-    
+    const source = fs.readFileSync(path.join(__dirname, `/templates/${input.template}.handlebars`), 'utf8')
+
     // 2. Compiles with Handlebars
     const compiledTemplate = handlebars.compile(source)
-    
+
     // 3. Builds options
     const options = () => ({
       from: this.secrets.EMAIL.FROM,
@@ -191,14 +190,14 @@ sequenceDiagram
     participant EventLib
     participant EmailService
     participant SMTP
-    
+
     Client->>UseCase: POST /users
     UseCase->>UseCase: Creates user in database
     UseCase->>EventLib: emit(SEND_EMAIL, payload)
     UseCase-->>Client: 201 Created (immediate!)
-    
+
     Note over EventLib,EmailService: Asynchronous processing
-    
+
     EventLib->>EmailService: @OnEvent(SEND_EMAIL)
     EmailService->>EmailService: Compiles template
     EmailService->>SMTP: sendMail()
@@ -208,12 +207,12 @@ sequenceDiagram
 
 ### 🎯 Event-Driven Benefits
 
-| Benefit | Description |
-|---------|-------------|
+| Benefit           | Description                              |
+| ----------------- | ---------------------------------------- |
 | **Fast response** | Client doesn't wait for email to be sent |
-| **Decoupling** | Use case doesn't know email details |
-| **Resilience** | Email failure doesn't affect response |
-| **Testability** | Can test use case without sending emails |
+| **Decoupling**    | Use case doesn't know email details      |
+| **Resilience**    | Email failure doesn't affect response    |
+| **Testability**   | Can test use case without sending emails |
 
 ---
 
@@ -293,6 +292,7 @@ this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
   payload: { name: input.name }
 })
 ```
+
 → Sends **welcome** email to new user
 
 ### 2️⃣ Password Reset Request
@@ -303,12 +303,13 @@ this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
   email: user.email,
   subject: 'Reset password',
   template: 'reque-reset-password',
-  payload: { 
-    name: user.name, 
-    link: `${this.secret.HOST}/api/v1/reset-password/${token}` 
+  payload: {
+    name: user.name,
+    link: `${this.secret.HOST}/api/v1/reset-password/${token}`
   }
 })
 ```
+
 → Sends **reset link** with token
 
 ### 3️⃣ Password Reset Confirmation
@@ -322,6 +323,7 @@ this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
   payload: { name: user.name }
 })
 ```
+
 → Confirms that **password was changed**
 
 ---
@@ -333,13 +335,13 @@ this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
 ```handlebars
 <!-- src/infra/email/templates/order-confirmation.handlebars -->
 <html>
-    <body>
-        <h1>Order Confirmed! 🎉</h1>
-        <p>Hi {{name}},</p>
-        <p>Your order #{{orderId}} has been confirmed.</p>
-        <p>Total: ${{total}}</p>
-        <a href="{{trackingLink}}">Track your order</a>
-    </body>
+  <body>
+    <h1>Order Confirmed! 🎉</h1>
+    <p>Hi {{name}},</p>
+    <p>Your order #{{orderId}} has been confirmed.</p>
+    <p>Total: ${{total}}</p>
+    <a href='{{trackingLink}}'>Track your order</a>
+  </body>
 </html>
 ```
 
@@ -350,7 +352,7 @@ this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
   email: customer.email,
   subject: 'Order Confirmed! 🎉',
   template: 'order-confirmation',
-  payload: { 
+  payload: {
     name: customer.name,
     orderId: order.id,
     total: order.total.toFixed(2),
@@ -375,7 +377,7 @@ const mockEventAdapter = {
 // In test, verify that event was emitted
 expect(mockEventAdapter.emit).toHaveBeenCalledWith(
   EventNameEnum.SEND_EMAIL,
-  expect.objectContaining({
+  TestUtils.objectContaining<EmailSendInput>({
     email: 'user@test.com',
     template: 'welcome'
   })
@@ -401,34 +403,34 @@ flowchart TB
         UC2[ResetPasswordSendEmailUsecase]
         UC3[ResetPasswordConfirmUsecase]
     end
-    
+
     subgraph "Event Layer"
         EV[EventLib]
         EN[EventNameEnum.SEND_EMAIL]
     end
-    
+
     subgraph "Infra Layer"
         ES[EmailService]
         T1[welcome.handlebars]
         T2[reque-reset-password.handlebars]
         T3[reset-password.handlebars]
     end
-    
+
     subgraph "External"
         SMTP[SMTP Server]
     end
-    
+
     UC1 -->|emit| EV
     UC2 -->|emit| EV
     UC3 -->|emit| EV
-    
+
     EV --> EN
     EN -->|@OnEvent| ES
-    
+
     ES --> T1
     ES --> T2
     ES --> T3
-    
+
     ES --> SMTP
 ```
 

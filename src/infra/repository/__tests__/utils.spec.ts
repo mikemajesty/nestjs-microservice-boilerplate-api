@@ -13,17 +13,17 @@ describe(WithDatabaseErrorContext.name, () => {
   test('when the method throws an unknown error, should convert it to a database exception with context and cause', async () => {
     const cause = TestUtils.thirdPartyError('connection failed')
 
+    @WithDatabaseErrorContext
     class TestRepository {
-      @WithDatabaseErrorContext
       async find(): Promise<never> {
         throw cause
       }
     }
 
-    await expect(new TestRepository().find()).rejects.toMatchObject({
+    await TestUtils.rejectsToMatchObject<ApiDatabaseException>(new TestRepository().find(), {
       name: ApiDatabaseException.name,
       message: cause.message,
-      context: 'TestRepository.find',
+      operation: 'TestRepository.find',
       cause
     })
   })
@@ -31,14 +31,14 @@ describe(WithDatabaseErrorContext.name, () => {
   test('when the method throws an application exception, should keep it and add the method context', async () => {
     const exception = new ApiBadRequestException({ message: 'invalid query' })
 
+    @WithDatabaseErrorContext
     class TestRepository {
-      @WithDatabaseErrorContext
       async find(): Promise<never> {
         throw exception
       }
     }
 
     await expect(new TestRepository().find()).rejects.toBe(exception)
-    expect(exception.context).toBe('TestRepository.find')
+    expect(exception.operation).toBe('TestRepository.find')
   })
 })

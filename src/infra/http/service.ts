@@ -19,6 +19,7 @@ import https from 'https'
 import type { CustomAxiosError } from '@/utils/axios'
 import { AxiosUtils } from '@/utils/axios'
 import { ByteSize } from '@/utils/byte-size'
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { DEFAULT_RETRY_STATUS, NETWORK_RETRY_CODES } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
@@ -34,6 +35,7 @@ import type { HttpCircuitBreakerInput, HttpRetryInput, HttpSendInput } from './t
 
 const RETRY_DELAY_BUDGET_FRACTION = 0.8
 
+@WithErrorOperation()
 export class HttpResilienceService implements IHttpAdapter {
   static readonly DEFAULT_MAX_RESPONSE_SIZE_BYTES = ByteSize.fromMegabytes(10)
 

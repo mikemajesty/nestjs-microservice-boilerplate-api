@@ -54,7 +54,7 @@ export class CircuitBreakerHttpEvents extends ICircuitBreakerHttpEvents {
       this.logger.debug({
         message: `Ignoring event from unregistered policy "${message.policy}"`,
         metadata: {
-          context: this.constructor.name
+          operation: this.constructor.name
         }
       })
       return undefined

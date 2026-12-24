@@ -4,10 +4,13 @@
 import { Injectable } from '@nestjs/common'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 
+import { WithErrorOperation } from '@/utils/decorators'
+
 import { IInProcessEventEmitterAdapter } from './adapter'
 import { InProcessEventEmitterInput, InProcessEventEmitterOutput } from './types'
 
 @Injectable()
+@WithErrorOperation()
 export class InProcessEventEmitterService implements IInProcessEventEmitterAdapter {
   constructor(private eventEmitter: EventEmitter2) {}
 

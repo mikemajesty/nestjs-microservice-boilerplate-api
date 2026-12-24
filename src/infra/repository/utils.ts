@@ -7,7 +7,7 @@ import type { FindOptionsRelations, NamingStrategyInterface, Table } from 'typeo
 import { DefaultNamingStrategy } from 'typeorm'
 
 import { CollectionUtils } from '@/utils/collection'
-import { WithErrorContext } from '@/utils/decorators/with-error-context.decorator'
+import { WithErrorOperation } from '@/utils/decorators/with-error-context.decorator'
 import type { MessageType, ParametersType } from '@/utils/exception'
 import { ApiBadRequestException, BaseException, toError } from '@/utils/exception'
 
@@ -64,7 +64,7 @@ export const createRelations = <T>(joins?: JoinType<T>): FindOptionsRelations<T>
   return relations
 }
 
-export const WithDatabaseErrorContext = WithErrorContext({
+export const WithDatabaseErrorContext = WithErrorOperation({
   map: (error) => {
     if (error instanceof BaseException) return error
 

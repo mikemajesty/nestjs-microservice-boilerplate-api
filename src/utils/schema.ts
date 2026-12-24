@@ -2,10 +2,11 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/schema.md
  */
 import { ZodMockSchema } from '@mikemajesty/zod-mock-schema'
+import { blue, gray, green } from 'colorette'
 import { z } from 'zod'
 
-import { LoggerService } from '@/infra/logger/service'
-
+import { name } from '../../package.json'
+import { DateUtils } from './date'
 import type { SupportedLocale } from './locale'
 import { Locale } from './locale'
 
@@ -61,7 +62,10 @@ const requestLocaleError: z.core.$ZodErrorMap = (issue) => {
 export const initI18n = async (defaultLocale: SupportedLocale = 'en-US') => {
   Locale.setDefault(defaultLocale)
   z.config({ localeError: requestLocaleError })
-  LoggerService.log(`i18n initialized with ${defaultLocale}`)
+  // eslint-disable-next-line no-console
+  console.log(
+    `${gray('TRACE')} [${DateUtils.currentDate().toISOString()}]: [${blue(name)}] ${green(`i18n initialized with ${defaultLocale}`)}`
+  )
 }
 
 export type InferSchema<T extends z.ZodType> = z.infer<T>

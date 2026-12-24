@@ -6,12 +6,13 @@ import type { CircuitBreakerOptions } from '@nestjs/resilience'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 
 import type { BaseException } from '@/utils/exception'
+import type { OmitProperties } from '@/utils/types'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
 
 export type HttpData = Record<string, unknown> | string | number | boolean | null | undefined
 
-export type HttpCircuitBreakerInput = Omit<CircuitBreakerOptions, 'name'> & { name: string }
+export type HttpCircuitBreakerInput = OmitProperties<CircuitBreakerOptions, 'name'> & { name: string }
 
 export type CircuitBreakerEvent =
   | { type: 'circuit-open'; name: string; from: 'closed' | 'half-open'; to: 'open' }

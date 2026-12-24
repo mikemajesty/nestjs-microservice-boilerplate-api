@@ -5,15 +5,19 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common'
 import { blue, gray, green, isColorSupported } from 'colorette'
 import { PinoRequestConverter } from 'convert-pino-request-to-curl'
+import { ServerResponse } from 'http'
 import pino, { LevelWithSilent, LogDescriptor, Logger, multistream } from 'pino'
 import { pinoHttp } from 'pino-http'
 import lokiTransport from 'pino-loki'
 import pinoPretty, { PrettyOptions } from 'pino-pretty'
+import { QueryFailedError } from 'typeorm'
+import { ZodError } from 'zod'
 
 import { DateUtils } from '@/utils/date'
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiBadRequestException, ApiInternalServerException, BaseException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
-import { TRACEID_HEADER, TraceIdField } from '@/utils/request'
+import { ALLOWED_RESPONSE_HEADERS, CORRELATION_ID_HEADER, CorrelationIdField, filterHeaders } from '@/utils/request'
 import { RequestContextStore } from '@/utils/request/context'
 import { AnyType } from '@/utils/types'
 
@@ -31,12 +35,13 @@ import {
 } from './types'
 
 @Injectable()
+@WithErrorOperation()
 export class LoggerService implements ILoggerAdapter {
   static log(message: string) {
     if (SecretsService.Environment === EnvEnum.TEST) return
     const timestamp = DateUtils.toISOString(DateUtils.currentInstant())
-    const traceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
-    const requestIdentifier = traceId ? ` [${traceId}]` : ''
+    const correlationId = RequestContextStore.getCurrent()?.correlationId
+    const requestIdentifier = correlationId ? ` [${correlationId}]` : ''
     // eslint-disable-next-line no-console
     console.log(`${gray('TRACE')} [${timestamp}]: [${blue(name)}]${requestIdentifier} ${green(message)}`)
   }
@@ -48,7 +53,7 @@ export class LoggerService implements ILoggerAdapter {
   async connect<T = LevelWithSilent>(logLevel: T): Promise<void> {
     const pinoLogger = pino(
       {
-        level: [logLevel, 'trace']?.find(Boolean)?.toString()
+        level: (logLevel as LevelWithSilent) ?? ('trace' as LevelWithSilent)
       },
       multistream([
         {
@@ -110,26 +115,26 @@ export class LoggerService implements ILoggerAdapter {
 
     const response = extractResponse()
 
-    const type = error?.name ?? ApiInternalServerException.name
-
     const messages = [message, ObjectUtils.reach(response, (o) => o.message, error.message)].find(Boolean)
 
-    if (error?.name === 'QueryFailedError') {
+    if (error?.name === QueryFailedError.name) {
       Object.assign(error, { parameters: undefined })
     }
 
-    const typeError = [type, error?.name === 'ZodError' ? ApiBadRequestException.name : error?.name].find(Boolean)
+    const typeError =
+      error?.name === ZodError.name ? ApiBadRequestException.name : (error?.name ?? ApiInternalServerException.name)
+
     this.logger.logger.error(
       {
         ...response,
-        context: ObjectUtils.reach(error, (o) => o.context),
+        operation: ObjectUtils.reach(error, (o) => o.operation),
         type: typeError,
-        [TRACEID_HEADER]: this.getTraceId(error),
         createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
         application: this.app,
-        stack: error.stack?.replace(/\n/g, ''),
+        stack: error.stack?.replace(/\s+/g, ' ').trim(),
         ...error?.metadata,
-        message: this.getMessage(messages)
+        message: this.getMessage(messages),
+        event: 'application.error'
       },
       typeError
     )
@@ -160,12 +165,13 @@ export class LoggerService implements ILoggerAdapter {
     this.logger.logger.fatal(
       {
         message: typeof messages === 'string' ? [messages] : messages,
-        context: error?.context,
+        operation: error?.operation,
         type: typeError,
-        [TRACEID_HEADER]: this.getTraceId(error),
+        [CORRELATION_ID_HEADER]: this.getCorrelationId(error),
         createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
         application: this.app,
-        stack: error.stack?.replace(/\n/g, '')
+        stack: error.stack?.replace(/\s+/g, ' ').trim(),
+        event: 'application.error'
       },
       typeError
     )
@@ -197,43 +203,49 @@ export class LoggerService implements ILoggerAdapter {
     return {
       logger: pinoLogger,
       quietReqLogger: true,
-      customSuccessMessage: (_req: AppLoggerRequest, res: AppLoggerResponse) => {
-        return `request ${res.statusCode >= ApiBadRequestException.STATUS ? 'error' : 'success'} with status code: ${res.statusCode}`
-      },
-      customErrorMessage: (_req: AppLoggerRequest, res: AppLoggerResponse, error: Error) => {
-        return `request ${error.name} with status code: ${res.statusCode} `
+      customSuccessMessage: (_req, res) =>
+        `HTTP request ${res.statusCode >= 400 ? 'failed' : 'completed'} with status code: ${res.statusCode}`,
+      customErrorMessage: (_req, res) => {
+        return `HTTP request failed with status code: ${res.statusCode}`
       },
       customAttributeKeys: {
         req: 'request',
         res: 'response',
         err: 'error',
         responseTime: 'timeTaken',
-        reqId: TRACEID_HEADER
+        reqId: `requestId`
       },
       serializers: {
-        err: () => false,
+        err: pino.stdSerializers.err,
         req: (request) => {
+          const isProduction = SecretsService.Environment === EnvEnum.PRD
           return {
             method: request.method,
             curl: PinoRequestConverter.getCurl(request, {
               anonymizedFields: ['password', 'cpf'],
-              excludeHeaders: ['authorization']
+              excludeHeaders: isProduction ? [`authorization`] : []
             })
           }
         },
-        res: pino.stdSerializers.res
+        res: (request) => {
+          Object.assign(request, { headers: filterHeaders(request.headers, ALLOWED_RESPONSE_HEADERS) })
+          return request
+        }
       },
-      customProps: (req: AppLoggerRequest): object => {
-        const context = req.context
-
-        const traceid = [req?.headers?.[TRACEID_HEADER], req.id].find(Boolean)
-
-        const path = `${req.protocol}://${req.headers.host}${req.url}`
+      customProps: (req: AppLoggerRequest, res: ServerResponse): object => {
+        const { correlationId, requestId, traceId } = RequestContextStore.getCurrent()
+        const url = new URL(req.url as string, `${req.protocol}://${req.headers.host}`)
+        const path = `${url.origin}${url.pathname}`
 
         return {
-          [TRACEID_HEADER]: traceid,
+          event: res.statusCode >= 400 ? 'http.request.failed' : 'http.request.completed',
+          operation: Reflect.get(req, ObjectUtils.nameOf<BaseException>(`operation`)),
+          observability: {
+            correlationId,
+            requestId,
+            traceId
+          },
           application: this.app,
-          context,
           path,
           createdAt: DateUtils.toISOString(DateUtils.currentInstant())
         }
@@ -278,22 +290,22 @@ export class LoggerService implements ILoggerAdapter {
     ].find((c) => c.conditional)
   }
 
-  private getTraceId(error: string | TraceIdField): string | undefined {
-    const requestTraceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
+  private getCorrelationId(error: string | CorrelationIdField): string | undefined {
+    const correlationId = RequestContextStore.getCurrent().correlationId
 
     if (typeof error === 'string') {
-      return requestTraceId
+      return correlationId as string
     }
 
-    return requestTraceId ?? error[TRACEID_HEADER]
+    return correlationId ?? error[CORRELATION_ID_HEADER]
   }
 
   private getLogMetadata(metadata: LogMessageOptions['metadata'] = {}): NonNullable<LogMessageOptions['metadata']> {
-    const traceId = RequestContextStore.getCurrent()?.[TRACEID_HEADER]
+    const correlationId = RequestContextStore.getCurrent().correlationId
 
     return {
       ...metadata,
-      ...(traceId ? { [TRACEID_HEADER]: traceId } : {}),
+      ...(correlationId ? { [CORRELATION_ID_HEADER]: correlationId } : {}),
       createdAt: DateUtils.toISOString(DateUtils.currentInstant())
     }
   }

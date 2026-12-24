@@ -29,7 +29,8 @@ import { EnvEnum } from './infra/secrets/types'
 import { GracefulCrashUtils } from './utils/graceful-crash'
 import { Locale } from './utils/locale'
 import { PasswordUtils } from './utils/password'
-import { type AppFastifyRequest, ensureTraceId, TRACEID_HEADER } from './utils/request'
+import { CORRELATION_ID_HEADER, REQUEST_ID_HEADER, TRACE_ID_HEADER } from './utils/request'
+import type { RequestContext} from './utils/request/context';
 import { RequestContextStore } from './utils/request/context'
 import { initI18n } from './utils/schema'
 
@@ -94,16 +95,19 @@ async function bootstrap() {
       directives: {
         defaultSrc: [`'self'`],
         styleSrc,
+        frameAncestors: ["'none'"],
         frameSrc: ["'none'"],
         upgradeInsecureRequests: [],
         imgSrc: [`'self'`, 'data:', 'blob:', 'validator.swagger.io'],
         scriptSrc: [`'self'`]
       }
     },
+    xFrameOptions: {
+      action: 'deny'
+    },
     hsts: {
-      maxAge: 31536000,
-      includeSubDomains: true,
-      preload: true
+      maxAge: 31_536_000,
+      includeSubDomains: true
     }
   })
 
@@ -135,13 +139,14 @@ async function bootstrap() {
     } catch (error) {
       loggerService.warn({ message: 'Failed to load Swagger documentation', metadata: { cause: error } })
     }
-
-    logInfraUrls(loggerService, secret)
   }
 
   await app.listen(secret.PORT, '0.0.0.0', () => {
     loggerService.log(`🟢 ${name} listening at ${bold(secret.PORT)} on ${bold(secret.ENV?.toUpperCase())} 🟢`)
-    if (!secret.IS_PRODUCTION) loggerService.log(`🟢 Swagger listening at ${bold(`${secret.HOST}/api-docs`)} 🟢`)
+    if (!secret.IS_PRODUCTION) {
+      logInfraUrls(loggerService, secret)
+      loggerService.log(`🟢 Swagger listening at ${bold(`${secret.HOST}/api-docs`)} 🟢`)
+    }
   })
 }
 
@@ -182,6 +187,20 @@ const setupRequestHooks = (fastify: FastifyInstance) => {
 
   const metricsState = new WeakMap<object, RequestMetricsState>()
 
+  fastify.addHook('onSend', (_request, reply, _payload, done) => {
+    if (!reply.hasHeader('cache-control')) {
+      reply.header('Cache-Control', 'no-store')
+    }
+
+    const { traceId } = RequestContextStore.getCurrent()
+
+    if (traceId && !reply.hasHeader(TRACE_ID_HEADER)) {
+      reply.header(TRACE_ID_HEADER, traceId)
+    }
+
+    done()
+  })
+
   fastify.addHook(
     'onRequest',
     (request: FastifyRequest<{ Querystring: LanguageQuery }>, reply: FastifyReply, done: HookHandlerDoneFunction) => {
@@ -202,12 +221,29 @@ const setupRequestHooks = (fastify: FastifyInstance) => {
         activeRequests.add(1, { 'http.method': request.method, 'http.route': route })
       }
 
-      const traceId = ensureTraceId(request as AppFastifyRequest)
-      const requestContext = { [TRACEID_HEADER]: traceId, authorization: request.headers.authorization }
+      const rawRequest = request.raw as FastifyRequest['raw'] & {
+        [REQUEST_ID_HEADER]: string
+        [CORRELATION_ID_HEADER]: string
+        [TRACE_ID_HEADER]: string
+        spanId: string
+      }
 
-      reply.header('X-Trace-Id', traceId)
+      const requestContext: RequestContext = {
+        correlationId: rawRequest[CORRELATION_ID_HEADER],
+        requestId: rawRequest[REQUEST_ID_HEADER],
+        traceId: rawRequest[TRACE_ID_HEADER],
+        authorization: request.headers.authorization,
+        spanId: rawRequest.spanId
+      }
 
-      Locale.runRequest(request, () => RequestContextStore.run(requestContext, done))
+      reply.header(CORRELATION_ID_HEADER, requestContext.correlationId)
+      reply.header(REQUEST_ID_HEADER, requestContext.requestId)
+
+      Locale.runRequest(request, () =>
+        RequestContextStore.run(requestContext, () => {
+          done()
+        })
+      )
     }
   )
 
@@ -251,13 +287,15 @@ const logInfraUrls = (logger: ILoggerAdapter, secret: ISecretsAdapter) => {
     PROMETHEUS_URL,
     GRAFANA_URL
   } = secret
-  logger.log(`🔵 Postgres listening at ${bold(PasswordUtils.maskPasswordUrl(POSTGRES_URL))}`)
-  logger.log(`🔶 PgAdmin listening at ${bold(POSTGRES_PGADMIN_URL)}`)
-  logger.log(`🔵 Mongo listening at ${bold(PasswordUtils.maskPasswordUrl(MONGO_URL))}`)
-  logger.log(`🔶 Mongo express listening at ${bold(MONGO_EXPRESS_URL)}\n`)
-  logger.log(`⚪ Grafana[${bold('Graphs')}] listening at ${bold(GRAFANA_URL)}`)
-  logger.log(`⚪ Zipkin[${bold('Tracing')}] listening at ${bold(ZIPKIN_URL)}`)
-  logger.log(`⚪ Prometheus[${bold('Metrics')}] listening at ${bold(PROMETHEUS_URL)}\n`)
+  logger.log(`\n\n                                          🗄️ ${bold('DATABASES')}`)
+  logger.log(`  🔵 Postgres   ${bold(PasswordUtils.maskPasswordUrl(POSTGRES_URL))}`)
+  logger.log(`  🔶 PgAdmin    ${bold(POSTGRES_PGADMIN_URL)}`)
+  logger.log(`  🔵 Mongo      ${bold(PasswordUtils.maskPasswordUrl(MONGO_URL))}`)
+  logger.log(`  🔶 Mongo Express ${bold(PasswordUtils.maskPasswordUrl(MONGO_EXPRESS_URL))}`)
+  logger.log(`\n\n                                          📊${bold('OBSERVABILITY')}`)
+  logger.log(`  ⚪ Grafana    ${bold(PasswordUtils.maskPasswordUrl(GRAFANA_URL))}`)
+  logger.log(`  ⚪ Zipkin     ${bold(ZIPKIN_URL)}`)
+  logger.log(`  ⚪ Prometheus ${bold(PasswordUtils.maskPasswordUrl(PROMETHEUS_URL))}\n`)
 }
 
 type RequestMetricsState = { startTime: bigint; route: string }

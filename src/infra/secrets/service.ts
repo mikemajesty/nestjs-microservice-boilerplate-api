@@ -66,8 +66,9 @@ export class SecretsService {
     )
   }
 
-  static get Environment() {
-    return SecretsSchema().pick({ ENV: true }).parse({ ENV: process.env.NODE_ENV }).ENV
+  static get Environment(): EnvEnum {
+    const env = SecretsSchema().pick({ ENV: true }).parse({ ENV: process.env.NODE_ENV }).ENV
+    return env as EnvEnum
   }
 
   static get Token() {

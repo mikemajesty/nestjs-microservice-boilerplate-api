@@ -1,7 +1,7 @@
 import { SpanStatusCode, trace } from '@opentelemetry/api'
 
-import type { AppFastifyRequest, UserRequest } from '@/utils/request';
-import { generalizePath, TRACEID_HEADER } from '@/utils/request'
+import type { AppFastifyRequest, UserRequest } from '@/utils/request'
+import { CORRELATION_ID_HEADER, generalizePath } from '@/utils/request'
 
 import { name, version } from '../../../package.json'
 
@@ -21,8 +21,8 @@ export const finishTracingWithError = (
   const span = trace.getTracer(name, version).startSpan(generalizePath(request.url?.split('?')[0] || '/'))
 
   span.setAttribute('http.status_code', status)
-  if (request.headers[TRACEID_HEADER]) {
-    span.setAttribute(TRACEID_HEADER, request.headers[TRACEID_HEADER])
+  if (request.headers[CORRELATION_ID_HEADER]) {
+    span.setAttribute(CORRELATION_ID_HEADER, request.headers[CORRELATION_ID_HEADER])
   }
   span.setAttribute('error.message', message)
   span.setStatus({ message, code: SpanStatusCode.ERROR })

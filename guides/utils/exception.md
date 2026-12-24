@@ -73,7 +73,7 @@ export class UserCreateUsecase implements IUsecase {
       }))
 
       throw new ApiBadRequestException('validationFailed', {
-        context: 'UserCreateUsecase.execute',
+        operation: `${UserCreateUsecase.name}.execute`,
         details: validationDetails // ← This shows in frontend!
       })
     }
@@ -114,7 +114,7 @@ export class UserCreateUsecase implements IUsecase {
 ```typescript
 // File upload errors
 throw new ApiBadRequestException('fileUploadFailed', {
-  context: 'FileUploadService.uploadAvatar',
+  operation: 'FileUploadService.uploadAvatar',
   details: [
     { issue: 'File too large', maxSize: '5MB', currentSize: '12MB' },
     { issue: 'Invalid format', allowed: ['jpg', 'png'], received: 'gif' }
@@ -123,7 +123,7 @@ throw new ApiBadRequestException('fileUploadFailed', {
 
 // Business rule violations
 throw new ApiUnprocessableEntityException('businessRuleViolation', {
-  context: 'OrderProcessUsecase.validateOrder',
+  operation: 'OrderProcessUsecase.validateOrder',
   details: [
     { rule: 'Minimum order amount', required: '$25.00', current: '$15.50' },
     { rule: 'Product availability', product: 'iPhone 15', stock: 0 }
@@ -132,7 +132,7 @@ throw new ApiUnprocessableEntityException('businessRuleViolation', {
 
 // Permission details
 throw new ApiForbiddenException('insufficientPermissions', {
-  context: 'UserDeleteUsecase.execute',
+  operation: 'UserDeleteUsecase.execute',
   details: [
     { required: 'admin_users_delete', current: 'user_read' },
     { resource: 'User #1234', action: 'delete' }
@@ -140,43 +140,43 @@ throw new ApiForbiddenException('insufficientPermissions', {
 })
 ```
 
-### context - Error Location Tracking
+### operation - Error Location Tracking
 
-The `context` field identifies **exactly where in your code** the error occurred. This is crucial for debugging and helps developers quickly locate issues.
+The `operation` field identifies **exactly where in your code** the error occurred. This is crucial for debugging and helps developers quickly locate issues.
 
 **Common Patterns:**
 
 ```typescript
 // Pattern: ClassName.methodName
 throw new ApiNotFoundException('userNotFound', {
-  context: 'UserRepository.findByEmail', // ← Clear location
+  operation: 'UserRepository.findByEmail', // ← Clear location
   details: [{ searchEmail: 'john@example.com' }]
 })
 
 // Pattern: ServiceName.operation
 throw new ApiTimeoutException('databaseTimeout', {
-  context: 'DatabaseService.connectToMongo',
+  operation: 'DatabaseService.connectToMongo',
   details: [{ timeout: '30s', database: 'users_db' }]
 })
 
 // Pattern: ModuleName.UsecaseName.step
 throw new ApiConflictException('duplicateEntity', {
-  context: 'User.CreateUsecase.validateUniqueEmail',
+  operation: 'User.CreateUsecase.validateUniqueEmail',
   details: [{ conflictingEmail: input.email }]
 })
 
 // Pattern: Layer.Component.action
 throw new ExternalServiceException('PaymentAPI', 'gatewayUnavailable', {
-  context: 'Infra.PaymentService.processCharge',
+  operation: 'Infra.PaymentService.processCharge',
   details: [{ provider: 'Stripe', endpoint: '/v1/charges' }]
 })
 ```
 
-**Benefits of Good Context:**
+**Benefits of Good Operation:**
 
 - **Fast Debugging**: Developers know exactly where to look
 - **Log Filtering**: Easy to filter logs by component or layer
-- **Monitoring**: Track error patterns by context
+- **Monitoring**: Track error patterns by operation
 - **Team Communication**: Clear error location in bug reports
 
 ## Usage in Business Logic
@@ -189,7 +189,7 @@ export class UserCreateUsecase implements IUsecase {
 
     if (existingUser) {
       throw new ApiConflictException('userAlreadyExists', {
-        context: 'UserCreateUsecase',
+        operation: `${UserCreateUsecase.name}`,
         details: { email: input.email }
       })
     }
@@ -205,7 +205,7 @@ export class UserRepository implements IUserRepository {
 
     if (!user) {
       throw new ApiNotFoundException('userNotFound', {
-        context: 'UserRepository.findById',
+        operation: `${UserRepository.name}.findById`,
         details: { userId: id }
       })
     }
@@ -261,7 +261,7 @@ export class OrderPaymentUsecase implements IUsecase {
 
     if (order.status !== 'pending') {
       throw new OrderProcessingException('orderNotPayable', {
-        context: 'OrderPaymentUsecase',
+        operation: OrderPaymentUsecase.name,
         details: { orderId: order.id, currentStatus: order.status }
       })
     }
@@ -272,7 +272,7 @@ export class OrderPaymentUsecase implements IUsecase {
     } catch (error) {
       // Transform external errors to our format
       throw new PaymentFailedException('creditCardDeclined', {
-        context: 'OrderPaymentUsecase',
+        operation: OrderPaymentUsecase.name,
         details: {
           orderId: order.id,
           amount: input.amount,
@@ -291,7 +291,7 @@ export class ExternalApiUsecase implements IUsecase {
     } catch (error) {
       // Standardize external service errors
       throw new ExternalServiceException('PaymentGateway', 'serviceTimeout', {
-        context: 'ExternalApiUsecase',
+        operation: ExternalApiUsecase.name,
         details: { endpoint: '/external-api', timeout: '30s' }
       })
     }
@@ -309,7 +309,7 @@ export type ApiErrorType = {
     code: string // human code
     status: string | number // status
     traceid: string // Correlation ID for tracing
-    context: string // Where the error occurred
+    operation: string // Where the error occurred
     message: string[] // User-friendly message(s)
     details?: unknown[] // Additional debugging information
     name: string // Exception class name
@@ -397,7 +397,7 @@ export class PaymentService {
         status: externalError.status, // HTTP status from external API
         message: 'paymentProcessingFailed', // Our standardized message
         metadata: {
-          context: 'PaymentService.processPayment',
+          operation: 'PaymentService.processPayment',
           details: [
             {
               gateway: 'Stripe',
@@ -428,7 +428,7 @@ export class UserSyncService {
         status: response.status, // 404, 401, 500, etc.
         message: 'externalUserNotFound',
         metadata: {
-          context: 'UserSyncService.syncUserFromCRM',
+          operation: 'UserSyncService.syncUserFromCRM',
           details: [
             {
               userId,
@@ -459,7 +459,7 @@ export class OrderService {
         status: inventoryError.statusCode,
         message: 'inventoryValidationFailed',
         metadata: {
-          context: 'OrderService.validateInventory',
+          operation: 'OrderService.validateInventory',
           details: [
             {
               items: items.map((item) => ({ sku: item.sku, quantity: item.quantity })),
@@ -490,7 +490,7 @@ export class DatabaseHealthService {
         status: httpStatus,
         message: 'databaseConnectionFailed',
         metadata: {
-          context: 'DatabaseHealthService.checkConnection',
+          operation: 'DatabaseHealthService.checkConnection',
           details: [
             {
               database: 'users_db',

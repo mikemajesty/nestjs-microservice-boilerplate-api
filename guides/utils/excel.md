@@ -22,7 +22,7 @@ export class UserExportService {
     ]
 
     // Transform data to match Excel format
-    const data = users.map(user => ({
+    const data = users.map((user) => ({
       name: user.name,
       email: user.email,
       createdAt: user.createdAt,
@@ -30,10 +30,7 @@ export class UserExportService {
     }))
 
     // Generate Excel buffer
-    return await ExcelUtils.getExcelBuffer(
-      { data, sheetName: 'Users Export' },
-      config
-    )
+    return await ExcelUtils.getExcelBuffer({ data, sheetName: 'Users Export' }, config)
   }
 }
 ```
@@ -51,10 +48,10 @@ const advancedConfig = [
     header: 'Revenue',
     type: Number,
     config: {
-      format: '#,##0.00',           // Number formatting with thousands separator
+      format: '#,##0.00', // Number formatting with thousands separator
       style: {
-        fontWeight: 'bold',          // Bold font
-        backgroundColor: '#e6f3ff'   // Light blue background
+        fontWeight: 'bold', // Bold font
+        backgroundColor: '#e6f3ff' // Light blue background
       }
     }
   },
@@ -63,11 +60,11 @@ const advancedConfig = [
     header: 'Description',
     type: String,
     config: {
-      wrap: true,                   // Text wrapping
-      width: 50,                    // Column width
+      wrap: true, // Text wrapping
+      width: 50, // Column width
       style: {
         alignment: {
-          horizontal: 'left',        // Text alignment
+          horizontal: 'left', // Text alignment
           vertical: 'top'
         }
       }
@@ -78,9 +75,9 @@ const advancedConfig = [
     header: 'Deadline',
     type: Date,
     config: {
-      format: 'dd/mm/yyyy',         // Date formatting
+      format: 'dd/mm/yyyy', // Date formatting
       style: {
-        color: '#ff0000',           // Red text color
+        color: '#ff0000', // Red text color
         fontSize: 12
       }
     }
@@ -96,15 +93,15 @@ export class OrderExportService {
     const config = [
       { property: 'orderId', header: 'Order ID', type: String },
       { property: 'customerName', header: 'Customer', type: String },
-      { 
-        property: 'total', 
-        header: 'Total Amount', 
+      {
+        property: 'total',
+        header: 'Total Amount',
         type: Number,
         config: {
           format: '$#,##0.00',
           style: {
             fontWeight: 'bold',
-            backgroundColor: '#f0f8f0'  // Light green for amounts
+            backgroundColor: '#f0f8f0' // Light green for amounts
           }
         }
       },
@@ -122,7 +119,7 @@ export class OrderExportService {
     ]
 
     // Add conditional styling based on order status
-    const data = orders.map(order => ({
+    const data = orders.map((order) => ({
       orderId: order.id,
       customerName: order.customer.name,
       total: order.total,
@@ -171,7 +168,7 @@ export class FinancialReportService {
         config: {
           format: '$#,##0.00',
           style: {
-            color: '#008000',           // Green for income
+            color: '#008000', // Green for income
             fontWeight: 'bold'
           }
         }
@@ -183,7 +180,7 @@ export class FinancialReportService {
         config: {
           format: '$#,##0.00',
           style: {
-            color: '#ff0000',           // Red for expenses
+            color: '#ff0000', // Red for expenses
             fontWeight: 'bold'
           }
         }
@@ -195,7 +192,7 @@ export class FinancialReportService {
         config: {
           format: '$#,##0.00',
           style: {
-            backgroundColor: '#f0f0f0',  // Gray background
+            backgroundColor: '#f0f0f0', // Gray background
             fontWeight: 'bold',
             borderStyle: 'thin'
           }
@@ -203,7 +200,7 @@ export class FinancialReportService {
       }
     ]
 
-    const data = transactions.map(transaction => ({
+    const data = transactions.map((transaction) => ({
       date: transaction.date,
       category: transaction.category,
       income: transaction.type === 'income' ? transaction.amount : 0,
@@ -211,10 +208,7 @@ export class FinancialReportService {
       balance: transaction.runningBalance
     }))
 
-    return await ExcelUtils.getExcelBuffer(
-      { data, sheetName: 'Monthly Financial Report' },
-      config
-    )
+    return await ExcelUtils.getExcelBuffer({ data, sheetName: 'Monthly Financial Report' }, config)
   }
 }
 ```
@@ -240,51 +234,52 @@ await ExcelUtils.getExcelBuffer({ data: largeDataset }, config) // ❌ ApiBadReq
 For datasets exceeding 10,000 records, consider these strategies:
 
 **1. Pagination Approach:**
+
 ```typescript
 export class LargeDataExportService {
   async exportLargeDataset(filters: ExportFilters): Promise<Buffer[]> {
-    const PAGE_SIZE = 8000  // Stay under the limit
+    const PAGE_SIZE = 8000 // Stay under the limit
     let page = 1
     const buffers: Buffer[] = []
 
     while (true) {
       const data = await this.dataRepository.findPaginated(filters, page, PAGE_SIZE)
-      
+
       if (data.length === 0) break
 
-      const buffer = await ExcelUtils.getExcelBuffer(
-        { data, sheetName: `Export Page ${page}` },
-        this.getExportConfig()
-      )
-      
+      const buffer = await ExcelUtils.getExcelBuffer({ data, sheetName: `Export Page ${page}` }, this.getExportConfig())
+
       buffers.push(buffer)
       page++
-      
-      if (data.length < PAGE_SIZE) break  // Last page
+
+      if (data.length < PAGE_SIZE) break // Last page
     }
 
-    return buffers  // Return multiple Excel files
+    return buffers // Return multiple Excel files
   }
 }
 ```
 
 **2. Streaming for Very Large Data:**
+
 ```typescript
 export class StreamingExportService {
   async exportWithStreaming(filters: ExportFilters): Promise<void> {
     // For datasets > 50k records, use streaming solutions
     // Consider libraries like 'exceljs' with streaming capabilities
     // or implement batch processing with job queues
-    
-    if (await this.getRecordCount(filters) > 10000) {
+
+    if ((await this.getRecordCount(filters)) > 10000) {
       // Queue background job for large exports
       await this.jobQueue.add('large-export', { filters })
       throw new ApiUnprocessableEntityException('largeExportQueued', {
-        context: 'StreamingExportService.exportWithStreaming',
-        details: [{ 
-          message: 'Export queued for background processing',
-          estimatedTime: '5-10 minutes'
-        }]
+        operation: `${StreamingExportService.name}.exportWithStreaming',
+        details: [
+          {
+            message: 'Export queued for background processing',
+            estimatedTime: '5-10 minutes'
+          }
+        ]
       })
     }
 
@@ -300,36 +295,32 @@ export class StreamingExportService {
 export class ExportController {
   @Get('users.xlsx')
   @HttpCode(200)
-  async exportUsers(
-    @Query() filters: UserExportFilters,
-    @Res() res: Response
-  ): Promise<void> {
+  async exportUsers(@Query() filters: UserExportFilters, @Res() res: Response): Promise<void> {
     const users = await this.userService.findForExport(filters)
     const excelBuffer = await this.userExportService.exportUsers(users)
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     res.setHeader('Content-Disposition', `attachment; filename="users-${Date.now()}.xlsx"`)
     res.setHeader('Content-Length', excelBuffer.length)
-    
+
     res.end(excelBuffer)
   }
 
   @Get('financial-report.xlsx')
-  async exportFinancialReport(
-    @Query() filters: ReportFilters,
-    @Res() res: Response
-  ): Promise<void> {
+  async exportFinancialReport(@Query() filters: ReportFilters, @Res() res: Response): Promise<void> {
     // Pre-check data size to avoid hitting the limit
     const recordCount = await this.transactionService.countRecords(filters)
-    
+
     if (recordCount > 10000) {
       throw new ApiBadRequestException('datasetTooLarge', {
-        context: 'ExportController.exportFinancialReport',
-        details: [{ 
-          recordCount, 
-          limit: 10000,
-          suggestion: 'Apply date range or category filters to reduce dataset size'
-        }]
+        operation: 'ExportController.exportFinancialReport',
+        details: [
+          {
+            recordCount,
+            limit: 10000,
+            suggestion: 'Apply date range or category filters to reduce dataset size'
+          }
+        ]
       })
     }
 
@@ -346,24 +337,28 @@ export class ExportController {
 ## Benefits
 
 ### Performance Optimized
+
 - **Memory efficient** processing for datasets up to 10,000 records
 - **Built-in protection** against memory exhaustion
 - **Fast generation** using optimized write-excel-file library
 
-### Highly Customizable  
+### Highly Customizable
+
 - **Cell-level formatting** control (colors, fonts, borders)
 - **Data type handling** (String, Number, Date, Boolean)
 - **Column width and alignment** customization
 - **Custom date and number formats**
 
 ### Developer Friendly
+
 - **Simple API** with TypeScript support
 - **Flexible configuration** through property mapping
 - **Error handling** with clear limits and messages
 - **Easy integration** with existing services and controllers
 
 ### Production Ready
-- **Resource protection** with automatic limit enforcement  
+
+- **Resource protection** with automatic limit enforcement
 - **Consistent error handling** using application exception format
 - **Configurable sheet names** for better organization
 - **Buffer output** ready for HTTP streaming or file storage

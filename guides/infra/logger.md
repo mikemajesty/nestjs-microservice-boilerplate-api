@@ -85,7 +85,7 @@ export class OrderService {
   async createOrder(data: CreateOrderDTO) {
     this.logger.info({
       message: 'Creating new order',
-      context: 'OrderService.createOrder',
+      operation: 'OrderService.createOrder',
       metadata: {
         userId: data.userId,
         itemsCount: data.items.length,
@@ -97,7 +97,7 @@ export class OrderService {
 
     this.logger.info({
       message: 'Order created successfully',
-      context: 'OrderService.createOrder',
+      operation: 'OrderService.createOrder',
       metadata: { orderId: order.id }
     })
   }
@@ -132,7 +132,7 @@ INFO [2025-12-17 10:30:45]: [nestjs-microservice-boilerplate-api] Creating new o
 async processPayment(orderId: string) {
   this.logger.debug({
     message: 'Payment processing started',
-    context: 'PaymentService.processPayment',
+    operation: 'PaymentService.processPayment',
     metadata: { orderId, gateway: 'stripe' }
   })
 
@@ -149,7 +149,7 @@ async findUser(id: string) {
   if (!user.emailVerified) {
     this.logger.warn({
       message: 'User accessing system without verified email',
-      context: 'UserService.findUser',
+      operation: 'UserService.findUser',
       metadata: { userId: id, email: user.email }
     })
   }

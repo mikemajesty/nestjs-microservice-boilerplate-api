@@ -2,6 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/date.md
  */
 import { ApiInternalServerException } from './exception'
+import type { OmitProperties } from './types'
 
 export class DateUtils {
   static currentInstant(): Temporal.Instant {
@@ -120,7 +121,7 @@ type ElapsedTime = {
   microseconds?: number
   nanoseconds?: number
 }
-type DateFormatOptions = Omit<Intl.DateTimeFormatOptions, 'timeZone'> & {
+type DateFormatOptions = OmitProperties<Intl.DateTimeFormatOptions, 'timeZone'> & {
   locale?: Intl.LocalesArgument
   timeZone?: string
 }

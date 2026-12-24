@@ -30,19 +30,19 @@ export class TransactionalOutboxUtils {
   static readonly MILLISECONDS_PER_SECOND = 1_000
   static readonly SWEPT_LAST_ERROR = 'lease expired after max attempts'
 
-  static assertActiveEnqueueTransaction(isActive: boolean | undefined, context: string): void {
+  static assertActiveEnqueueTransaction(isActive: boolean | undefined, operation: string): void {
     if (!isActive) {
       throw new ApiInternalServerException({
         message: 'transactional outbox enqueue requires an active transaction',
         metadata: {
-          context,
+          operation,
           code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION'
         }
       })
     }
   }
 
-  static assertAggregatePair(input: OutboxEnqueueInput, context: string): void {
+  static assertAggregatePair(input: OutboxEnqueueInput, operation: string): void {
     const hasAggregateType = input.aggregateType !== null && input.aggregateType !== undefined
     const hasAggregateId = input.aggregateId !== null && input.aggregateId !== undefined
 
@@ -50,20 +50,20 @@ export class TransactionalOutboxUtils {
       throw new ApiBadRequestException({
         message: 'aggregateType and aggregateId must be provided together',
         metadata: {
-          context,
+          operation,
           code: 'OUTBOX_ENQUEUE_AGGREGATE_PAIR_INVALID'
         }
       })
     }
   }
 
-  static createEntity(input: OutboxEnqueueInput, now = new Date(), context?: string): TransactionalOutboxEntity {
+  static createEntity(input: OutboxEnqueueInput, now = new Date(), operation?: string): TransactionalOutboxEntity {
     return new TransactionalOutboxEntity({
       eventId: input.eventId,
       eventType: input.eventType,
       aggregateType: input.aggregateType ?? null,
       aggregateId: input.aggregateId ?? null,
-      payload: this.normalizeJsonPayload(input.payload, context),
+      payload: this.normalizeJsonPayload(input.payload, operation),
       status: TransactionOutboxStatusEnum.PENDING,
       attempts: 0,
       lastError: null,
@@ -75,7 +75,7 @@ export class TransactionalOutboxUtils {
     })
   }
 
-  static normalizeJsonPayload(payload: unknown, context: string | undefined): unknown {
+  static normalizeJsonPayload(payload: unknown, operation: string | undefined): unknown {
     try {
       const serialized = JSON.stringify(payload)
       if (serialized === undefined) throw new Error('payload does not serialize to JSON')
@@ -83,7 +83,7 @@ export class TransactionalOutboxUtils {
     } catch (cause) {
       throw new ApiBadRequestException({
         message: 'outbox payload must be JSON-serializable',
-        metadata: { context: context ?? undefined, code: 'OUTBOX_ENQUEUE_PAYLOAD_INVALID', cause }
+        metadata: { operation: operation ?? undefined, code: 'OUTBOX_ENQUEUE_PAYLOAD_INVALID', cause }
       })
     }
   }
@@ -92,11 +92,11 @@ export class TransactionalOutboxUtils {
     return OutboxEnqueueOutputSchema.parse({ id: entity.id, eventId: entity.eventId })
   }
 
-  static duplicateEventIdException(eventId: string, context: string): ApiConflictException {
+  static duplicateEventIdException(eventId: string, operation: string): ApiConflictException {
     return new ApiConflictException({
       message: `outbox event ${eventId} already exists`,
       metadata: {
-        context,
+        operation,
         code: 'OUTBOX_EVENT_ID_ALREADY_ENQUEUED',
         eventId
       }

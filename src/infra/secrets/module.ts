@@ -34,7 +34,7 @@ import { SecretsSchema } from './types'
             .join(',')
           throw new ApiInternalServerException({
             message,
-            metadata: { context: SecretsService.name, code: 'INVALID_SECRETS' }
+            metadata: { operation: SecretsService.name, code: 'INVALID_SECRETS' }
           })
         }
       },

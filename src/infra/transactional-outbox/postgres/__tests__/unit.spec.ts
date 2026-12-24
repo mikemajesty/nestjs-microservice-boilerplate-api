@@ -12,6 +12,7 @@ import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import type { DeepPartial } from '@/utils/types'
 
+import type { ITransactionalOutboxRepository } from '../../adapter'
 import { TransactionOutboxStatusEnum } from '../../entity'
 import type { OutboxClaimInput } from '../../types'
 import {
@@ -52,7 +53,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
    * column types and constraints. Stub only Repository.sql to supply that bad
    * SELECT result; all retry SQL decisions remain in the repository under test.
    */
-  const createRepository = (sql: SqlMock) => {
+  const createRepository = (sql: SqlMock): ITransactionalOutboxRepository => {
     const repository: TransactionalOutboxPostgresModelRepository = {
       sql
     } as DeepPartial<TransactionalOutboxPostgresModelRepository> as TransactionalOutboxPostgresModelRepository

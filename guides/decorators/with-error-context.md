@@ -1,12 +1,12 @@
-# WithErrorContext
+# WithErrorOperation
 
-`WithErrorContext` adds the declaring class and method to errors thrown by an
+`WithErrorOperation` adds the declaring class to errors thrown by an
 async method. By default, it preserves the original error when possible and
 wraps non-extensible values with `ApiInternalServerException`.
 
 ```ts
+@WithErrorOperation()
 class UserRepository {
-  @WithErrorContext()
   async findById(id: string) {
     return this.repository.findOneByOrFail({ id })
   }
@@ -18,18 +18,18 @@ are preserved.
 
 ## Mapping errors
 
-Pass an optional `map` function when a method needs to translate an error type.
+Pass an optional `map` function when a class needs to translate an error type.
 The decorator calls it once with the caught value, then applies the existing
 context to the mapped error unless that error already has its own context.
 
 ```ts
+@WithErrorOperation({
+  map: (error) =>
+    new ApiDatabaseException(error instanceof Error ? error.message : String(error), {
+      cause: error
+    })
+})
 class UserRepository {
-  @WithErrorContext({
-    map: (error) =>
-      new ApiDatabaseException(error instanceof Error ? error.message : String(error), {
-        cause: error
-      })
-  })
   async findById(id: string) {
     return this.repository.findOneByOrFail({ id })
   }

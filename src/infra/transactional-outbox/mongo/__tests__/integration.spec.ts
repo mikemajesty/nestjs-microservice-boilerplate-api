@@ -20,8 +20,14 @@ import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'
+import type { OmitProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
+import type {
+  ITransactionalOutboxEnqueuerAdapter,
+  ITransactionalOutboxRepository,
+  ITransactionalOutboxSweeperAdapter
+} from '../../adapter'
 import { TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from '../../entity'
 import type {
   OutboxClaimInput,
@@ -46,25 +52,23 @@ import { TransactionalOutboxMongoSweeperRepository } from '../sweeper'
 const MAX_ATTEMPTS = 3
 const SWEEP_BATCH_SIZE = 2
 
-type SeedOutboxRow = Omit<TransactionalOutboxMongoRecord, 'repository'>
+type SeedOutboxRow = OmitProperties<TransactionalOutboxMongoRecord, 'repository'>
 
 type LifecycleSignal = { event: string; payload: unknown }
-type IntegrationContext = {
-  model: TransactionalOutboxMongoModelRepository
-  enqueuer: TransactionalOutboxMongoEnqueuer
-  repository: TransactionalOutboxMongoRepository
-  sweeper: TransactionalOutboxMongoSweeperRepository
-  logger: ILoggerAdapter
-  emitter: EventEmitter2
-  lifecycleSignals: LifecycleSignal[]
-}
 
 const mongo = new TestMongoContainer('transactional_outbox_mongo_integration')
-let context: IntegrationContext
+
+let model: TransactionalOutboxMongoModelRepository
+let enqueuer: ITransactionalOutboxEnqueuerAdapter
+let repository: ITransactionalOutboxRepository
+let sweeper: ITransactionalOutboxSweeperAdapter
+let logger: ILoggerAdapter
+let emitter: EventEmitter2
+let lifecycleSignals: LifecycleSignal[]
 
 const past = (milliseconds = 60_000): Date => new Date(Date.now() - milliseconds)
 const future = (milliseconds = 60_000): Date => new Date(Date.now() + milliseconds)
-const eventEmitter = () => new InProcessEventEmitterService(context.emitter)
+const eventEmitter = () => new InProcessEventEmitterService(emitter)
 
 const createEnqueueInput = (overrides: Partial<OutboxEnqueueInput> = {}): OutboxEnqueueInput =>
   Schema.mock(OutboxEnqueueSchema).generate({
@@ -100,7 +104,7 @@ const createSeedRow = async (overrides: Partial<SeedOutboxRow> = {}): Promise<Se
     ...overrides
   }
 
-  await context.model.create(row as TransactionalOutboxMongoModel)
+  await model.create(row as TransactionalOutboxMongoModel)
   return row
 }
 
@@ -132,10 +136,9 @@ const markPermanentFailureInput = (
     overrides: { eventId, claimToken, error: 'permanent publish failure', ...overrides }
   })
 
-const readRow = async (id: string): Promise<TransactionalOutboxMongoModel | null> =>
-  context.model.findOne({ id }).lean()
+const readRow = async (id: string): Promise<TransactionalOutboxMongoModel | null> => model.findOne({ id }).lean()
 
-const countRows = (): Promise<number> => context.model.countDocuments()
+const countRows = (): Promise<number> => model.countDocuments()
 
 const aggregateCollection = () => {
   const database = mongo.getConnection().db
@@ -149,39 +152,32 @@ beforeAll(async () => {
   if (!database) throw new Error('Expected the MongoDB test database to be available')
   await database.createCollection('transactional_outbox_test_aggregates')
   await new CreateTransactionalOutboxIndexes().up(database)
-  const model = new TransactionalOutboxMongoRecord().repository(mongo.getConnection())
+
+  model = new TransactionalOutboxMongoRecord().repository(mongo.getConnection())
   model.connection = mongo.getConnection()
-  context = { model } as IntegrationContext
 })
 
 beforeEach(() => {
-  const model = context.model
-  const logger = MockInfraUtils.Logger()
-  const emitter = new EventEmitter2()
-  const lifecycleSignals: LifecycleSignal[] = []
-  emitter.onAny((eventName, ...args) => context.lifecycleSignals.push({ event: String(eventName), payload: args[0] }))
+  logger = MockInfraUtils.Logger()
+  emitter = new EventEmitter2()
+  lifecycleSignals = []
+  emitter.onAny((eventName, ...args) => lifecycleSignals.push({ event: String(eventName), payload: args[0] }))
 
-  context = {
-    model,
-    enqueuer: new TransactionalOutboxMongoEnqueuer(model),
-    repository: new TransactionalOutboxMongoRepository(new InProcessEventEmitterService(emitter), model, logger, {
-      maxAttempts: MAX_ATTEMPTS
-    }),
-    sweeper: new TransactionalOutboxMongoSweeperRepository(new InProcessEventEmitterService(emitter), model, logger, {
-      maxAttempts: MAX_ATTEMPTS,
-      batchSize: SWEEP_BATCH_SIZE
-    }),
-    logger,
-    emitter,
-    lifecycleSignals
-  }
+  enqueuer = new TransactionalOutboxMongoEnqueuer(model)
+  repository = new TransactionalOutboxMongoRepository(eventEmitter(), model, logger, {
+    maxAttempts: MAX_ATTEMPTS
+  })
+  sweeper = new TransactionalOutboxMongoSweeperRepository(eventEmitter(), model, logger, {
+    maxAttempts: MAX_ATTEMPTS,
+    batchSize: SWEEP_BATCH_SIZE
+  })
 })
 
 afterEach(async () => {
   TestUtils.restoreMocks()
-  await context.model.deleteMany({})
+  await model.deleteMany({})
   await aggregateCollection().deleteMany({})
-  context.emitter.removeAllListeners()
+  emitter.removeAllListeners()
 })
 
 afterAll(async () => {
@@ -191,12 +187,11 @@ afterAll(async () => {
 describe(TransactionalOutboxMongoEnqueuer.name, () => {
   test('validates required input and rejects unknown fields before inserting', async () => {
     await TestUtils.expectZodError(
-      () => context.enqueuer.enqueue({} as OutboxEnqueueInput, {} as ClientSession),
+      () => enqueuer.enqueue({} as OutboxEnqueueInput, {} as ClientSession),
       (issues) => expect(issues.map(({ path }) => path)).toEqual(['eventId', 'eventType', 'payload'])
     )
     await TestUtils.expectZodError(
-      () =>
-        context.enqueuer.enqueue({ ...createEnqueueInput(), extra: true } as OutboxEnqueueInput, {} as ClientSession),
+      () => enqueuer.enqueue({ ...createEnqueueInput(), extra: true } as OutboxEnqueueInput, {} as ClientSession),
       (issues) => expect(issues.length).toBeGreaterThan(0)
     )
     await expect(countRows()).resolves.toBe(0)
@@ -213,7 +208,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
   ])('rejects %s before persistence', async (_case, overrides, property) => {
     const input = { ...createEnqueueInput(), ...overrides } as OutboxEnqueueInput
     await TestUtils.expectZodError(
-      () => context.enqueuer.enqueue(input, {} as ClientSession),
+      () => enqueuer.enqueue(input, {} as ClientSession),
       (issues) => expect(issues.map(({ path }) => path)).toContain(property)
     )
     await expect(countRows()).resolves.toBe(0)
@@ -223,9 +218,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     const session = await mongo.getConnection().startSession()
     try {
       session.startTransaction()
-      await expect(
-        context.enqueuer.enqueue(createEnqueueInput({ aggregateId: undefined }), session)
-      ).rejects.toMatchObject({
+      await expect(enqueuer.enqueue(createEnqueueInput({ aggregateId: undefined }), session)).rejects.toMatchObject({
         name: ApiBadRequestException.name,
         metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_AGGREGATE_PAIR_INVALID' })
       })
@@ -239,12 +232,12 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
   test('requires an active caller transaction, including after a previous commit', async () => {
     const session = await mongo.getConnection().startSession()
     try {
-      await expect(context.enqueuer.enqueue(createEnqueueInput(), session)).rejects.toMatchObject({
+      await expect(enqueuer.enqueue(createEnqueueInput(), session)).rejects.toMatchObject({
         metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
       })
       session.startTransaction()
       await session.commitTransaction()
-      await expect(context.enqueuer.enqueue(createEnqueueInput(), session)).rejects.toMatchObject({
+      await expect(enqueuer.enqueue(createEnqueueInput(), session)).rejects.toMatchObject({
         metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
       })
     } finally {
@@ -262,11 +255,11 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     })
     const session = await mongo.getConnection().startSession()
     const aggregateId = MockUtils.UUID()
-    let output: Awaited<ReturnType<typeof context.enqueuer.enqueue>>
+    let output: Awaited<ReturnType<typeof enqueuer.enqueue>>
     try {
       session.startTransaction()
       await aggregateCollection().insertOne({ id: aggregateId, value: 'order created' }, { session })
-      output = await context.enqueuer.enqueue(input, session)
+      output = await enqueuer.enqueue(input, session)
       await session.commitTransaction()
     } finally {
       await session.endSession()
@@ -293,7 +286,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
       updatedAt: expect.any(Date)
     })
     await expect(aggregateCollection().findOne({ id: aggregateId })).resolves.toMatchObject({ value: 'order created' })
-    expect(context.lifecycleSignals).toEqual([])
+    expect(lifecycleSignals).toEqual([])
   })
 
   test('stores null aggregate fields when both are omitted and uses enqueue-time defaults', async () => {
@@ -307,7 +300,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     let id = ''
     try {
       await session.withTransaction(async () => {
-        id = (await context.enqueuer.enqueue(input, session)).id
+        id = (await enqueuer.enqueue(input, session)).id
       })
     } finally {
       await session.endSession()
@@ -317,7 +310,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     expect(row?.occurredAt.getTime()).toBeGreaterThanOrEqual(before)
     expect(row?.nextAttemptAt).toEqual(row?.createdAt)
     expect(row?.createdAt).toEqual(row?.updatedAt)
-    expect(context.lifecycleSignals).toEqual([])
+    expect(lifecycleSignals).toEqual([])
   })
 
   test('persists maximum-length text and quoted Unicode values after trimming', async () => {
@@ -332,7 +325,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     let id = ''
     try {
       await session.withTransaction(async () => {
-        id = (await context.enqueuer.enqueue(input, session)).id
+        id = (await enqueuer.enqueue(input, session)).id
       })
     } finally {
       await session.endSession()
@@ -350,7 +343,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     try {
       session.startTransaction()
       await aggregateCollection().insertOne({ id: aggregateId, value: 'rolled back order' }, { session })
-      await context.enqueuer.enqueue(createEnqueueInput(), session)
+      await enqueuer.enqueue(createEnqueueInput(), session)
       await session.abortTransaction()
     } finally {
       await session.endSession()
@@ -366,7 +359,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
       const id = await (async () => {
         try {
           session.startTransaction()
-          const { id: insertedId } = await context.enqueuer.enqueue(input, session)
+          const { id: insertedId } = await enqueuer.enqueue(input, session)
           await session.commitTransaction()
           return insertedId
         } finally {
@@ -383,7 +376,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     }
 
     await TestUtils.expectZodError(
-      () => context.enqueuer.enqueue(input, {} as ClientSession),
+      () => enqueuer.enqueue(input, {} as ClientSession),
       (issues) => expect(issues.map(({ path }) => path)).toContain('payload')
     )
     await expect(countRows()).resolves.toBe(0)
@@ -398,7 +391,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
       try {
         session.startTransaction()
         const input = { ...createEnqueueInput(), payload } as OutboxEnqueueInput
-        await expect(context.enqueuer.enqueue(input, session)).rejects.toBeDefined()
+        await expect(enqueuer.enqueue(input, session)).rejects.toBeDefined()
         await session.abortTransaction().catch(() => undefined)
       } finally {
         await session.endSession()
@@ -421,7 +414,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
         const session = await mongo.getConnection().startSession()
         try {
           session.startTransaction()
-          const result = await context.enqueuer.enqueue(input, session)
+          const result = await enqueuer.enqueue(input, session)
           await session.commitTransaction()
           return result
         } finally {
@@ -445,9 +438,9 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
     const session = await mongo.getConnection().startSession()
     try {
       session.startTransaction()
-      await expect(
-        context.enqueuer.enqueue(createEnqueueInput({ eventId: MockUtils.UUID() }), session)
-      ).rejects.toBeInstanceOf(MongoServerError)
+      await expect(enqueuer.enqueue(createEnqueueInput({ eventId: MockUtils.UUID() }), session)).rejects.toBeInstanceOf(
+        MongoServerError
+      )
       await session.abortTransaction().catch(() => undefined)
     } finally {
       await session.endSession()
@@ -458,11 +451,11 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
 
   test('propagates a non-duplicate Mongo error without translating it to an eventId conflict', async () => {
     const error = new MongoServerError({ message: 'outbox insert failed' })
-    TestUtils.spyOn(context.model, 'create').mockRejectedValue(error)
+    TestUtils.spyOn(model, 'create').mockRejectedValue(error)
     const session = await mongo.getConnection().startSession()
     try {
       session.startTransaction()
-      await expect(context.enqueuer.enqueue(createEnqueueInput(), session)).rejects.toBe(error)
+      await expect(enqueuer.enqueue(createEnqueueInput(), session)).rejects.toBe(error)
       await session.abortTransaction().catch(() => undefined)
     } finally {
       await session.endSession()
@@ -478,10 +471,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
       try {
         return await session.withTransaction(async () => {
           await aggregateCollection().insertOne({ id: aggregateIds[index], value: `order-${index}` }, { session })
-          return context.enqueuer.enqueue(
-            createEnqueueInput({ eventId, aggregateId: aggregateIds[index], payload }),
-            session
-          )
+          return enqueuer.enqueue(createEnqueueInput({ eventId, aggregateId: aggregateIds[index], payload }), session)
         })
       } finally {
         await session.endSession()
@@ -504,7 +494,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       'rejects invalid limit %p before querying',
       async (limit) => {
         await TestUtils.expectZodError(
-          () => context.repository.claimPending(claimInput({ limit })),
+          () => repository.claimPending(claimInput({ limit })),
           (issues) => expect(issues.map(({ path }) => path)).toContain('limit')
         )
       }
@@ -514,7 +504,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       'rejects invalid leaseSeconds %p before querying',
       async (leaseSeconds) => {
         await TestUtils.expectZodError(
-          () => context.repository.claimPending(claimInput({ leaseSeconds })),
+          () => repository.claimPending(claimInput({ leaseSeconds })),
           (issues) => expect(issues.map(({ path }) => path)).toContain('leaseSeconds')
         )
       }
@@ -522,14 +512,14 @@ describe(TransactionalOutboxMongoRepository.name, () => {
 
     test('rejects invalid claim shapes, empty queues, and unknown keys', async () => {
       await TestUtils.expectZodError(
-        () => context.repository.claimPending({} as OutboxClaimInput),
+        () => repository.claimPending({} as OutboxClaimInput),
         (issues) => expect(issues.map(({ path }) => path)).toEqual(['limit', 'leaseSeconds'])
       )
       await TestUtils.expectZodError(
-        () => context.repository.claimPending({ ...claimInput(), extra: true } as OutboxClaimInput),
+        () => repository.claimPending({ ...claimInput(), extra: true } as OutboxClaimInput),
         (issues) => expect(issues.length).toBeGreaterThan(0)
       )
-      await expect(context.repository.claimPending(claimInput())).resolves.toEqual({ events: [] })
+      await expect(repository.claimPending(claimInput())).resolves.toEqual({ events: [] })
     })
 
     test('claims only due pending or expired processing rows below maxAttempts', async () => {
@@ -574,7 +564,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         leaseUntil: null
       })
 
-      const { events } = await context.repository.claimPending(claimInput({ limit: 10, leaseSeconds: 30 }))
+      const { events } = await repository.claimPending(claimInput({ limit: 10, leaseSeconds: 30 }))
       expect(events.map(({ eventId }) => eventId)).toEqual([duePending.eventId, expired.eventId])
       expect(events.every(({ status }) => status === TransactionOutboxStatusEnum.PROCESSING)).toBe(true)
       expect(events.every(({ leaseUntil }) => leaseUntil.getTime() > Date.now())).toBe(true)
@@ -625,10 +615,10 @@ describe(TransactionalOutboxMongoRepository.name, () => {
           occurredAt: new Date('2022-01-02T00:00:00.000Z')
         })
       ])
-      const first = await context.repository.claimPending(claimInput({ limit: 2 }))
+      const first = await repository.claimPending(claimInput({ limit: 2 }))
       expect(first.events).toHaveLength(2)
       expect(first.events.map(({ id }) => id)).toEqual([rows[1].id, rows[0].id])
-      const second = await context.repository.claimPending(claimInput({ limit: 2 }))
+      const second = await repository.claimPending(claimInput({ limit: 2 }))
       expect(second.events).toHaveLength(1)
       expect(second.events[0].id).toBe(rows[2].id)
     })
@@ -639,10 +629,10 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         nextAttemptAt: past(),
         leaseUntil: past()
       })
-      await context.model.updateOne({ id: row.id }, [{ $set: { nextAttemptAt: '$$NOW', leaseUntil: '$$NOW' } }], {
+      await model.updateOne({ id: row.id }, [{ $set: { nextAttemptAt: '$$NOW', leaseUntil: '$$NOW' } }], {
         updatePipeline: true
       })
-      await expect(context.repository.claimPending(claimInput({ limit: 1 }))).resolves.toMatchObject({
+      await expect(repository.claimPending(claimInput({ limit: 1 }))).resolves.toMatchObject({
         events: [expect.objectContaining({ eventId: row.eventId })]
       })
     })
@@ -657,7 +647,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         payload: { secret: 'payload-must-not-be-in-the-error' }
       })
 
-      await expect(context.repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
+      await expect(repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
       const deferred = await readRow(row.id)
       expect(deferred).toMatchObject({
         status: TransactionOutboxStatusEnum.PENDING,
@@ -667,11 +657,11 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       })
       expect(deferred?.lastError).toContain('eventId')
       expect(deferred?.lastError).not.toContain('payload-must-not-be-in-the-error')
-      expect(context.lifecycleSignals).toEqual([])
+      expect(lifecycleSignals).toEqual([])
     })
 
     test('uses bounded exponential backoff when deferring invalid claimed documents', async () => {
-      const backoffRepository = new TransactionalOutboxMongoRepository(eventEmitter(), context.model, context.logger, {
+      const backoffRepository = new TransactionalOutboxMongoRepository(eventEmitter(), model, logger, {
         maxAttempts: 10
       })
       const rows = await Promise.all(
@@ -700,7 +690,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
 
     test('logs and leaves a claimed malformed document leased when its ID is missing', async () => {
       const eventId = `invalid-id-${MockUtils.UUID()}`
-      await context.model.collection.insertOne({
+      await model.collection.insertOne({
         eventId,
         eventType: 'orders.created',
         aggregateType: null,
@@ -719,11 +709,11 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         publishedAt: null
       })
 
-      await expect(context.repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
-      const row = await context.model.collection.findOne({ eventId })
+      await expect(repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
+      const row = await model.collection.findOne({ eventId })
       expect(row).toMatchObject({ status: TransactionOutboxStatusEnum.PROCESSING, attempts: 1 })
       expect(row?.claimToken).toEqual(expect.any(String))
-      const logged = TestUtils.getMockCalls<ILoggerAdapter>(context.logger)(`error`).first().params(0)
+      const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
       expect(logged.Medatada.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
     })
 
@@ -736,12 +726,12 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         leaseUntil: null
       })
       const error = TestUtils.thirdPartyError('defer invalid row failed')
-      TestUtils.spyOn(context.model, 'findOneAndUpdate').mockReturnValue({
+      TestUtils.spyOn(model, 'findOneAndUpdate').mockReturnValue({
         lean: () => Promise.reject(error)
       } as never)
 
-      await expect(context.repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
-      const loggedCodes = TestUtils.getMockCalls<ILoggerAdapter>(context.logger)(`error`)
+      await expect(repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
+      const loggedCodes = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`)
         .all()
         .map(([logged]) => (logged as ApiInternalServerException).Medatada.code)
       expect(loggedCodes).toContain('OUTBOX_DEFER_INVALID_ROW_FAILED')
@@ -754,18 +744,18 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('reclaims an expired lease with a fresh token and prevents stale-token completion', async () => {
       const row = await createSeedRow({ status: TransactionOutboxStatusEnum.PROCESSING, leaseUntil: past() })
       const oldToken = row.claimToken!
-      const claimed = await context.repository.claimPending(claimInput({ limit: 1 }))
+      const claimed = await repository.claimPending(claimInput({ limit: 1 }))
       expect(claimed.events).toHaveLength(1)
       const newToken = claimed.events[0].claimToken
       expect(newToken).not.toBe(oldToken)
-      await expect(context.repository.markPublished(markPublishedInput(row.eventId, oldToken))).resolves.toEqual({
+      await expect(repository.markPublished(markPublishedInput(row.eventId, oldToken))).resolves.toEqual({
         updated: false
       })
       await expect(readRow(row.id)).resolves.toMatchObject({
         status: TransactionOutboxStatusEnum.PROCESSING,
         claimToken: newToken
       })
-      await expect(context.repository.markPublished(markPublishedInput(row.eventId, newToken))).resolves.toMatchObject({
+      await expect(repository.markPublished(markPublishedInput(row.eventId, newToken))).resolves.toMatchObject({
         updated: true
       })
     })
@@ -783,8 +773,8 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         )
       )
       const claims = await Promise.all([
-        context.repository.claimPending(claimInput({ limit: 2 })),
-        context.repository.claimPending(claimInput({ limit: 2 }))
+        repository.claimPending(claimInput({ limit: 2 })),
+        repository.claimPending(claimInput({ limit: 2 }))
       ])
       const events = claims.flatMap(({ events: batch }) => batch)
       expect(new Set(events.map(({ id }) => id)).size).toBe(events.length)
@@ -800,8 +790,8 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         leaseUntil: null
       })
       const results = await Promise.all([
-        context.repository.claimPending(claimInput({ limit: 1 })),
-        context.repository.claimPending(claimInput({ limit: 1 }))
+        repository.claimPending(claimInput({ limit: 1 })),
+        repository.claimPending(claimInput({ limit: 1 }))
       ])
       const claimed = results.flatMap(({ events }) => events)
       expect(claimed).toHaveLength(1)
@@ -813,16 +803,16 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('validates required and malformed inputs before updating', async () => {
       const row = await createSeedRow()
       await TestUtils.expectZodError(
-        () => context.repository.markPublished({} as OutboxMarkPublishedInput),
+        () => repository.markPublished({} as OutboxMarkPublishedInput),
         (issues) => expect(issues.map(({ path }) => path)).toEqual(['eventId', 'claimToken'])
       )
       await TestUtils.expectZodError(
-        () => context.repository.markPublished(markPublishedInput('not-a-uuid', row.claimToken!)),
+        () => repository.markPublished(markPublishedInput('not-a-uuid', row.claimToken!)),
         (issues) => expect(issues.map(({ path }) => path)).toContain('eventId')
       )
       await TestUtils.expectZodError(
         () =>
-          context.repository.markPublished(
+          repository.markPublished(
             markPublishedInput(row.eventId, row.claimToken!, { publishedAt: new Date(Number.NaN) })
           ),
         (issues) => expect(issues.map(({ path }) => path)).toContain('publishedAt')
@@ -834,7 +824,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       const row = await createSeedRow()
       const publishedAt = new Date('2022-03-04T05:06:07.000Z')
       await expect(
-        context.repository.markPublished(markPublishedInput(row.eventId, row.claimToken!, { publishedAt }))
+        repository.markPublished(markPublishedInput(row.eventId, row.claimToken!, { publishedAt }))
       ).resolves.toEqual({
         updated: true,
         publishedAt
@@ -845,25 +835,23 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         claimToken: null,
         leaseUntil: null
       })
-      expect(context.lifecycleSignals).toContainEqual(
+      expect(lifecycleSignals).toContainEqual(
         expect.objectContaining({
           event: TransactionOutboxLifecycleEventEnum.PUBLISHED,
           payload: expect.objectContaining({ outboxId: row.id, eventId: row.eventId, publishedAt })
         })
       )
-      await expect(context.repository.markPublished(markPublishedInput(row.eventId, row.claimToken!))).resolves.toEqual(
-        {
-          updated: false
-        }
-      )
+      await expect(repository.markPublished(markPublishedInput(row.eventId, row.claimToken!))).resolves.toEqual({
+        updated: false
+      })
       expect(
-        context.lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.PUBLISHED)
+        lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.PUBLISHED)
       ).toHaveLength(1)
     })
 
     test('uses Mongo server time when publishedAt is omitted', async () => {
       const row = await createSeedRow()
-      const result = await context.repository.markPublished(markPublishedInput(row.eventId, row.claimToken!))
+      const result = await repository.markPublished(markPublishedInput(row.eventId, row.claimToken!))
       expect(result.updated).toBe(true)
       if (!result.updated) TestUtils.fail('expected published update')
       expect(result.publishedAt).toBeInstanceOf(Date)
@@ -874,15 +862,15 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       const row = await createSeedRow()
       const eventId = which === 'missing event' ? MockUtils.UUID() : row.eventId
       const token = which === 'wrong token' ? MockUtils.UUID() : row.claimToken!
-      await expect(context.repository.markPublished(markPublishedInput(eventId, token))).resolves.toEqual({
+      await expect(repository.markPublished(markPublishedInput(eventId, token))).resolves.toEqual({
         updated: false
       })
       await expect(readRow(row.id)).resolves.toMatchObject({
         status: TransactionOutboxStatusEnum.PROCESSING,
         claimToken: row.claimToken
       })
-      expect(context.lifecycleSignals).toEqual([])
-      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      expect(lifecycleSignals).toEqual([])
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
         metadata: {
           code: `OUTBOX_PUBLISHED_CLAIM_LOST`
         }
@@ -894,16 +882,15 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('validates required fields, extra keys, and retry timestamps before updating', async () => {
       const row = await createSeedRow()
       await TestUtils.expectZodError(
-        () => context.repository.markFailed({} as OutboxMarkFailedInput),
+        () => repository.markFailed({} as OutboxMarkFailedInput),
         (issues) => expect(issues.map(({ path }) => path)).toEqual(['eventId', 'error', 'claimToken', 'nextAttemptAt'])
       )
       await TestUtils.expectZodError(
-        () => context.repository.markFailed({ ...markFailedInput(row.eventId, row.claimToken!), extra: true } as never),
+        () => repository.markFailed({ ...markFailedInput(row.eventId, row.claimToken!), extra: true } as never),
         (issues) => expect(issues.length).toBeGreaterThan(0)
       )
       await TestUtils.expectZodError(
-        () =>
-          context.repository.markFailed(markFailedInput(row.eventId, row.claimToken!, { nextAttemptAt: past(10_000) })),
+        () => repository.markFailed(markFailedInput(row.eventId, row.claimToken!, { nextAttemptAt: past(10_000) })),
         (issues) => expect(issues.map(({ path }) => path)).toContain('nextAttemptAt')
       )
       await expect(readRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.PROCESSING })
@@ -916,7 +903,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       const nextAttemptAt = new Date(now - 500)
       const input = markFailedInput(row.eventId, row.claimToken!, { nextAttemptAt })
 
-      await expect(context.repository.markFailed(input)).resolves.toMatchObject({
+      await expect(repository.markFailed(input)).resolves.toMatchObject({
         updated: true,
         status: TransactionOutboxStatusEnum.PENDING
       })
@@ -924,18 +911,16 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     })
 
     test('returns updated false for an event that does not exist', async () => {
-      await expect(context.repository.markFailed(markFailedInput(MockUtils.UUID(), MockUtils.UUID()))).resolves.toEqual(
-        {
-          updated: false
-        }
-      )
-      expect(context.lifecycleSignals).toEqual([])
+      await expect(repository.markFailed(markFailedInput(MockUtils.UUID(), MockUtils.UUID()))).resolves.toEqual({
+        updated: false
+      })
+      expect(lifecycleSignals).toEqual([])
     })
 
     test('schedules retry below maxAttempts and preserves current attempt count', async () => {
       const row = await createSeedRow({ attempts: MAX_ATTEMPTS - 1 })
       const input = markFailedInput(row.eventId, row.claimToken!)
-      await expect(context.repository.markFailed(input)).resolves.toEqual({
+      await expect(repository.markFailed(input)).resolves.toEqual({
         updated: true,
         status: TransactionOutboxStatusEnum.PENDING,
         currentAttempt: row.attempts
@@ -949,7 +934,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         claimToken: null,
         leaseUntil: null
       })
-      expect(context.lifecycleSignals).toContainEqual(
+      expect(lifecycleSignals).toContainEqual(
         expect.objectContaining({
           event: TransactionOutboxLifecycleEventEnum.RETRY_SCHEDULED,
           payload: expect.objectContaining({
@@ -964,7 +949,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('terminalizes at maxAttempts without advancing nextAttemptAt', async () => {
       const row = await createSeedRow({ attempts: MAX_ATTEMPTS })
       const input = markFailedInput(row.eventId, row.claimToken!)
-      await expect(context.repository.markFailed(input)).resolves.toEqual({
+      await expect(repository.markFailed(input)).resolves.toEqual({
         updated: true,
         status: TransactionOutboxStatusEnum.FAILED,
         currentAttempt: MAX_ATTEMPTS
@@ -977,7 +962,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         claimToken: null,
         leaseUntil: null
       })
-      expect(context.lifecycleSignals).toContainEqual(
+      expect(lifecycleSignals).toContainEqual(
         expect.objectContaining({
           event: TransactionOutboxLifecycleEventEnum.EXHAUSTED,
           payload: expect.objectContaining({ outboxId: row.id, eventId: row.eventId, attempts: MAX_ATTEMPTS })
@@ -989,31 +974,30 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       const row = await createSeedRow()
       const error = 'x'.repeat(2_000)
       await expect(
-        context.repository.markFailed(markFailedInput(row.eventId, row.claimToken!, { error }))
+        repository.markFailed(markFailedInput(row.eventId, row.claimToken!, { error }))
       ).resolves.toMatchObject({ updated: true })
       await expect(readRow(row.id)).resolves.toMatchObject({ lastError: error })
       await TestUtils.expectZodError(
-        () =>
-          context.repository.markFailed(markFailedInput(row.eventId, MockUtils.UUID(), { error: 'x'.repeat(2_001) })),
+        () => repository.markFailed(markFailedInput(row.eventId, MockUtils.UUID(), { error: 'x'.repeat(2_001) })),
         (issues) => expect(issues.map(({ path }) => path)).toContain('error')
       )
       await TestUtils.expectZodError(
-        () => context.repository.markFailed(markFailedInput('bad', MockUtils.UUID())),
+        () => repository.markFailed(markFailedInput('bad', MockUtils.UUID())),
         (issues) => expect(issues.map(({ path }) => path)).toContain('eventId')
       )
     })
 
     test('does not update or emit after losing the claim', async () => {
       const row = await createSeedRow()
-      await expect(context.repository.markFailed(markFailedInput(row.eventId, MockUtils.UUID()))).resolves.toEqual({
+      await expect(repository.markFailed(markFailedInput(row.eventId, MockUtils.UUID()))).resolves.toEqual({
         updated: false
       })
       await expect(readRow(row.id)).resolves.toMatchObject({
         status: TransactionOutboxStatusEnum.PROCESSING,
         claimToken: row.claimToken
       })
-      expect(context.lifecycleSignals).toEqual([])
-      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      expect(lifecycleSignals).toEqual([])
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
         metadata: {
           code: `OUTBOX_FAILED_CLAIM_LOST`
         }
@@ -1025,15 +1009,15 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('validates required fields and malformed identifiers before updating', async () => {
       const row = await createSeedRow()
       await TestUtils.expectZodError(
-        () => context.repository.markPermanentFailure({} as OutboxMarkPermanentFailureInput),
+        () => repository.markPermanentFailure({} as OutboxMarkPermanentFailureInput),
         (issues) => expect(issues.map(({ path }) => path)).toEqual(['eventId', 'error', 'claimToken'])
       )
       await TestUtils.expectZodError(
-        () => context.repository.markPermanentFailure(markPermanentFailureInput('not-a-uuid', row.claimToken!)),
+        () => repository.markPermanentFailure(markPermanentFailureInput('not-a-uuid', row.claimToken!)),
         (issues) => expect(issues.map(({ path }) => path)).toContain('eventId')
       )
       await TestUtils.expectZodError(
-        () => context.repository.markPermanentFailure(markPermanentFailureInput(row.eventId, 'not-a-uuid')),
+        () => repository.markPermanentFailure(markPermanentFailureInput(row.eventId, 'not-a-uuid')),
         (issues) => expect(issues.map(({ path }) => path)).toContain('claimToken')
       )
       await expect(readRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.PROCESSING })
@@ -1042,7 +1026,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('marks permanent failure without consuming another attempt and emits its signal', async () => {
       const row = await createSeedRow({ attempts: 2 })
       const input = markPermanentFailureInput(row.eventId, row.claimToken!)
-      await expect(context.repository.markPermanentFailure(input)).resolves.toEqual({
+      await expect(repository.markPermanentFailure(input)).resolves.toEqual({
         updated: true,
         failureKind: TransactionOutboxFailureKindEnum.PERMANENT
       })
@@ -1054,7 +1038,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         claimToken: null,
         leaseUntil: null
       })
-      expect(context.lifecycleSignals).toContainEqual(
+      expect(lifecycleSignals).toContainEqual(
         expect.objectContaining({
           event: TransactionOutboxLifecycleEventEnum.PERMANENT_FAILURE,
           payload: expect.objectContaining({ outboxId: row.id, eventId: row.eventId, attempts: row.attempts })
@@ -1065,11 +1049,11 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('does not update or emit for a stale claim and validates input', async () => {
       const row = await createSeedRow()
       await expect(
-        context.repository.markPermanentFailure(markPermanentFailureInput(row.eventId, MockUtils.UUID()))
+        repository.markPermanentFailure(markPermanentFailureInput(row.eventId, MockUtils.UUID()))
       ).resolves.toEqual({ updated: false })
       await TestUtils.expectZodError(
         () =>
-          context.repository.markPermanentFailure(
+          repository.markPermanentFailure(
             markPermanentFailureInput(row.eventId, row.claimToken!, { error: 'x'.repeat(2_001) })
           ),
         (issues) => expect(issues.map(({ path }) => path)).toContain('error')
@@ -1078,8 +1062,8 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         status: TransactionOutboxStatusEnum.PROCESSING,
         claimToken: row.claimToken
       })
-      expect(context.lifecycleSignals).toEqual([])
-      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      expect(lifecycleSignals).toEqual([])
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
         metadata: {
           code: `OUTBOX_PERMANENT_FAILURE_CLAIM_LOST`
         }
@@ -1089,16 +1073,14 @@ describe(TransactionalOutboxMongoRepository.name, () => {
 
   test('keeps persisted transitions when a synchronous lifecycle listener throws', async () => {
     const row = await createSeedRow()
-    context.emitter.on(TransactionOutboxLifecycleEventEnum.PUBLISHED, () => {
+    emitter.on(TransactionOutboxLifecycleEventEnum.PUBLISHED, () => {
       throw TestUtils.thirdPartyError('listener failure')
     })
-    await expect(
-      context.repository.markPublished(markPublishedInput(row.eventId, row.claimToken!))
-    ).resolves.toMatchObject({
+    await expect(repository.markPublished(markPublishedInput(row.eventId, row.claimToken!))).resolves.toMatchObject({
       updated: true
     })
     await expect(readRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.PUBLISHED })
-    TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+    TestUtils.expectToHaveBeenCalledWith(logger.warn, {
       metadata: {
         code: `OUTBOX_EMIT_EVENT_FAILED`
       }
@@ -1153,8 +1135,8 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
       leaseUntil: null
     })
 
-    const firstBatch = await context.sweeper.sweepExhausted()
-    const secondBatch = await context.sweeper.sweepExhausted()
+    const firstBatch = await sweeper.sweepExhausted()
+    const secondBatch = await sweeper.sweepExhausted()
     expect(firstBatch).toHaveLength(SWEEP_BATCH_SIZE)
     expect(secondBatch).toHaveLength(1)
     const swept = [...firstBatch, ...secondBatch]
@@ -1175,11 +1157,11 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
       await expect(readRow(untouched.id)).resolves.toMatchObject({ status: untouched.status })
     }
     expect(
-      context.lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
+      lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
     ).toHaveLength(3)
-    await expect(context.sweeper.sweepExhausted()).resolves.toEqual([])
+    await expect(sweeper.sweepExhausted()).resolves.toEqual([])
     expect(
-      context.lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
+      lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
     ).toHaveLength(3)
   })
 
@@ -1194,16 +1176,16 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
         })
       )
     )
-    const competing = new TransactionalOutboxMongoSweeperRepository(eventEmitter(), context.model, context.logger, {
+    const competing = new TransactionalOutboxMongoSweeperRepository(eventEmitter(), model, logger, {
       maxAttempts: MAX_ATTEMPTS,
       batchSize: 4
     })
-    const results = await Promise.all([context.sweeper.sweepExhausted(), competing.sweepExhausted()])
+    const results = await Promise.all([sweeper.sweepExhausted(), competing.sweepExhausted()])
     const ids = results.flatMap((batch) => batch.map(({ outboxId }) => outboxId))
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids.sort()).toEqual(rows.map(({ id }) => id).sort())
     expect(
-      context.lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
+      lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
     ).toHaveLength(rows.length)
   })
 
@@ -1214,8 +1196,8 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
       leaseUntil: past()
     })
     const [failed, swept] = await Promise.all([
-      context.repository.markFailed(markFailedInput(row.eventId, row.claimToken!)),
-      context.sweeper.sweepExhausted()
+      repository.markFailed(markFailedInput(row.eventId, row.claimToken!)),
+      sweeper.sweepExhausted()
     ])
     await expect(readRow(row.id)).resolves.toMatchObject({
       status: TransactionOutboxStatusEnum.FAILED,
@@ -1223,7 +1205,7 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
     })
     expect(Number(failed.updated) + swept.length).toBe(1)
     expect(
-      context.lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
+      lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
     ).toHaveLength(1)
   })
 
@@ -1234,15 +1216,15 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
       claimToken: null,
       leaseUntil: null
     })
-    context.emitter.on(TransactionOutboxLifecycleEventEnum.EXHAUSTED, () => {
+    emitter.on(TransactionOutboxLifecycleEventEnum.EXHAUSTED, () => {
       throw TestUtils.thirdPartyError('sweeper listener failure')
     })
-    await expect(context.sweeper.sweepExhausted()).resolves.toEqual([
+    await expect(sweeper.sweepExhausted()).resolves.toEqual([
       { outboxId: row.id, eventId: row.eventId, attempts: row.attempts }
     ])
     await expect(readRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.FAILED })
 
-    TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+    TestUtils.expectToHaveBeenCalledWith(logger.warn, {
       metadata: {
         code: `OUTBOX_EMIT_EVENT_FAILED`
       }
@@ -1252,7 +1234,7 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
 
 describe('Transactional outbox Mongo schema and migration', () => {
   test('migration creates the expected unique and operational indexes', async () => {
-    const indexes = await context.model.collection.listIndexes().toArray()
+    const indexes = await model.collection.listIndexes().toArray()
     const byName = new Map(indexes.map((index) => [index.name, index]))
     expect(byName.get(TransactionalOutboxUtils.EVENT_ID_UNIQUE_CONSTRAINT)).toMatchObject({
       key: { eventId: 1 },
@@ -1277,14 +1259,14 @@ describe('Transactional outbox Mongo schema and migration', () => {
     const id = await (async () => {
       try {
         session.startTransaction()
-        const { id: insertedId } = await context.enqueuer.enqueue(input, session)
+        const { id: insertedId } = await enqueuer.enqueue(input, session)
         await session.commitTransaction()
         return insertedId
       } finally {
         await session.endSession()
       }
     })()
-    const raw = await context.model.collection.findOne({ id })
+    const raw = await model.collection.findOne({ id })
     expect(raw).toHaveProperty('payload', {})
     await expect(readRow(id)).resolves.toMatchObject({ payload: {} })
   })

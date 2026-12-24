@@ -3,13 +3,15 @@
  */
 import { faker } from '@faker-js/faker'
 import type { SpanStatus } from '@opentelemetry/api'
+import type { DeepMockProxy } from 'jest-mock-extended'
+import { mockDeep } from 'jest-mock-extended'
 import type * as PinoHttp from 'pino-http'
 
 import type { ICacheAdapter } from '@/infra/cache'
 import type { ICacheAsideAdapter } from '@/infra/cache/aside'
 import type { IDatabaseAdapter } from '@/infra/database'
 import type { IDistributedLockAdapter } from '@/infra/distributed-lock'
-import type { EmailSendOutput, IEmailAdapter } from '@/infra/email'
+import type { IEmailAdapter } from '@/infra/email'
 import type { IHttpAdapter, IHttpBuilder } from '@/infra/http'
 import type { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '@/infra/idempotency/adapter'
 import type { AppHttpLogger, ILoggerAdapter } from '@/infra/logger'
@@ -19,7 +21,6 @@ import { EnvEnum } from '@/infra/secrets/types'
 
 import type { IEntity } from '../domain'
 import type { ApiTracingInput, TracingType, UserRequest } from '../request'
-import { TestUtils } from './utils'
 
 export class MockUtils {
   static faker: typeof faker = faker
@@ -38,9 +39,15 @@ export class MockUtils {
 
   static Boolean = () => faker.datatype.boolean()
 
-  static Array<T>(item: T, length: number = 3): T[] {
-    return Array.from({ length }, () => item)
+  static Mock<T>(input?: Partial<T>): DeepMockProxy<T> {
+    return mockDeep<T>(input as Partial<T>)
   }
+
+  static MockArgs<C extends Constructor>(_ctor: C): DeepMockProxy<ConstructorArgs<C>> {
+    return this.Mock<ConstructorArgs<C>>()
+  }
+
+  static Array = <T>(length: number, factory: () => T): T[] => Array.from({ length }, factory)
 
   static Tracing = (): ApiTracingInput => {
     return {
@@ -68,109 +75,66 @@ export class MockUtils {
   }
 }
 
-export type MockPartialInput<T> = Partial<T>
-
-const AssumeComplete = <T>(value: Partial<T>): jest.Mocked<T> => value as jest.Mocked<T>
-
 export const MockPinoHttp = (): AppHttpLogger => {
-  return jest.createMockFromModule<typeof PinoHttp>('pino-http').pinoHttp<AppHttpLogger> as unknown as AppHttpLogger
+  const pino: unknown = jest.createMockFromModule<typeof PinoHttp>('pino-http').pinoHttp<AppHttpLogger>
+  return pino as AppHttpLogger
 }
 
 export class MockInfraUtils {
-  static Logger = (input?: MockPartialInput<ILoggerAdapter>): jest.Mocked<ILoggerAdapter> => {
-    const mock: MockPartialInput<ILoggerAdapter> = {
-      connect: TestUtils.mockReturnValue(),
-      debug: TestUtils.mockReturnValue(),
-      error: TestUtils.mockReturnValue(),
-      fatal: TestUtils.mockReturnValue(),
-      info: TestUtils.mockReturnValue(),
-      log: TestUtils.mockReturnValue(),
+  static Logger = (input?: Partial<ILoggerAdapter>): DeepMockProxy<ILoggerAdapter> => {
+    return MockUtils.Mock<ILoggerAdapter>({
       logger: MockPinoHttp(),
-      setApplication: TestUtils.mockReturnValue(),
-      warn: TestUtils.mockReturnValue(),
       ...input
-    }
-
-    return AssumeComplete<ILoggerAdapter>(mock)
+    })
   }
 
-  static Repository = <R extends IRepository<IEntity>>(input: MockPartialInput<R> = {}): jest.Mocked<R> => {
-    const mock = {
-      ...input
-    }
-
-    return AssumeComplete<R>(mock)
+  static Repository = <R extends IRepository<IEntity>>(input?: Partial<R>): DeepMockProxy<R> => {
+    return MockUtils.Mock<R>(input)
   }
 
-  static Secret = (input?: MockPartialInput<ISecretsAdapter>): jest.Mocked<ISecretsAdapter> => {
-    const mock = {
-      ...input,
-      ENV: EnvEnum.TEST
-    } as ISecretsAdapter
-
-    return AssumeComplete<ISecretsAdapter>(mock)
+  static Secret = (input?: Partial<ISecretsAdapter>): DeepMockProxy<ISecretsAdapter> => {
+    return MockUtils.Mock<ISecretsAdapter>({
+      ENV: EnvEnum.TEST,
+      ...input
+    })
   }
 
   static Idempotency = <I extends IIdempotencyAdapter | IIdempotencyTransactionalAdapter>(
-    input: MockPartialInput<I> = {}
-  ): jest.Mocked<I> => {
-    const mock = {
-      ...input
-    }
-
-    return AssumeComplete<I>(mock)
+    input?: Partial<I>
+  ): DeepMockProxy<I> => {
+    return MockUtils.Mock<I>(input)
   }
 
-  static Http = (input?: MockPartialInput<IHttpBuilder>): jest.Mocked<IHttpAdapter> => {
-    const mock: IHttpAdapter = {
-      request: TestUtils.mockReturnValue<IHttpBuilder>(input)
-    }
-
-    return AssumeComplete<IHttpAdapter>(mock)
+  static Http = (input?: Partial<IHttpAdapter>): DeepMockProxy<IHttpAdapter> => {
+    return MockUtils.Mock<IHttpAdapter>({
+      request: () => MockUtils.Mock<IHttpBuilder<unknown>>(),
+      ...input
+    })
   }
 
-  static DistributedLock = (
-    input?: MockPartialInput<IDistributedLockAdapter>
-  ): jest.Mocked<IDistributedLockAdapter> => {
-    const mock = {
-      ...input
-    }
-
-    return AssumeComplete<IDistributedLockAdapter>(mock)
+  static DistributedLock = (input?: Partial<IDistributedLockAdapter>): DeepMockProxy<IDistributedLockAdapter> => {
+    return MockUtils.Mock<IDistributedLockAdapter>(input)
   }
 
-  static Email = (input?: MockPartialInput<IEmailAdapter>): jest.Mocked<IEmailAdapter> => {
-    const mock: IEmailAdapter = {
-      send: TestUtils.mockResolvedValue<EmailSendOutput>(),
-      ...input
-    }
-
-    return AssumeComplete<IEmailAdapter>(mock)
+  static Email = (input?: Partial<IEmailAdapter>): DeepMockProxy<IEmailAdapter> => {
+    return MockUtils.Mock<IEmailAdapter>(input)
   }
 
-  static Database = (input?: MockPartialInput<IDatabaseAdapter>): jest.Mocked<IDatabaseAdapter> => {
-    const mock: IDatabaseAdapter = {
-      getConnection: TestUtils.mockImplementation(),
-      ...input
-    }
-
-    return AssumeComplete<IDatabaseAdapter>(mock)
+  static Database = (input?: Partial<IDatabaseAdapter>): DeepMockProxy<IDatabaseAdapter> => {
+    return MockUtils.Mock<IDatabaseAdapter>(input)
   }
 
-  static Cache = (input?: MockPartialInput<ICacheAdapter>): jest.Mocked<ICacheAdapter> => {
-    const mock = {
-      connect: TestUtils.mockResolvedValue(),
-      client: TestUtils.mockReturnValue(),
-      ...input
-    }
-
-    return AssumeComplete<ICacheAdapter>(mock)
+  static Cache = (input?: Partial<ICacheAdapter>): DeepMockProxy<ICacheAdapter> => {
+    return MockUtils.Mock<ICacheAdapter>(input)
   }
 
-  static CacheAside = (input?: MockPartialInput<ICacheAsideAdapter>): jest.Mocked<ICacheAsideAdapter> => {
-    const mock = {
-      ...input
-    }
-    return AssumeComplete<ICacheAsideAdapter>(mock)
+  static CacheAside = (input?: Partial<ICacheAsideAdapter>): DeepMockProxy<ICacheAsideAdapter> => {
+    return MockUtils.Mock<ICacheAsideAdapter>(input)
   }
 }
+
+type Constructor = abstract new (...args: unknown[]) => unknown
+
+type ConstructorArgs<C extends Constructor> = C extends abstract new (args: infer A, ...rest: unknown[]) => unknown
+  ? A
+  : never

@@ -7,14 +7,17 @@ import { Reflector } from '@nestjs/core'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { PERMISSION_GUARD } from '@/utils/decorators'
-import { ApiExceptionOptions, ApiForbiddenException } from '@/utils/exception'
+import { PERMISSION_GUARD, WithErrorOperation } from '@/utils/decorators'
+import { ApiExceptionOptions, ApiForbiddenException, BaseException, ParametersType } from '@/utils/exception'
 import { Namespaces, NamespacesKeys } from '@/utils/namespaces'
 import { ObjectUtils } from '@/utils/object'
+import { AppFastifyRequest } from '@/utils/request'
+import { PickProperties } from '@/utils/types'
 
 import { FastifyRequest, finishTracingWithError } from './utils'
 
 @Injectable()
+@WithErrorOperation()
 export class AuthorizationGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
@@ -29,6 +32,8 @@ export class AuthorizationGuard implements CanActivate {
       context.getClass()
     ])
 
+    const operation = context.getHandler().name
+
     if (!requiredPermission) {
       return true
     }
@@ -37,61 +42,66 @@ export class AuthorizationGuard implements CanActivate {
     const userId = ObjectUtils.reach(request, (o) => o.user.id)
 
     if (!userId) {
-      finishTracingWithError(request, ApiForbiddenException.STATUS, 'AUTH_USER_NOT_AUTHENTICATED')
-      throw new AuthorizationException({
+      this.reject({
         message: 'user is not authenticated',
-        metadata: { context: this.constructor.name, code: 'AUTH_USER_NOT_AUTHENTICATED' }
+        code: 'AUTH_USER_NOT_AUTHENTICATED',
+        operation,
+        request
       })
     }
 
-    const permissions = await this.getPermissions(userId)
+    const permissions = await this.getPermissions(userId, request, operation)
 
-    if (!permissions || permissions.size === 0) {
-      finishTracingWithError(request, ApiForbiddenException.STATUS, 'AUTH_USER_HAS_NO_ROLES')
-      throw new AuthorizationException({
+    if (permissions.size === 0) {
+      this.reject({
         message: 'user has no roles assigned',
-        metadata: { context: this.constructor.name, code: 'AUTH_USER_HAS_NO_ROLES' }
+        code: 'AUTH_USER_HAS_NO_ROLES',
+        operation,
+        request
       })
     }
 
-    const hasPermission = permissions.has(requiredPermission)
-
-    if (!hasPermission) {
-      const appContext = `${context.getClass().name}.${context.getHandler().name}`
+    if (!permissions.has(requiredPermission)) {
       const permission = this.reflector.get(PERMISSION_GUARD, context.getHandler())
-      finishTracingWithError(request, ApiForbiddenException.STATUS, 'AUTH_PERMISSION_DENIED')
-      throw new AuthorizationException({
+
+      this.reject({
         message: 'user does not have the required permission',
+        code: 'AUTH_PERMISSION_DENIED',
+        operation,
         metadata: {
-          context: appContext,
-          permission,
-          code: 'AUTH_PERMISSION_DENIED'
-        }
+          permission
+        },
+        request
       })
     }
 
     return true
   }
 
-  private async getPermissions(userId: string): Promise<Set<string>> {
+  private async getPermissions(userId: string, request: FastifyRequest, operation: string): Promise<Set<string>> {
     const user = await this.cacheAside.readThrough(
       Namespaces.userById(userId),
       async () => {
         const u = await this.userRepository.findOneWithRelation({ id: userId }, { roles: true })
+
         if (!u) return null
+
         return { id: u.id, roleIds: u.roles.map((r) => r.id) }
       },
       { ttlSeconds: 300, nullTtlSeconds: 30 }
     )
 
     if (!user) {
-      throw new AuthorizationException({
+      this.reject({
         message: 'user not found',
-        metadata: { context: this.constructor.name, code: 'AUTH_USER_NOT_FOUND' }
+        code: 'AUTH_USER_NOT_FOUND',
+        operation,
+        request
       })
     }
 
     const roleKeys = user.roleIds.map((id) => Namespaces.roleById(id))
+
     const permissions = await this.cacheAside.readThroughMany(
       roleKeys,
       async (missingKeys) => {
@@ -109,11 +119,29 @@ export class AuthorizationGuard implements CanActivate {
     )
 
     const mapPermissions = new Set<string>()
+
     for (const role of permissions) {
       if (!role) continue
-      for (const p of role.permissions) mapPermissions.add(p)
+
+      for (const permission of role.permissions) {
+        mapPermissions.add(permission)
+      }
     }
+
     return mapPermissions
+  }
+
+  private reject({ request, message, code, operation, metadata }: AuthorizationGuardRejectInput): never {
+    finishTracingWithError(request, AuthorizationException.STATUS, code as string)
+
+    throw new AuthorizationException({
+      message,
+      metadata: {
+        ...metadata,
+        operation: `${this.constructor.name}.${operation}`,
+        code
+      }
+    })
   }
 }
 
@@ -122,3 +150,9 @@ class AuthorizationException extends ApiForbiddenException {
     super({ message, metadata })
   }
 }
+
+type AuthorizationGuardRejectInput = {
+  request: AppFastifyRequest
+} & PickProperties<BaseException, 'operation' | 'message' | 'code'> & {
+    metadata?: Omit<ParametersType, 'operation' | 'code'>
+  }

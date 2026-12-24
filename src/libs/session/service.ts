@@ -6,9 +6,11 @@ import type { Redis } from 'ioredis'
 import type { UserEntity } from '@/core/user/entity/user'
 import type { ICacheAdapter } from '@/infra/cache'
 import type { ITokenAdapter } from '@/libs/token'
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import type { UserRequest } from '@/utils/request'
+import { PickProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import type { ISessionAdapter } from './adapter'
@@ -38,6 +40,7 @@ redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
 return ${RotateResult.ROTATED}
 `
 
+@WithErrorOperation()
 export class SessionService implements ISessionAdapter {
   constructor(
     private readonly token: ITokenAdapter,
@@ -72,7 +75,7 @@ export class SessionService implements ISessionAdapter {
     if (!rotated) {
       throw new ApiUnauthorizedException({
         message: 'invalid refresh token',
-        metadata: { context: this.constructor.name, code: 'REFRESH_TOKEN_INVALID' }
+        metadata: { operation: this.constructor.name, code: 'REFRESH_TOKEN_INVALID' }
       })
     }
 
@@ -114,7 +117,7 @@ export class SessionService implements ISessionAdapter {
   }
 }
 
-export type SessionUser = Pick<UserEntity, 'id' | 'email' | 'name'>
+export type SessionUser = PickProperties<UserEntity, 'id' | 'email' | 'name'>
 
 export type SessionTokens = { accessToken: string; refreshToken: string }
 

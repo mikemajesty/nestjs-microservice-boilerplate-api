@@ -7,7 +7,7 @@ import { bold, red } from 'colorette'
 import Redis, { ChainableCommander } from 'ioredis'
 
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema, WithErrorContext } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException, toError } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import type { AnyType } from '@/utils/types'
@@ -25,6 +25,7 @@ import type { CacheRedisKeyArgument, CacheRedisSetInput, CacheRedisValueArgument
 import { CacheRedisKeyArgumentSchema, CacheRedisSetSchema, CacheRedisValueArgumentSchema } from './types'
 
 @Injectable()
+@WithErrorOperation()
 export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShutdown {
   client!: Redis
 
@@ -112,7 +113,6 @@ export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShu
     return ttlMilliseconds >= 0 ? ttlMilliseconds : undefined
   }
 
-  @WithErrorContext()
   async connect(): Promise<Redis> {
     if (this.client.status !== 'ready') {
       const { promise, resolve, reject } = Promise.withResolvers<void>()
@@ -196,14 +196,12 @@ export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShu
   }
 
   @ValidateSchema(CacheSetIfAbsentSchema)
-  @WithErrorContext()
   async setIfAbsent({ key, value, ttlSeconds }: CacheSetIfAbsentInput): Promise<boolean> {
     const result = await this.client.set(key, value, 'EX', ttlSeconds, 'NX')
     return result === 'OK'
   }
 
   @ValidateSchema(CacheEvalSchema)
-  @WithErrorContext()
   async eval({ script, keys, args }: CacheEvalInput): Promise<unknown> {
     return this.client.eval(script, keys.length, ...keys, ...args)
   }

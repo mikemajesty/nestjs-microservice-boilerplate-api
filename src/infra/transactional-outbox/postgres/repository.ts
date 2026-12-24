@@ -11,7 +11,7 @@ import {
 import { ILoggerAdapter } from '@/infra/logger'
 import { TypeORMRepository } from '@/infra/repository/postgres/repository'
 import { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ObjectUtils } from '@/utils/object'
 
 import { ITransactionalOutboxRepository } from '../adapter'
@@ -51,6 +51,7 @@ const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
  * `markFailed` use this value; the sweeper (`TransactionalOutboxPostgresSweeperRepository`)
  * receives the same value from the same `forRoot` call.
  */
+@WithErrorOperation()
 export class TransactionalOutboxPostgresRepository
   extends TypeORMRepository<TransactionalOutboxPostgresModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxRepository

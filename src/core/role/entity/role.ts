@@ -70,14 +70,14 @@ export class RoleEntity extends BaseEntity<RoleEntity>() {
 
 export class RoleNotFoundException extends ApiNotFoundException {
   static readonly code = 'ROLE_NOT_FOUND' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(metadata?: MetadataDomainException) {
     super({ message: `Role not found`, metadata: { ...metadata, code: RoleNotFoundException.code } })
   }
 }
 
 export class RoleExistsException extends ApiConflictException {
   static readonly code = 'ROLE_ALREADY_EXISTS' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(metadata: MetadataDomainException) {
     super({
       message: `Role already exists`,
       metadata: { ...metadata, code: RoleExistsException.code }
@@ -87,7 +87,7 @@ export class RoleExistsException extends ApiConflictException {
 
 export class RoleHasAssociationException extends ApiConflictException {
   static readonly code = 'ROLE_HAS_ASSOCIATION' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(metadata: MetadataDomainException) {
     super({
       message: `Role has association with permissions.`,
       metadata: { ...metadata, code: RoleHasAssociationException.code }

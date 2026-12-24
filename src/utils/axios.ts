@@ -2,11 +2,15 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/axios.md
  */
 import { AxiosError } from 'axios'
-import { AxiosConverter } from 'axios-safe-curl'
+import { AxiosSafeCurl } from 'axios-safe-curl'
+
+import { EnvEnum } from '@/infra/secrets'
+import { SecretsService } from '@/infra/secrets/service'
 
 import { ApiInternalServerException } from './exception'
 import { DefaultErrorMessage } from './http-status'
 import { ObjectUtils } from './object'
+import type { PickProperties } from './types'
 
 const RESPONSE_SIZE_EXCEEDED_REGEX = /maxContentLength size of -?\d+ exceeded/
 
@@ -14,11 +18,14 @@ const REQUEST_SIZE_EXCEEDED_REGEX = /Request body larger than maxBodyLength limi
 
 export type PayloadLimit = 'request' | 'response'
 
-const SENSITIVE_CURL_DATA = {
-  body: ['password', 'cpf', 'authorization', 'token'],
-  headers: ['authorization', 'proxy-authorization', 'cookie', 'x-api-key'],
-  query: ['token', 'access_token', 'api_key']
-}
+const SENSITIVE_CURL_DATA =
+  SecretsService.Environment === EnvEnum.PRD
+    ? {
+        body: ['password', 'cpf', 'authorization', 'token'],
+        headers: ['authorization', 'proxy-authorization', 'cookie', 'x-api-key'],
+        query: ['token', 'access_token', 'api_key']
+      }
+    : undefined
 
 export class AxiosUtils {
   static interceptAxiosResponseError = (error: CustomAxiosError): void => {
@@ -36,7 +43,7 @@ export class AxiosUtils {
     Object.assign(error, {
       message,
       status,
-      curl: AxiosConverter.toCurl(error, SENSITIVE_CURL_DATA)
+      curl: AxiosSafeCurl.toCurl(error, SENSITIVE_CURL_DATA)
     })
   }
 
@@ -86,7 +93,7 @@ export class AxiosUtils {
   // (the propagated `authorization`, cookies, API keys) and the body. `code` explains
   // network failures (ECONNRESET, ETIMEDOUT, ...) that have no HTTP status.
   // Public so `HttpResilienceService` shares the same redaction rule.
-  static toLogCause = (error: AxiosError): Pick<AxiosError, 'name' | 'message' | 'code' | 'stack'> => ({
+  static toLogCause = (error: AxiosError): PickProperties<AxiosError, 'name' | 'message' | 'code' | 'stack'> => ({
     name: error.name,
     message: error.message,
     code: error.code,

@@ -4,12 +4,15 @@ import { Locale } from '@/utils/locale'
 import { TestUtils } from '@/utils/test'
 import type { DeepPartial } from '@/utils/types'
 
+import type { II18nAdapter } from '../adapter'
 import type { I18nTranslations } from '../languages/i18n.generated'
 import { I18nService } from '../service'
 
 describe(I18nService.name, () => {
   const translate = jest.fn()
-  const service = new I18nService({ translate } as DeepPartial<Service<I18nTranslations>> as Service<I18nTranslations>)
+  const service: II18nAdapter = new I18nService({ translate } as DeepPartial<
+    Service<I18nTranslations>
+  > as Service<I18nTranslations>)
 
   beforeEach(() => {
     translate.mockReset()

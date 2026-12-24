@@ -27,7 +27,7 @@ Every error follows this robust structure:
   error: {
     code: 500,                              // HTTP status code
     traceid: "abc-123-def",                 // Request tracking ID
-    context: "UserService",                 // Where error occurred
+    operation: "UserService",                 // Where error occurred
     name: "ApiNotFoundException",           // Exception class name
     message: ["User not found"],            // Error messages array
     details: [...],                         // Optional additional details
@@ -145,7 +145,7 @@ The filter intelligently handles different error sources:
 ```typescript
 // Your custom exceptions with proper formatting
 throw new ApiNotFoundException('User not found', {
-  context: 'UserService',
+  operation: 'UserService',
   details: [{ userId: '123' }]
 })
 ```

@@ -1,51 +1,34 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/search.md
  */
-import type { InferSchema} from './schema';
+import type { $ZodRawIssue } from 'zod/v4/core'
+
+import type { InferSchema } from './schema'
 import { Schema } from './schema'
 
 export type SearchInput<T> = { search: T | Partial<T> | null }
 
 export const SearchHttpSchema = Schema.string()
   .optional()
-  .refine(
-    (check) => {
-      if (!check) return true
-      return [!check.startsWith(':'), check.includes(':')].every(Boolean)
+  .refine((value) => !value || isValidSearch(value), {
+    error: (issue: $ZodRawIssue) => {
+      return `Invalid format: "${String(issue.input)}"`
     },
-    {
-      message: 'invalidSearchFormat'
+    params: {
+      key: 'search',
+      expected: 'property:value1|value2'
     }
-  )
-  .refine(
-    (search) => {
-      if (!search) return true
-
-      return String(search)
-        .split(',')
-        .every((s) => {
-          const [value] = s.split(':').reverse()
-
-          if (!value) return false
-          return true
-        })
-    },
-    {
-      message: 'searchMustBe: value'
-    }
-  )
+  })
   .transform((searchString) => {
     if (!searchString) return null
-    const search: { [key: string]: unknown } = {}
+
+    const search: Record<string, unknown> = {}
 
     searchString.split(',').forEach((s) => {
       const [field, value] = s.split(':')
       const finalValue = value.split('|').map((v) => v.trim())
-      if (finalValue.length > 1) {
-        search[`${field}`] = value.split('|').map((v) => v.trim())
-        return
-      }
-      search[`${field}`] = value.trim()
+
+      search[field] = finalValue.length > 1 ? finalValue : value.trim()
     })
 
     return search
@@ -58,3 +41,13 @@ export const SearchSchema = Schema.object({
     .nullable()
     .default({})
 })
+
+const isValidSearch = (value: string): boolean => {
+  const separatorIndex = value.indexOf(':')
+  if (separatorIndex === -1) return false
+
+  const field = value.slice(0, separatorIndex)
+  const terms = value.slice(separatorIndex + 1).split('|')
+
+  return /^[a-zA-Z_$][\w$]*$/.test(field) && terms.every((term) => term !== '' && !term.includes(':'))
+}

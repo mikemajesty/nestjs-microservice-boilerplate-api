@@ -2,12 +2,12 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import type { Brackets, FindOptionsWhere, QueryDeepPartialEntity } from 'typeorm'
+import type { Brackets, FindOptionsWhere } from 'typeorm'
 
 import type { IEntity } from '@/utils/domain'
 import { ApiConflictException, ApiPreconditionFailedException } from '@/utils/exception'
 import type { FieldQuery, FilterQuery } from '@/utils/mongoose'
-import type { AnyFunction, DatabaseTransaction, EntityPartialKeys } from '@/utils/types'
+import type { AnyFunction, DatabaseTransaction, EntityPartialKeys, OmitProperties } from '@/utils/types'
 
 export type UpdatedModel = {
   matchedCount: number
@@ -88,7 +88,7 @@ type RelationKey<T> = {
  * (fields that extend `IEntity`, directly or as an array), since relation filtering
  * should be handled explicitly by the user via `JoinType<T>` joins.
  *
- * Note: built from scratch (not `Omit<FilterQuery<T>, ...>`) because `FilterQuery<T>`
+ * Note: built from scratch (not `OmitProperties<FilterQuery<T>, ...>`) because `FilterQuery<T>`
  * carries a catch-all `[key: string]: AnyType` index signature that would otherwise
  * allow any omitted relation key to be re-added.
  */
@@ -102,12 +102,12 @@ export type FencingWhere<T extends IEntity> = Brackets | FilterQueryInput<T>
 
 export type ApplyUpdatePostgresInput<T extends IEntity, TProperty extends keyof EntityPartialKeys<T> & string> = {
   criteria: FindOptionsWhere<T>
-  patch: Omit<QueryDeepPartialEntity<T>, TProperty>
+  patch: Omit<EntityPartialKeys<T>, TProperty>
 }
 
 export type ApplyUpdateMongoInput<T extends IEntity, TProperty extends keyof EntityPartialKeys<T> & string> = {
   criteria: FilterQueryInput<T>
-  patch: Omit<Partial<T>, TProperty>
+  patch: OmitProperties<Partial<T>, TProperty>
 }
 
 export type WithFencingTokenInput<T extends IEntity, TProperty extends keyof EntityPartialKeys<T>> = {
@@ -229,7 +229,7 @@ export class ApiFencingTokenRejectedError extends ApiConflictException {
         details: [
           'The record was modified by another operation after this request was prepared, so the update was not applied. Please retry the operation.'
         ],
-        context: ApiFencingTokenRejectedError.name,
+        operation: ApiFencingTokenRejectedError.name,
         code: 'FENCING_TOKEN_REJECTED',
         fencingToken: details.token.toString(),
         fencingColumn: details.column
@@ -254,7 +254,7 @@ export class ApiOptimisticLockRejectedError extends ApiPreconditionFailedExcepti
           'The record was modified by another operation or no longer exists, so the update was not applied.',
           'Reload the latest state before retrying.'
         ],
-        context: ApiOptimisticLockRejectedError.name,
+        operation: ApiOptimisticLockRejectedError.name,
         code: 'OPTIMISTIC_LOCK_REJECTED',
         optimisticLockToken: details.version.toString(),
         optimisticLockColumn: details.column

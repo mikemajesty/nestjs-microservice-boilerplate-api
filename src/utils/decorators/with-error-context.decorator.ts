@@ -1,97 +1,126 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/decorators/with-error-context.md
  */
+
 import { ApiInternalServerException, BaseException } from '../exception'
+import { ObjectUtils } from '../object'
 
 /**
- * Adds the declaring class and method as context to rejected async operations.
+ * Adds the declaring class and method as context to rejected operations.
  * Preserves existing contexts and BaseException identity, even when immutable.
  * Other values that cannot receive a context are wrapped with the original cause.
  *
  * @example
- * @WithErrorContext()
- * async method(): Promise<string> {
- *
+ * @WithErrorOperation()
+ * @Injectable()
+ * export class UserService {
+ *   async create(): Promise<string> {}
  * }
  *
  * The context will automatically be 'className.methodName'
  */
-export function WithErrorContext(input?: WithErrorContextInput) {
-  // Restricted to methods that return a Promise: the wrapper is async, so applying it to a
-  // sync method would silently change its return type.
-  return function <T extends AsyncMethod>(
-    target: object,
-    propertyKey: string | symbol,
-    descriptor: TypedPropertyDescriptor<T>
-  ) {
-    const originalMethod = descriptor.value as T
-    const className = target.constructor.name
-    const methodName = String(propertyKey)
-    const context = `${className}.${methodName}`
-
-    descriptor.value = async function (this: unknown, ...args: Parameters<T>) {
-      try {
-        return await originalMethod.apply(this, args)
-      } catch (error) {
-        const existingContext = getErrorContext(error)
-        const mappedError = input?.map ? input.map(error) : error
-        const mappedContext = getErrorContext(mappedError)
-
-        if (mappedContext != null) {
-          throw mappedError
-        }
-
-        const contextToApply = existingContext ?? context
-        const added = addErrorContext(mappedError, contextToApply)
-
-        if (added) {
-          throw mappedError
-        }
-
-        throw new ApiInternalServerException({
-          message: getErrorMessage(mappedError),
-          metadata: { context: contextToApply, cause: error, code: 'APPLY_ERROR_CONTEXT' }
-        })
-      }
-    } as T
-
-    return descriptor
+export const WithErrorOperation =
+  (input?: WithErrorOperationInput): ClassDecorator =>
+  (target) => {
+    decorateMethods(target, input)
   }
+
+const decorateMethods = (target: Function, input?: WithErrorOperationInput): void => {
+  if (typeof target !== 'function' || !target.prototype) {
+    throw new TypeError('@WithErrorOperation can only be applied to classes')
+  }
+  const prototype = target.prototype as object
+  const properties = [...Object.getOwnPropertyNames(prototype), ...Object.getOwnPropertySymbols(prototype)]
+
+  properties
+    .filter((propertyKey) => propertyKey !== 'constructor')
+    .forEach((propertyKey) => decorateMethod(prototype, target.name, propertyKey, input))
 }
 
-/** Anything that can carry properties: `throw` accepts any value, including functions. */
-function isObjectLike(value: unknown): value is object {
-  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+const decorateMethod = (
+  prototype: object,
+  className: string,
+  propertyKey: string | symbol,
+  input?: WithErrorOperationInput
+): void => {
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, propertyKey)
+
+  if (!descriptor || typeof descriptor.value !== 'function') return
+
+  const context = `${className}.${String(propertyKey)}`
+  const originalMethod = descriptor.value as AsyncMethod
+
+  descriptor.value = function (this: unknown, ...args: Parameters<AsyncMethod>) {
+    try {
+      const result = originalMethod.apply(this, args)
+
+      return isPromiseLike(result)
+        ? Promise.resolve(result).catch((error) => handleError(error, context, input))
+        : result
+    } catch (error) {
+      return handleError(error, context, input)
+    }
+  }
+
+  Object.defineProperty(prototype, propertyKey, descriptor)
 }
 
-function getErrorContext(error: unknown): string | undefined {
-  if (!isObjectLike(error) || !('context' in error)) return undefined
+const handleError = (error: unknown, context: string, input?: WithErrorOperationInput): never => {
+  const existingOperation = getErrorContext(error)
+  const mappedError = input?.map ? input.map(error) : error
 
-  return typeof error.context === 'string' ? error.context : undefined
+  if (getErrorContext(mappedError) != null) throw mappedError
+
+  const operation = existingOperation ?? context
+
+  if (addErrorContext(mappedError, operation)) throw mappedError
+
+  throw new ApiInternalServerException({
+    message: getErrorMessage(mappedError),
+    metadata: { operation, cause: error, code: 'APPLY_ERROR_CONTEXT' }
+  })
 }
 
-function addErrorContext(error: unknown, context: string): boolean {
+const isObjectLike = (value: unknown): value is object =>
+  (typeof value === 'object' && value !== null) || typeof value === 'function'
+
+const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
+  isObjectLike(value) && 'then' in value && typeof value.then === 'function'
+
+const getErrorContext = (error: unknown): string | undefined => {
+  if (!isObjectLike(error) || !(ObjectUtils.nameOf<BaseException>('operation') in error)) return undefined
+
+  const operation = (error as Partial<BaseException>).operation
+
+  return typeof operation === 'string' ? operation : undefined
+}
+
+const addErrorContext = (error: unknown, operation: string): boolean => {
   if (!isObjectLike(error)) return false
 
-  const descriptor = Object.getOwnPropertyDescriptor(error, 'context')
+  const descriptor = Object.getOwnPropertyDescriptor(error, 'operation')
+
   const added = Reflect.defineProperty(
     error,
-    'context',
+    'operation',
     descriptor
-      ? { value: context }
-      : { value: context, enumerable: error instanceof BaseException, configurable: true, writable: true }
+      ? { value: operation }
+      : {
+          value: operation,
+          enumerable: error instanceof BaseException,
+          configurable: true,
+          writable: true
+        }
   )
 
   return added || error instanceof BaseException
 }
 
-function getErrorMessage(error: unknown): string {
-  return isObjectLike(error) && 'message' in error && typeof error.message === 'string' ? error.message : String(error)
-}
+const getErrorMessage = (error: unknown): string =>
+  isObjectLike(error) && 'message' in error && typeof error.message === 'string' ? error.message : String(error)
 
-// `never[]` accepts methods with any parameter list (parameters are contravariant).
-type AsyncMethod = (...args: never[]) => Promise<unknown>
+type AsyncMethod = (...args: never[]) => unknown
 
-export type WithErrorContextInput = {
-  map: (error: unknown) => unknown
+export type WithErrorOperationInput = {
+  map?: (error: unknown) => unknown
 }

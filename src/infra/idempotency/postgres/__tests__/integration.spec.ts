@@ -7,7 +7,7 @@ import { type EntityManager, QueryFailedError } from 'typeorm'
 
 import { IdempotencySchema } from '@/infra/database/postgres/schemas/idempotency'
 import { ApiInternalServerException } from '@/utils/exception'
-import type { InferSchema} from '@/utils/schema';
+import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestPostgresContainer } from '@/utils/test/e2e'
@@ -464,7 +464,9 @@ describe(IdempotencyPostgresService.name, () => {
   test('when callers acquire the same key concurrently, should let only one acquire it', async () => {
     const input = acquireInput()
 
-    const results = await Promise.all(MockUtils.Array(input, 10).map((acquireInput) => service.acquire(acquireInput)))
+    const results = await Promise.all(
+      MockUtils.Array<IdempotencyAcquireInput>(10, () => input).map((acquireInput) => service.acquire(acquireInput))
+    )
 
     const acquired = results.filter(({ status }) => status === IdempotencyAcquireStatusEnum.ACQUIRED)
     expect(acquired).toHaveLength(1)

@@ -58,7 +58,7 @@ export class PermissionEntity extends BaseEntity<PermissionEntity>() {
 
 export class PermissionExistsException extends ApiConflictException {
   static readonly code = 'PERMISSION_ALREADY_EXISTS' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(readonly metadata: MetadataDomainException) {
     super({
       message: `Permission already exists.`,
       metadata: { ...metadata, code: PermissionExistsException.code }
@@ -68,7 +68,7 @@ export class PermissionExistsException extends ApiConflictException {
 
 export class PermissionHasAssociationException extends ApiConflictException {
   static readonly code = 'PERMISSION_HAS_ASSOCIATION' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(readonly metadata: MetadataDomainException) {
     super({
       message: `Permission has association with role.`,
       metadata: { ...metadata, code: PermissionHasAssociationException.code }
@@ -78,7 +78,7 @@ export class PermissionHasAssociationException extends ApiConflictException {
 
 export class PermissionNotFoundException extends ApiNotFoundException {
   static readonly code = 'PERMISSION_NOT_FOUND' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(readonly metadata: MetadataDomainException) {
     super({
       message: `Permission not found.`,
       metadata: { ...metadata, code: PermissionNotFoundException.code }

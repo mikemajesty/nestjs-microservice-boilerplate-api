@@ -106,7 +106,7 @@ export function ValidateSchema(...schemas: BaseZodType[]) {
 
         throw new ApiBadRequestException({
           message: messages.join(', '),
-          metadata: { context: target.constructor.name, details: errors, code: 'VALIDATE_SCHEMA' }
+          metadata: { operation: target.constructor.name, details: errors, code: 'VALIDATE_SCHEMA' }
         })
       }
 

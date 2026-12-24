@@ -50,6 +50,7 @@ import { createRelations, WithDatabaseErrorContext } from '../utils'
 
 const escapeLikeValue = (value: unknown): string => `${String(value)}`.replace(/[\\%_]/g, '\\$&')
 
+@WithDatabaseErrorContext
 export class TypeORMRepository<
   TModel extends BaseEntity & IEntity = BaseEntity & IEntity,
   TEntity extends IEntity = TModel
@@ -61,7 +62,6 @@ export class TypeORMRepository<
     private readonly Entity: EntityConstructor<TEntity>
   ) {}
 
-  @WithDatabaseErrorContext
   async updateWithOptimisticLock<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     versionProperty: TProperty,
     fn: (input: WithOptimisticLock<TEntity, TProperty>) => Promise<R>
@@ -98,7 +98,6 @@ export class TypeORMRepository<
     })
   }
 
-  @WithDatabaseErrorContext
   async updateWithFencingToken<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     fencingProperty: TProperty,
     fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>,
@@ -180,7 +179,6 @@ export class TypeORMRepository<
     return fn({ transaction: manager, fencingToken, applyFencedUpdate })
   }
 
-  @WithDatabaseErrorContext
   async runInTransaction<R>(
     fn: (manager: EntityManager) => Promise<R>,
     params?: PostgresStartTransactionParams
@@ -202,7 +200,6 @@ export class TypeORMRepository<
     }
   }
 
-  @WithDatabaseErrorContext
   async applyPagination<R>(input: PaginationInput<R>, joins?: JoinType<TEntity>): Promise<PaginationOutput<TEntity>> {
     const skip = PaginationUtils.calculateSkip(input)
 
@@ -225,7 +222,6 @@ export class TypeORMRepository<
     }
   }
 
-  @WithDatabaseErrorContext
   async findOr(propertyList: (keyof TEntity)[], value: string): Promise<TEntity[]> {
     const filter = propertyList.map((property) => {
       return { [property]: value, deletedAt: IsNull() }
@@ -237,25 +233,21 @@ export class TypeORMRepository<
     return this.hydrateAll(models)
   }
 
-  @WithDatabaseErrorContext
   async create<TOptions = SaveOptions>(document: TEntity, saveOptions?: TOptions): Promise<CreatedModel> {
     const entity = this.repository.create(document as unknown as TModel)
     const model = await entity.save(saveOptions as SaveOptions)
     return { created: model.hasId(), id: model.id }
   }
 
-  @WithDatabaseErrorContext
   async findById(id: string): Promise<TEntity | null> {
     const model = await this.repository.findOne({ where: { id } } as FindOneOptions<TModel>)
     return model ? this.hydrate(model) : null
   }
 
-  @WithDatabaseErrorContext
   async insertMany(document: TEntity[]): Promise<void> {
     await this.repository.insert(document as object[])
   }
 
-  @WithDatabaseErrorContext
   async createOrUpdate<TUpdate = EntityPartialKeys<TEntity>>(updated: TUpdate): Promise<CreatedOrUpdateModel> {
     const documentEntity: IEntity = updated as IEntity
     if (!documentEntity?.id) {
@@ -280,12 +272,10 @@ export class TypeORMRepository<
     return { id: exists.id, created: false, updated: (row.affected || 0) > 0 }
   }
 
-  @WithDatabaseErrorContext
   async findAll(): Promise<TEntity[]> {
     return this.hydrateAll(await this.repository.find())
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async find<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<TEntity[]> {
     const models = await this.repository.find({
@@ -294,7 +284,6 @@ export class TypeORMRepository<
     return this.hydrateAll(models)
   }
 
-  @WithDatabaseErrorContext
   async findIn(filter: { [key in keyof MakePartialFilter<TEntity>]: string[] }): Promise<TEntity[]> {
     const where: { [key: string]: unknown } = {
       deletedAt: IsNull()
@@ -311,7 +300,6 @@ export class TypeORMRepository<
     return this.hydrateAll(models)
   }
 
-  @WithDatabaseErrorContext
   async findOneByCommands(filterList: DatabaseOperationCommand<TEntity>[]): Promise<TEntity | null> {
     const searchList: { [key: string]: unknown } = {}
 
@@ -355,7 +343,6 @@ export class TypeORMRepository<
     return this.hydrate(result)
   }
 
-  @WithDatabaseErrorContext
   async findByCommands(filterList: DatabaseOperationCommand<TEntity>[]): Promise<TEntity[]> {
     const searchList: { [key: string]: unknown } = {}
 
@@ -394,14 +381,12 @@ export class TypeORMRepository<
     return this.hydrateAll(models)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async remove<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<RemovedModel> {
     const data = await this.repository.delete(filter as FindOptionsWhere<TModel>)
     return { deletedCount: data.affected || 0, deleted: !!data.affected }
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async findOne<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<TEntity | null> {
     const model = await this.repository.findOne({
@@ -410,7 +395,6 @@ export class TypeORMRepository<
     return model ? this.hydrate(model) : null
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async updateOne<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
@@ -426,7 +410,6 @@ export class TypeORMRepository<
     }
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async findOneAndUpdate<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
@@ -437,7 +420,6 @@ export class TypeORMRepository<
     return this.findOne(filter)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async updateMany<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
@@ -453,7 +435,6 @@ export class TypeORMRepository<
     }
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async findOneWithSelectFields<TQuery = MakePartialFilter<TEntity>>(
     filter: TQuery,
@@ -467,7 +448,6 @@ export class TypeORMRepository<
     return model ? this.hydrate(model) : null
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter(1)
   async findAllWithSelectFields<TQuery = MakePartialFilter<TEntity>>(
     includeProperties: (keyof TEntity)[],
@@ -481,7 +461,6 @@ export class TypeORMRepository<
     return this.hydrateAll(models)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async findOneWithExcludeFields(filter: unknown, excludeProperties: (keyof TEntity)[]): Promise<TEntity | null> {
     const select = excludeProperties.map((e) => `${e.toString()}`)
@@ -492,7 +471,6 @@ export class TypeORMRepository<
     return model ? this.hydrate(model) : null
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter(1)
   async findAllWithExcludeFields<TQuery = MakePartialFilter<TEntity>>(
     excludeProperties: (keyof TEntity)[],
@@ -506,7 +484,6 @@ export class TypeORMRepository<
     return this.hydrateAll(models)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async findOneWithRelation<Filter = MakePartialFilter<TEntity>>(
     filter: Filter,
@@ -526,7 +503,6 @@ export class TypeORMRepository<
     return model ? this.hydrate(model) : null
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async findAllWithRelation<Filter = MakePartialFilter<TEntity>>(
     filter?: Filter,
@@ -545,14 +521,12 @@ export class TypeORMRepository<
     return this.hydrateAll(await this.repository.find(options))
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async exists<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<boolean> {
     const result = await this.repository.exists({ where: filter as FindOptionsWhere<TModel> })
     return result
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async existsOnUpdate<TQuery = MakePartialFilter<TEntity>>(filter: TQuery, id: string | number): Promise<boolean> {
     const result = await this.repository.exists({
@@ -561,7 +535,6 @@ export class TypeORMRepository<
     return result
   }
 
-  @WithDatabaseErrorContext
   @NormalizeTypeOrmFilter()
   async softRemove(entity: MakePartialFilter<TEntity>): Promise<TEntity> {
     const model = await this.repository.findOne({
@@ -572,7 +545,7 @@ export class TypeORMRepository<
       throw new ApiInternalServerException({
         message: 'entity not found',
         metadata: {
-          context: `${this.constructor.name}.softRemove`,
+          operation: `${this.constructor.name}.softRemove`,
           code: 'SOFT_REMOVE_ENTITY_NOT_FOUND'
         }
       })

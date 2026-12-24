@@ -8,13 +8,14 @@ import { QueryFailedError } from 'typeorm'
 
 import type { TransactionalOutboxPostgresModel } from '@/infra/database/postgres/schemas/transactional-outbox'
 import { TransactionalOutboxSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 
 import type { ITransactionalOutboxEnqueuerAdapter } from '../adapter'
 import type { OutboxEnqueueInput, OutboxEnqueueOutput } from '../types'
 import { OutboxEnqueueSchema } from '../types'
 import { TransactionalOutboxUtils } from '../utils'
 
+@WithErrorOperation()
 export class TransactionalOutboxPostgresEnqueuer implements ITransactionalOutboxEnqueuerAdapter {
   @ValidateSchema(OutboxEnqueueSchema)
   async enqueue(input: OutboxEnqueueInput, manager: EntityManager): Promise<OutboxEnqueueOutput> {

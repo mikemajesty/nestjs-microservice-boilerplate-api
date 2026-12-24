@@ -5,10 +5,12 @@ import 'fastify'
 
 import type { AnyValue, Context, Span, SpanStatus, Tracer } from '@opentelemetry/api'
 import type { FastifyRequest } from 'fastify'
+import type { IncomingMessage } from 'http';
+import { ClientRequest } from 'http'
 
 import type { UserEntity } from '@/core/user/entity/user'
 
-import type { AnyType } from '../types'
+import type { AnyType, PickProperties } from '../types'
 import { UUIDUtils } from '../uuid'
 
 export type TracingType = {
@@ -19,9 +21,9 @@ export type TracingType = {
   addAttribute: (key: string, value: AnyValue) => void
   createSpan: (name: string, parent?: Context) => Span
   finish: () => void
-} & TraceIdField
+}
 
-export type UserRequest = Pick<UserEntity, 'email' | 'name' | 'id'> & { sid: string }
+export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'> & { sid: string }
 
 export interface ApiRequest {
   readonly body: AnyType
@@ -29,7 +31,7 @@ export interface ApiRequest {
   readonly user: UserRequest
   readonly params: { [key: string]: string | number }
   readonly query: { [key: string]: string | number }
-  readonly headers: Headers & { authorization: string } & Partial<TraceIdField>
+  readonly headers: Headers & { authorization: string } & Partial<CorrelationIdField>
   readonly url: string
   readonly files: {
     buffer: Buffer
@@ -41,9 +43,9 @@ export interface ApiRequest {
   }[]
 }
 
-export type ApiTracingInput = Pick<ApiRequest, 'user' | 'tracing'>
+export type ApiTracingInput = PickProperties<ApiRequest, 'user' | 'tracing'>
 
-export type AppRequestHeaders = FastifyRequest['headers'] & { authorization?: string } & Partial<TraceIdField>
+export type AppRequestHeaders = FastifyRequest['headers'] & { authorization?: string } & Partial<CorrelationIdField>
 
 export type AppFastifyRequest = FastifyRequest & {
   headers: AppRequestHeaders
@@ -53,7 +55,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     tracing?: TracingType
     user?: UserRequest
-    context?: string
+    operation?: string
   }
 }
 
@@ -76,28 +78,94 @@ export const generalizePath = (path: string): string => {
  * call sites (HTTP header names are normalized to lowercase by Node/Fastify, so this must
  * stay lowercase — see guides/utils/request.md).
  */
-export const TRACEID_HEADER = 'traceid' as const
+export const REQUEST_ID_HEADER = 'x-request-id'
+export const CORRELATION_ID_HEADER = 'x-correlation-id'
+export const TRACE_ID_HEADER = 'x-trace-id'
 
 /**
  * Shared shape for any type that carries a traceid field. Centralizes the computed-key
- * declaration (`[TRACEID_HEADER]`) in one place — consumers compose it via intersection
- * (`& TraceIdField`) instead of repeating `[TRACEID_HEADER]: string` inline. Use
- * `Partial<TraceIdField>` when the field is optional.
+ * declaration (`[CORRELATION_ID_HEADER]`) in one place — consumers compose it via intersection
+ * (`& CorrelationIdField`) instead of repeating `[CORRELATION_ID_HEADER]: string` inline. Use
+ * `Partial<CorrelationIdField>` when the field is optional.
  */
-export type TraceIdField = {
-  [TRACEID_HEADER]: string
+export type CorrelationIdField = {
+  [CORRELATION_ID_HEADER]: string
+}
+
+export const readHeader = (
+  request: IncomingMessage | ClientRequest | AppFastifyRequest,
+  headerName: string
+): string | undefined => {
+  if (request instanceof ClientRequest) {
+    const value = request.getHeader(headerName)
+    return typeof value === 'string' ? value : undefined
+  }
+
+  const value = request.headers[headerName]
+  return Array.isArray(value) ? value[0] : value
+}
+
+export const writeHeader = (
+  request: IncomingMessage | ClientRequest | AppFastifyRequest,
+  headerName: string,
+  value: string
+): void => {
+  if (request instanceof ClientRequest) {
+    request.setHeader(headerName, value)
+    return
+  }
+
+  request.headers[headerName] = value
 }
 
 /**
- * Returns the request's traceid, creating one when the caller sent none, and stores it on
- * both the `traceid` header and `request.id`. Uses `randomUUID()` (what `UUIDUtils.v4()`
- * returns) to keep this module free of imports that lead back to `exception.ts`.
+ * Ensures the request has `x-correlation-id` and `x-request-id` headers,
+ * generating UUIDs when they are missing. Also synchronizes `request.id`
+ * with `x-request-id`.
  */
-export const ensureTraceId = (request: AppFastifyRequest): string => {
-  const traceid = (request.headers?.[TRACEID_HEADER] || request.id || UUIDUtils.v4()) as string
+export const ensureTraceFields = (request: ApiNodeRequest): { correlationId: string; requestId: string } => {
+  const correlationId = readHeader(request, CORRELATION_ID_HEADER) ?? UUIDUtils.v4()
+  const requestId = readHeader(request, REQUEST_ID_HEADER) ?? UUIDUtils.v4()
 
-  request.headers[TRACEID_HEADER] = traceid
-  request.id = traceid
+  writeHeader(request, CORRELATION_ID_HEADER, correlationId)
+  writeHeader(request, REQUEST_ID_HEADER, requestId)
 
-  return traceid
+  request.id = requestId
+
+  return { correlationId, requestId }
+}
+
+export type ApiNodeRequest = (AppFastifyRequest | ClientRequest | IncomingMessage) & { id?: string }
+
+export const ALLOWED_RESPONSE_HEADERS = [
+  'content-type',
+  'content-length',
+  'location',
+  'www-authenticate',
+  'allow',
+  'vary',
+  'retry-after',
+  'x-ratelimit-*',
+  'access-control-*'
+]
+
+export const ALLOWED_REQUEST_HEADERS = [
+  'content-type',
+  'content-length',
+  'user-agent',
+  'origin',
+  'x-correlation-id',
+  'x-request-id',
+  'access-control-request-*',
+  `authorization`,
+  `x-api-key`
+]
+
+export function filterHeaders(headers: Record<string, unknown>, allowed: string[]) {
+  return Object.fromEntries(
+    Object.entries(headers).filter(([key]) => {
+      const name = key.toLowerCase()
+      return allowed.some((rule) => (rule.endsWith('*') ? name.startsWith(rule.slice(0, -1)) : name === rule))
+    })
+  )
 }

@@ -37,7 +37,7 @@ export class CatEntity extends BaseEntity<CatEntity>() {
 
 export class CatNotFoundException extends ApiNotFoundException {
   static readonly code = 'CAT_NOT_FOUND' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(metadata?: MetadataDomainException) {
     super({
       message: `Cat not found`,
       metadata: { ...metadata, code: CatNotFoundException.code }

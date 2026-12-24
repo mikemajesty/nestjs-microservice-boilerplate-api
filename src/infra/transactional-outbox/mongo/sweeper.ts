@@ -9,6 +9,7 @@ import type {
 import type { ILoggerAdapter } from '@/infra/logger'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
 import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
+import { WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 
 import type { ITransactionalOutboxSweeperAdapter } from '../adapter'
@@ -18,6 +19,7 @@ import { TransactionalOutboxSweeperConfigSchema, TransactionOutboxLifecycleEvent
 import { TransactionalOutboxUtils } from '../utils'
 
 /** MongoDB sweeper for outbox records left leased after exhausting attempts. */
+@WithErrorOperation()
 export class TransactionalOutboxMongoSweeperRepository
   extends MongoRepository<TransactionalOutboxMongoModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxSweeperAdapter

@@ -7,6 +7,7 @@ import canonicalize from 'canonicalize'
 import { CryptoUtils } from '@/utils/crypto'
 import { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
+import type { PickProperties } from '@/utils/types'
 
 import type { IdempotencyEntity } from './entity'
 import { IdempotencyStatusEnum } from './entity'
@@ -95,7 +96,7 @@ export class IdempotencyUtils {
   }
 
   private static getStoredResponse(
-    record: Pick<IdempotencyEntity, 'id' | 'responseStatus' | 'responseBody'> | null
+    record: PickProperties<IdempotencyEntity, 'id' | 'responseStatus' | 'responseBody'> | null
   ): IdempotencyCompleteInput['response'] | null {
     if (record?.responseStatus == null || record.responseBody == null) return null
 

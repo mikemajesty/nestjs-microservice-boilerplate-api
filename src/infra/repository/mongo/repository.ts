@@ -48,6 +48,7 @@ import { validateFindByCommandsFilter, WithDatabaseErrorContext } from '../utils
 const isMongoWriteConflict = (error: unknown): error is InstanceType<typeof mongo.MongoServerError> =>
   error instanceof mongo.MongoServerError && (error.code === 112 || error.codeName === 'WriteConflict')
 
+@WithDatabaseErrorContext
 export class MongoRepository<
   TModel extends Document = Document,
   TEntity extends IEntity = TModel & IEntity
@@ -67,7 +68,6 @@ export class MongoRepository<
     this.paginateModel = this.model as MongoRepositoryModelSessionType<PaginateModel<TModel>>
   }
 
-  @WithDatabaseErrorContext
   async updateWithOptimisticLock<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     versionProperty: TProperty,
     fn: (input: WithOptimisticLock<TEntity, TProperty>) => Promise<R>
@@ -134,7 +134,6 @@ export class MongoRepository<
     })
   }
 
-  @WithDatabaseErrorContext
   async updateWithFencingToken<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     fencingProperty: TProperty,
     fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>,
@@ -234,7 +233,6 @@ export class MongoRepository<
     )
   }
 
-  @WithDatabaseErrorContext
   async runInTransaction<R>(
     fn: (session: ClientSession) => Promise<R>,
     params?: MongoStartTransactionParams
@@ -256,7 +254,6 @@ export class MongoRepository<
     }
   }
 
-  @WithDatabaseErrorContext
   async applyPagination<R>(input: PaginationInput<R>, joins?: JoinType<TEntity>): Promise<PaginationOutput<TEntity>> {
     const populatePaths = this.getPopulatePaths(joins)
     const filter = Object.assign({}, input.search as FilterQuery<R>, { deletedAt: null })
@@ -276,12 +273,10 @@ export class MongoRepository<
     }
   }
 
-  @WithDatabaseErrorContext
   async insertMany<TOptions>(documents: TEntity[], saveOptions?: TOptions): Promise<void> {
     await this.model.insertMany(documents, saveOptions as InsertManyOptions)
   }
 
-  @WithDatabaseErrorContext
   async create<TOptions>(document: TEntity, saveOptions?: TOptions): Promise<CreatedModel> {
     const createdEntity = new this.model({
       ...document,
@@ -291,7 +286,6 @@ export class MongoRepository<
     return { id: savedResult._id.toString(), created: !!savedResult._id }
   }
 
-  @WithDatabaseErrorContext
   async createOrUpdate<TDoc = UpdateWithAggregationPipeline | UpdateQuery<TEntity>>(
     document: TDoc,
     options?: unknown
@@ -318,7 +312,6 @@ export class MongoRepository<
     return { id: doc['id'].toString(), created: false, updated: true }
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async find<TFil = FilterQuery<TEntity>, TOptions = FilterQuery<IEntity>>(
     filter: TFil,
@@ -333,13 +326,11 @@ export class MongoRepository<
     return this.hydrateAll(results)
   }
 
-  @WithDatabaseErrorContext
   async findById(id: string | number): Promise<TEntity | null> {
     const model = await this.model.findById(id)
     return model ? this.hydrate(model) : null
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async findOne<TFil = FilterQuery<TEntity>, TQue = FilterQuery<IEntity>>(
     filter: TFil,
@@ -354,7 +345,6 @@ export class MongoRepository<
     return data ? this.hydrate(data) : null
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async findAll<TFil = FilterQuery<TEntity>, TOpt = FilterQuery<IEntity>>(
     filter?: TFil,
@@ -369,7 +359,6 @@ export class MongoRepository<
     return this.hydrateAll(modelList)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async remove<TQuery = FilterQuery<TEntity>, TOpt = unknown>(filter: TQuery, options?: TOpt): Promise<RemovedModel> {
     const { deletedCount } = await this.model.deleteOne(
@@ -379,7 +368,6 @@ export class MongoRepository<
     return { deletedCount: deletedCount || 0, deleted: !!deletedCount }
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async updateOne<
     TQuery = FilterQuery<TEntity>,
@@ -393,7 +381,6 @@ export class MongoRepository<
     )
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async findOneAndUpdate<TQuery = FilterQuery<TEntity>, TUpdate = UpdateWithAggregationPipeline | UpdateQuery<TEntity>>(
     filter: TQuery,
@@ -414,7 +401,6 @@ export class MongoRepository<
     return model ? this.hydrate(model) : null
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async updateMany<
     TQuery = FilterQuery<TEntity>,
@@ -428,7 +414,6 @@ export class MongoRepository<
     )
   }
 
-  @WithDatabaseErrorContext
   async findIn<TOptions = FilterQuery<IEntity>>(
     input: { [key in keyof TEntity]: string[] },
     options?: TOptions
@@ -446,7 +431,6 @@ export class MongoRepository<
     return this.hydrateAll(data)
   }
 
-  @WithDatabaseErrorContext
   async findOr<TOptions = FilterQuery<IEntity>>(
     propertyList: (keyof TEntity)[],
     value: string,
@@ -465,7 +449,6 @@ export class MongoRepository<
     return this.hydrateAll(data)
   }
 
-  @WithDatabaseErrorContext
   async findOneByCommands<TOptions = FilterQuery<IEntity>>(
     filterList: DatabaseOperationCommand<TEntity>[],
     options?: TOptions
@@ -476,7 +459,6 @@ export class MongoRepository<
     return data ? this.hydrate(data) : null
   }
 
-  @WithDatabaseErrorContext
   async findByCommands<TOptions = FilterQuery<IEntity>>(
     filterList: DatabaseOperationCommand<TEntity>[],
     options?: TOptions
@@ -487,7 +469,6 @@ export class MongoRepository<
     return this.hydrateAll(data)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async findOneWithExcludeFields<TQuery = FilterQuery<TEntity>, TOptions = FilterQuery<IEntity>>(
     filter: TQuery,
@@ -508,7 +489,6 @@ export class MongoRepository<
     return entity
   }
 
-  @WithDatabaseErrorContext
   async findAllWithExcludeFields<TQuery = FilterQuery<TEntity>, TOptions = FilterQuery<IEntity>>(
     excludeProperties: Array<keyof TEntity>,
     filter?: TQuery,
@@ -528,7 +508,6 @@ export class MongoRepository<
     })
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async findOneWithSelectFields<TQuery = FilterQuery<TEntity>, TOptions = FilterQuery<IEntity>>(
     filter: TQuery,
@@ -545,7 +524,6 @@ export class MongoRepository<
     return data ? this.hydrate(data) : null
   }
 
-  @WithDatabaseErrorContext
   async findAllWithSelectFields<TQuery = FilterQuery<TEntity>, TOptions = FilterQuery<IEntity>>(
     includeProperties: Array<keyof TEntity>,
     filter?: TQuery,
@@ -562,7 +540,6 @@ export class MongoRepository<
     return this.hydrateAll(data)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async findOneWithRelation<Filter = MakePartialFilter<TEntity>>(
     filter: Filter,
@@ -581,7 +558,6 @@ export class MongoRepository<
     return this.hydrate(data)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async findAllWithRelation<Filter = MakePartialFilter<TEntity>>(
     filter?: Filter,
@@ -602,7 +578,6 @@ export class MongoRepository<
     return this.hydrateAll(data)
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async exists<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<boolean> {
     const query = this.model.exists(filter as FilterQuery<TModel>)
@@ -611,7 +586,6 @@ export class MongoRepository<
     return !!result
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async existsOnUpdate<TQuery = MakePartialFilter<TEntity>>(filter: TQuery, id: string | number): Promise<boolean> {
     const query = { ...filter, _id: { $ne: id } }
@@ -621,7 +595,6 @@ export class MongoRepository<
     return !!result
   }
 
-  @WithDatabaseErrorContext
   @NormalizeMongoFilter()
   async softRemove(entity: MakePartialFilter<TEntity>): Promise<TEntity> {
     return (await this.findOneAndUpdate(

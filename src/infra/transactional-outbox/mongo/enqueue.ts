@@ -6,7 +6,7 @@ import { MongoServerError } from 'mongodb'
 import type { ClientSession } from 'mongoose'
 
 import type { TransactionalOutboxMongoModelRepository } from '@/infra/database/mongo/schemas/transactional-outbox'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 
 import type { ITransactionalOutboxEnqueuerAdapter } from '../adapter'
 import type { OutboxEnqueueInput, OutboxEnqueueOutput } from '../types'
@@ -14,6 +14,7 @@ import { OutboxEnqueueSchema } from '../types'
 import { TransactionalOutboxUtils } from '../utils'
 
 /** Persists an outbox record through the aggregate's active ClientSession. */
+@WithErrorOperation()
 export class TransactionalOutboxMongoEnqueuer implements ITransactionalOutboxEnqueuerAdapter {
   constructor(private readonly repository: TransactionalOutboxMongoModelRepository) {}
 

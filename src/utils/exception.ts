@@ -4,46 +4,53 @@
 import { inspect } from 'node:util'
 
 import { HttpException, HttpStatus } from '@nestjs/common'
+import type { $ZodCustomDef } from 'zod/v4/core'
 
 import { ObjectUtils } from './object'
-import { TRACEID_HEADER, type TraceIdField } from './request'
+import { CORRELATION_ID_HEADER } from './request'
 import type { ZodExceptionIssue } from './schema'
 import type { AnyType } from './types'
 
 export type ParametersType = {
   [key: string]: AnyType
   /** Identifies where the error occurred, usually in the `ClassName.methodName` format. */
-  context?: string
+  operation?: string
   /**
    * Extra detail about the error, returned to the client in the error response (unlike `cause`, which stays
    * server-side only). Useful when `message` is a short, user-friendly summary (e.g. a translated Zod message)
    * and you still want to expose the full underlying detail for debugging — for example, the complete list of
    * Zod validation issues, or additional explanatory text about what went wrong.
    */
-  details?: string[] | ZodExceptionIssue[]
+  details?: string[] | ZodExceptionIssue[] | $ZodCustomDef[`params`][]
   /** The original error that caused this one, preserved for root-cause debugging (see `Error.cause`). */
   cause?: unknown
   /** The human error code */
   code?: string | null
 }
 
+export type ApiObservabilityError = {
+  traceId: string
+  correlationId: string
+  spanId: string
+  requestId: string
+}
+
 export type ApiErrorType = {
   error: {
     status: string | number
-    context: ParametersType[`context`]
     message: string[]
     details?: ParametersType[`details`]
     name: string
     timestamp: string
     path: string
-  } & TraceIdField & { code: ParametersType[`code`] }
+  } & { code: ParametersType[`code`] } & { observability: ApiObservabilityError }
 }
 export class BaseException extends HttpException {
-  [TRACEID_HEADER]!: string
-  context!: string
+  [CORRELATION_ID_HEADER]!: string
+  operation!: string
   readonly statusCode: number
   readonly code?: string
-  readonly metadata?: ParametersType
+  readonly metadata: ParametersType = {}
 
   constructor(message: MessageType, status: HttpStatus, metadata?: ParametersType) {
     super(message, status)
@@ -55,8 +62,8 @@ export class BaseException extends HttpException {
       this.metadata = ObjectUtils.clone<ParametersType>({ ...metadata, cause: undefined })
     }
 
-    if (metadata?.context) {
-      this.context = metadata.context
+    if (metadata?.operation) {
+      this.operation = metadata.operation
     }
 
     if (Error.captureStackTrace) {
@@ -82,7 +89,7 @@ export class BaseException extends HttpException {
   }
 
   public get Medatada(): ParametersType {
-    return this?.metadata ?? ({} as ParametersType)
+    return this.metadata
   }
 }
 

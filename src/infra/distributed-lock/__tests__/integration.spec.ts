@@ -271,7 +271,9 @@ describe(DistributedLockService.name, () => {
 
   test('when callers acquire the same lock concurrently, should allow only one to acquire it', async () => {
     const input = lockInput('job:concurrent')
-    const attempts = await Promise.all(MockUtils.Array(input, 10).map((lockInput) => service.tryAcquireLock(lockInput)))
+    const attempts = await Promise.all(
+      MockUtils.Array(10, () => input).map((lockInput) => service.tryAcquireLock(lockInput))
+    )
     const acquired = attempts.filter((attempt) => attempt !== null)
 
     expect(acquired).toHaveLength(1)

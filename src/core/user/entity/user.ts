@@ -45,14 +45,14 @@ export class UserEntity extends BaseEntity<UserEntity>() {
 
 export class UserNotFoundException extends ApiNotFoundException {
   static readonly code = 'USER_NOT_FOUND' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(metadata?: MetadataDomainException) {
     super({ message: `User not found`, metadata: { ...metadata, code: UserNotFoundException.code } })
   }
 }
 
 export class UserExistsException extends ApiConflictException {
   static readonly code = 'USER_EXISTS' as const
-  constructor(readonly metadata?: MetadataDomainException) {
+  constructor(readonly metadata: MetadataDomainException) {
     super({ message: `User already exists`, metadata: { ...metadata, code: UserExistsException.code } })
   }
 }

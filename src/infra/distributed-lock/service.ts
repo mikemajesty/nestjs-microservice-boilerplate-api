@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 
 import { Injectable } from '@nestjs/common'
 
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { UUIDUtils } from '@/utils/uuid'
 
@@ -41,6 +41,7 @@ const RELEASE_LOCK_SCRIPT = `
 `
 
 @Injectable()
+@WithErrorOperation()
 export class DistributedLockService implements IDistributedLockAdapter {
   private readonly lockPrefix = 'distributed-lock'
 
@@ -125,7 +126,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
         metadata: {
           lockKey,
           fencingCounterKey,
-          context: `${this.constructor.name}.acquire`,
+          operation: `${this.constructor.name}.acquire`,
           details: [`Expected a positive canonical decimal string, received ${String(result)}`],
           code: 'INVALID_DISTRIBUTED_LOCK_FENCING_TOKEN'
         }
@@ -144,7 +145,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
       message: 'Redis returned an invalid distributed lock release result',
       metadata: {
         lockKey,
-        context: `${this.constructor.name}.release`,
+        operation: `${this.constructor.name}.release`,
         details: [`Expected 0 or 1, received ${String(result)}`],
         code: 'INVALID_DISTRIBUTED_LOCK_RELEASE_RESULT'
       }

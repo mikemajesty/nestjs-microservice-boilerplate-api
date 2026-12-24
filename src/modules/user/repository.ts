@@ -13,6 +13,7 @@ import { SearchTypeEnum, TransformSort, TransformTypeOrmSearch } from '@/utils/d
 import { ApiUnprocessableEntityException } from '@/utils/exception'
 
 @Injectable()
+@WithDatabaseErrorContext
 export class UserRepository extends TypeORMRepository<UserPostgresModel, UserEntity> implements IUserRepository {
   constructor(readonly repository: UserPostgresModelRepository) {
     super(repository, UserEntity)
@@ -35,7 +36,6 @@ export class UserRepository extends TypeORMRepository<UserPostgresModel, UserEnt
    * @throws ApiUnprocessableEntityException if the timeout is not a positive integer.
    * @throws DatabaseError if any database error occurs during the transaction.
    */
-  @WithDatabaseErrorContext
   async withDeadline<R>(timeoutMs: number, fn: (repository: UserRepository) => Promise<R>): Promise<R> {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
       throw new ApiUnprocessableEntityException({

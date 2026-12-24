@@ -47,6 +47,17 @@ export class TestUtils {
     expect(mock).toHaveBeenCalledWith(...expected.map(deepContaining))
   }
 
+  static toMatchObject = <T>(actual: NoInfer<T>, expected: Partial<NoInfer<T>>): void => {
+    expect(actual).toMatchObject(expected)
+  }
+
+  static rejectsToMatchObject = <T>(actual: Promise<NoInfer<T>>, expected: Partial<NoInfer<T>>): Promise<void> => {
+    return expect(actual).rejects.toMatchObject(expected)
+  }
+
+  static objectContaining = <T extends object>(expected: Partial<NoInfer<T>>): T =>
+    expect.objectContaining(expected) as T
+
   static getMockCalls<T>(mock: T) {
     return <K extends MethodKeys<T>>(method: K) =>
       new MockCalls<Extract<T[K], MockAnyFunction>>(
