@@ -36,59 +36,59 @@ import { UserRepository } from './repository'
     {
       provide: IUserRepository,
       useFactory: (repository: UserPostgresModelRepository) => {
-        return new UserRepository(repository)
+        return new UserRepository({ repository })
       },
       inject: [new UserSchema().repository()]
     },
     {
       provide: IUserCreate,
       useFactory: (
-        userRepository: IUserRepository,
-        loggerService: ILoggerAdapter,
+        repository: IUserRepository,
+        logger: ILoggerAdapter,
         event: IInProcessEventEmitterAdapter,
         roleRepository: IRoleRepository
       ) => {
-        return new UserCreateUsecase(userRepository, loggerService, event, roleRepository)
+        return new UserCreateUsecase({ repository, logger, event, roleRepository })
       },
       inject: [IUserRepository, ILoggerAdapter, IInProcessEventEmitterAdapter, IRoleRepository]
     },
     {
       provide: IUserUpdate,
       useFactory: (
-        userRepository: IUserRepository,
-        loggerService: ILoggerAdapter,
+        repository: IUserRepository,
+        logger: ILoggerAdapter,
         roleRepository: IRoleRepository,
         cacheAside: ICacheAsideAdapter
       ) => {
-        return new UserUpdateUsecase(userRepository, loggerService, roleRepository, cacheAside)
+        return new UserUpdateUsecase({ repository, logger, roleRepository, cacheAside })
       },
       inject: [IUserRepository, ILoggerAdapter, IRoleRepository, ICacheAsideAdapter]
     },
     {
       provide: IUserList,
-      useFactory: (userRepository: IUserRepository) => {
-        return new UserListUsecase(userRepository)
+      useFactory: (repository: IUserRepository) => {
+        return new UserListUsecase({ repository })
       },
       inject: [IUserRepository]
     },
     {
       provide: IUserDelete,
-      useFactory: (userRepository: IUserRepository, cacheAside: ICacheAsideAdapter) => {
-        return new UserDeleteUsecase(userRepository, cacheAside)
+      useFactory: (repository: IUserRepository, cacheAside: ICacheAsideAdapter) => {
+        return new UserDeleteUsecase({ repository, cacheAside })
       },
       inject: [IUserRepository, ICacheAsideAdapter]
     },
     {
       provide: IUserGetById,
-      useFactory: (userRepository: IUserRepository) => {
-        return new UserGetByIdUsecase(userRepository)
+      useFactory: (repository: IUserRepository) => {
+        return new UserGetByIdUsecase({ repository })
       },
       inject: [IUserRepository]
     },
     {
       provide: IUserChangePassword,
-      useFactory: (userRepository: IUserRepository, session: ISessionAdapter) => {
-        return new UserChangePasswordUsecase(userRepository, session)
+      useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
+        return new UserChangePasswordUsecase({ repository, session })
       },
       inject: [IUserRepository, ISessionAdapter]
     }

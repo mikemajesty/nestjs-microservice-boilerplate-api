@@ -29,5 +29,6 @@
     }
   },
   "jestRunIt.jestConfigPath": "./test/jest.config.ts",
-  "js/ts.tsdk.path": "node_modules/@typescript/native"
+  "js/ts.tsdk.path": "node_modules/@typescript/native",
+  "jestRunIt.customSnapshotMatchers": []
 }

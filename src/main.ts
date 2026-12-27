@@ -27,12 +27,12 @@ import { name, version } from '../package.json'
 import { AppModule } from './app.module'
 import { EnvEnum } from './infra/secrets/types'
 import { GracefulCrashUtils } from './utils/graceful-crash'
+import { initI18n } from './utils/i18n'
 import { Locale } from './utils/locale'
 import { PasswordUtils } from './utils/password'
 import { CORRELATION_ID_HEADER, REQUEST_ID_HEADER, TRACE_ID_HEADER } from './utils/request'
-import type { RequestContext} from './utils/request/context';
+import type { RequestContext } from './utils/request/context'
 import { RequestContextStore } from './utils/request/context'
-import { initI18n } from './utils/schema'
 
 const gracefulCrash = new GracefulCrashUtils().register()
 
@@ -74,7 +74,7 @@ async function bootstrap() {
   app.enableShutdownHooks()
   app.enableVersioning({ type: VersioningType.URI })
 
-  await initI18n('en-US')
+  initI18n('en-US')
 
   const secret = app.get(ISecretsAdapter)
 

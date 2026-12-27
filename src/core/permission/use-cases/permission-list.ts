@@ -13,12 +13,20 @@ import { IPermissionRepository } from '../repository/permission'
 
 export const PermissionListSchema = Schema.intersection(PaginationSchema, SortSchema.and(SearchSchema))
 
+export type PermissionListUsecaseArgs = {
+  readonly repository: IPermissionRepository
+}
+
 export class PermissionListUsecase implements IUsecase {
-  constructor(private readonly permissionRepository: IPermissionRepository) {}
+  private readonly args: PermissionListUsecaseArgs
+
+  constructor(args: PermissionListUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(PermissionListSchema)
   async execute(input: PermissionListInput): Promise<PermissionListOutput> {
-    return await this.permissionRepository.paginate(input)
+    return await this.args.repository.paginate(input)
   }
 }
 

@@ -16,7 +16,8 @@ import { CacheAsideService } from './service'
   providers: [
     {
       provide: ICacheAsideAdapter,
-      useFactory: (logger: ILoggerAdapter, redisCache: ICacheAdapter) => new CacheAsideService(logger, redisCache),
+      useFactory: (logger: ILoggerAdapter, redisCache: ICacheAdapter) =>
+        new CacheAsideService({ logger, cache: redisCache }),
       inject: [ILoggerAdapter, ICacheAdapter]
     }
   ],

@@ -14,15 +14,21 @@ export const PermissionCreateSchema = PermissionEntitySchema.pick({
   name: true
 })
 
+export type PermissionCreateUsecaseArgs = {
+  readonly repository: IPermissionRepository
+  readonly logger: ILoggerAdapter
+}
+
 export class PermissionCreateUsecase implements IUsecase {
-  constructor(
-    private readonly permissionRepository: IPermissionRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: PermissionCreateUsecaseArgs
+
+  constructor(args: PermissionCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(PermissionCreateSchema)
   async execute(input: PermissionCreateInput): Promise<PermissionCreateOutput> {
-    const permission = await this.permissionRepository.findOne({ name: input.name })
+    const permission = await this.args.repository.findOne({ name: input.name })
 
     if (permission) {
       throw new PermissionExistsException({ identifier: input.name })
@@ -30,9 +36,9 @@ export class PermissionCreateUsecase implements IUsecase {
 
     const entity = new PermissionEntity({ id: UUIDUtils.v4(), ...input })
 
-    await this.permissionRepository.create(entity.toData())
+    await this.args.repository.create(entity.toData())
 
-    this.loggerService.info({ message: 'permission created.', metadata: { permission } })
+    this.args.logger.info({ message: 'permission created.', metadata: { permission } })
 
     return entity.toData()
   }

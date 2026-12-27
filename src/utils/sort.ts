@@ -43,4 +43,6 @@ export const SortSchema = Schema.object({
 
 export type SortInput = InferSchema<typeof SortSchema>
 
-const isValidSort = (value: string): boolean => /^[a-zA-Z_$][\w$]*:(asc|desc)$/i.test(value)
+const SORT_ITEM = /^\s*[a-zA-Z_$][\w$]*\s*:\s*(asc|desc)\s*$/i
+
+const isValidSort = (value: string): boolean => value.split(',').every((item) => SORT_ITEM.test(item))

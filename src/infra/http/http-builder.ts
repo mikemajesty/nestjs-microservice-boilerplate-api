@@ -25,7 +25,7 @@ import { CORRELATION_ID_HEADER, TRACE_ID_HEADER } from '@/utils/request'
 import { type RequestContext, RequestContextStore } from '@/utils/request/context'
 import { Deadline, REQUEST_DEADLINE_HEADER, type RequestDeadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
-import type { BaseZodType, InferSchema, InferSchemaInput } from '@/utils/schema'
+import type { BaseZodType, InferSchema } from '@/utils/schema'
 
 import type { IHttpBuilder } from './adapter'
 import type {
@@ -201,7 +201,10 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
   }
 
   fallback(input: HttpFallbackInput<FallbackData>): this {
-    if (input.timeoutMs !== undefined && (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs <= 0)) {
+    if (
+      input.timeoutMs !== undefined &&
+      (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs <= 0 || input.timeoutMs > 2_147_483_647)
+    ) {
       throw new ApiInternalServerException({
         message: `fallback: expected a positive integer number of milliseconds, received ${input.timeoutMs}`,
         metadata: { timeoutMs: input.timeoutMs, code: 'HTTP_FALLBACK_INVALID_TIMEOUT' }
@@ -219,8 +222,8 @@ export class HttpBuilder<Response = unknown, FallbackData = Response> implements
     return builder
   }
 
-  schema<Schema extends BaseZodType>(schema: Schema): HttpBuilder<InferSchema<Schema>, InferSchemaInput<Schema>> {
-    const builder = new HttpBuilder<InferSchema<Schema>, InferSchemaInput<Schema>>(
+  schema<Schema extends BaseZodType>(schema: Schema): HttpBuilder<InferSchema<Schema>, InferSchema<Schema>> {
+    const builder = new HttpBuilder<InferSchema<Schema>, InferSchema<Schema>>(
       this.axiosInstance,
       this.send,
       this.requestConfig

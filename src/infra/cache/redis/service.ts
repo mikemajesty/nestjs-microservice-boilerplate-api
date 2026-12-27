@@ -6,14 +6,20 @@ import { Injectable, OnApplicationShutdown } from '@nestjs/common'
 import { bold, red } from 'colorette'
 import Redis, { ChainableCommander } from 'ioredis'
 
-import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException, toError } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import type { AnyType } from '@/utils/types'
+import type { AnyType, OmitProperties } from '@/utils/types'
 
 import { ICacheAdapter } from '../adapter'
-import type { CacheEvalInput, CacheKeyArgument, CacheKeyValue, CacheSetIfAbsentInput, CacheSetItem } from '../types'
+import type {
+  CacheEvalInput,
+  CacheKeyArgument,
+  CacheKeyValue,
+  CacheServiceArgs,
+  CacheSetIfAbsentInput,
+  CacheSetItem
+} from '../types'
 import {
   CacheEvalSchema,
   CacheKeyArgumentSchema,
@@ -27,13 +33,12 @@ import { CacheRedisKeyArgumentSchema, CacheRedisSetSchema, CacheRedisValueArgume
 @Injectable()
 @WithErrorOperation()
 export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShutdown {
+  private readonly args: OmitProperties<CacheServiceArgs<Redis>, `client`>
   client!: Redis
 
-  constructor(
-    private readonly logger: ILoggerAdapter,
-    client: Redis
-  ) {
-    this.client = client
+  constructor(args: CacheServiceArgs<Redis>) {
+    this.client = args.client
+    this.args = args
   }
 
   @ValidateSchema(Schema.array(CacheSetItemSchema))
@@ -75,7 +80,7 @@ export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShu
       const result = await Promise.race([this.client.ping(), timeout])
       return result as string
     } catch (error) {
-      this.logger.error(new ApiInternalServerException(toError(error)))
+      this.args.logger.error(new ApiInternalServerException(toError(error)))
       return 'DOWN'
     } finally {
       if (timer) clearTimeout(timer)
@@ -130,7 +135,7 @@ export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShu
       }
     }
 
-    this.logger.log('🎯 redis connected!\n')
+    this.args.logger.log('🎯 redis connected!\n')
     return this.client
   }
 
@@ -216,9 +221,9 @@ export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShu
 
     try {
       await this.client.quit()
-      this.logger.log(bold(red('🎯 redis disconnected')))
+      this.args.logger.log(bold(red('🎯 redis disconnected')))
     } catch (error) {
-      this.logger.error(new ApiInternalServerException(toError(error)))
+      this.args.logger.error(new ApiInternalServerException(toError(error)))
       this.client.disconnect()
     }
   }

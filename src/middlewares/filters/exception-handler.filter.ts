@@ -20,7 +20,7 @@ import { DefaultErrorMessage } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
 import { AppFastifyRequest } from '@/utils/request'
 import { RequestContextStore } from '@/utils/request/context'
-import { ZodError, ZodExceptionIssue, ZodExceptionType } from '@/utils/schema'
+import { Schema, ZodException, ZodExceptionIssue } from '@/utils/schema'
 import { AnyType } from '@/utils/types'
 
 @Catch()
@@ -109,7 +109,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
       return [defaultError]
     }
 
-    if (exception instanceof ZodExceptionType) {
+    if (exception instanceof Schema.ZodError) {
       exception.name = ApiBadRequestException.name
       return this.formatZodErrors(exception)
     }
@@ -121,7 +121,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
     return this.formatBaseException(exception)
   }
 
-  private formatZodErrors(exception: ZodError): string[] {
+  private formatZodErrors(exception: ZodException): string[] {
     return exception.issues.map((issue: ZodExceptionIssue) => {
       const path = issue.path.map(String).join('.') || 'key'
 
@@ -172,7 +172,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
   }
 
   private getStatus(exception: BaseException): number {
-    if (exception instanceof ZodExceptionType) {
+    if (exception instanceof Schema.ZodError) {
       return ApiBadRequestException.STATUS
     }
 

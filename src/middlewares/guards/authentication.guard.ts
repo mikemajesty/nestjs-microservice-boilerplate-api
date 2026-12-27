@@ -25,8 +25,6 @@ export class AuthenticationGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AppFastifyRequest>()
 
-    // ensureTraceFields(request)
-
     const tokenHeader = request.headers.authorization
 
     if (!tokenHeader) {

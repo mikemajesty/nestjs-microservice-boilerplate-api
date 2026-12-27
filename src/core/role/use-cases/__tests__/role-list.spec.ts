@@ -22,8 +22,8 @@ describe(RoleListUsecase.name, () => {
         TestUtils.mockProvider(IRoleRepository),
         {
           provide: IRoleList,
-          useFactory: (roleRepository: IRoleRepository) => {
-            return new RoleListUsecase(roleRepository)
+          useFactory: (repository: IRoleRepository) => {
+            return new RoleListUsecase({ repository })
           },
           inject: [IRoleRepository]
         }

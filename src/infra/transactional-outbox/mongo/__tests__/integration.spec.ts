@@ -142,14 +142,14 @@ const countRows = (): Promise<number> => model.countDocuments()
 
 const aggregateCollection = () => {
   const database = mongo.getConnection().db
-  if (!database) throw new Error('Expected the MongoDB test database to be available')
+  if (!database) throw TestUtils.thirdPartyError('Expected the MongoDB test database to be available')
   return database.collection('transactional_outbox_test_aggregates')
 }
 
 beforeAll(async () => {
   await mongo.start()
   const database = mongo.getConnection().db
-  if (!database) throw new Error('Expected the MongoDB test database to be available')
+  if (!database) throw TestUtils.thirdPartyError('Expected the MongoDB test database to be available')
   await database.createCollection('transactional_outbox_test_aggregates')
   await new CreateTransactionalOutboxIndexes().up(database)
 
@@ -164,12 +164,22 @@ beforeEach(() => {
   emitter.onAny((eventName, ...args) => lifecycleSignals.push({ event: String(eventName), payload: args[0] }))
 
   enqueuer = new TransactionalOutboxMongoEnqueuer(model)
-  repository = new TransactionalOutboxMongoRepository(eventEmitter(), model, logger, {
-    maxAttempts: MAX_ATTEMPTS
+  repository = new TransactionalOutboxMongoRepository({
+    event: eventEmitter(),
+    repository: model,
+    logger,
+    config: {
+      maxAttempts: MAX_ATTEMPTS
+    }
   })
-  sweeper = new TransactionalOutboxMongoSweeperRepository(eventEmitter(), model, logger, {
-    maxAttempts: MAX_ATTEMPTS,
-    batchSize: SWEEP_BATCH_SIZE
+  sweeper = new TransactionalOutboxMongoSweeperRepository({
+    event: eventEmitter(),
+    repository: model,
+    logger,
+    config: {
+      maxAttempts: MAX_ATTEMPTS,
+      batchSize: SWEEP_BATCH_SIZE
+    }
   })
 })
 
@@ -661,9 +671,15 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     })
 
     test('uses bounded exponential backoff when deferring invalid claimed documents', async () => {
-      const backoffRepository = new TransactionalOutboxMongoRepository(eventEmitter(), model, logger, {
-        maxAttempts: 10
+      const backoffRepository = new TransactionalOutboxMongoRepository({
+        event: eventEmitter(),
+        repository: model,
+        logger,
+        config: {
+          maxAttempts: 10
+        }
       })
+
       const rows = await Promise.all(
         Array.from({ length: 5 }, (_, attempts) =>
           createSeedRow({
@@ -713,7 +729,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       const row = await model.collection.findOne({ eventId })
       expect(row).toMatchObject({ status: TransactionOutboxStatusEnum.PROCESSING, attempts: 1 })
       expect(row?.claimToken).toEqual(expect.any(String))
-      const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
+      const logged = TestUtils.getMockCalls(logger, `error`).first().params(0)
       expect(logged.Medatada.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
     })
 
@@ -731,7 +747,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       } as never)
 
       await expect(repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
-      const loggedCodes = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`)
+      const loggedCodes = TestUtils.getMockCalls(logger, `error`)
         .all()
         .map(([logged]) => (logged as ApiInternalServerException).Medatada.code)
       expect(loggedCodes).toContain('OUTBOX_DEFER_INVALID_ROW_FAILED')
@@ -1176,10 +1192,16 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
         })
       )
     )
-    const competing = new TransactionalOutboxMongoSweeperRepository(eventEmitter(), model, logger, {
-      maxAttempts: MAX_ATTEMPTS,
-      batchSize: 4
+    const competing = new TransactionalOutboxMongoSweeperRepository({
+      event: eventEmitter(),
+      repository: model,
+      logger,
+      config: {
+        maxAttempts: MAX_ATTEMPTS,
+        batchSize: 4
+      }
     })
+
     const results = await Promise.all([sweeper.sweepExhausted(), competing.sweepExhausted()])
     const ids = results.flatMap((batch) => batch.map(({ outboxId }) => outboxId))
     expect(new Set(ids).size).toBe(ids.length)

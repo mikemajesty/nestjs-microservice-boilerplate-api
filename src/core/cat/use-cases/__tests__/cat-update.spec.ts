@@ -25,8 +25,8 @@ describe(CatUpdateUsecase.name, () => {
         TestUtils.mockProvider(ICatRepository),
         {
           provide: ICatUpdate,
-          useFactory: (catRepository: ICatRepository, logger: ILoggerAdapter) => {
-            return new CatUpdateUsecase(catRepository, logger)
+          useFactory: (repository: ICatRepository, logger: ILoggerAdapter) => {
+            return new CatUpdateUsecase({ repository, logger })
           },
           inject: [ICatRepository, ILoggerAdapter]
         }

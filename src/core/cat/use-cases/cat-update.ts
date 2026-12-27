@@ -13,15 +13,21 @@ export const CatUpdateSchema = CatEntitySchema.pick({
   id: true
 }).and(CatEntitySchema.omit({ id: true }).partial())
 
+export type CatUpdateUsecaseArgs = {
+  readonly repository: ICatRepository
+  readonly logger: ILoggerAdapter
+}
+
 export class CatUpdateUsecase implements IUsecase {
-  constructor(
-    private readonly catRepository: ICatRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: CatUpdateUsecaseArgs
+
+  constructor(args: CatUpdateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatUpdateSchema)
   async execute(input: CatUpdateInput): Promise<CatUpdateOutput> {
-    const cat = await this.catRepository.findById(input.id)
+    const cat = await this.args.repository.findById(input.id)
 
     if (!cat) {
       throw new CatNotFoundException({ identifier: input.id })
@@ -29,11 +35,11 @@ export class CatUpdateUsecase implements IUsecase {
 
     cat.merge(input)
 
-    await this.catRepository.updateOne({ id: cat.id }, cat.toData())
+    await this.args.repository.updateOne({ id: cat.id }, cat.toData())
 
-    this.loggerService.info({ message: 'cat updated.', metadata: { cat: input } })
+    this.args.logger.info({ message: 'cat updated.', metadata: { cat: input } })
 
-    const updated = await this.catRepository.findById(cat.id)
+    const updated = await this.args.repository.findById(cat.id)
 
     return updated!.toData()
   }

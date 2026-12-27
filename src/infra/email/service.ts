@@ -18,14 +18,19 @@ import { ISecretsAdapter } from '../secrets'
 import { IEmailAdapter } from './adapter'
 import { type EmailSendInput, type EmailSendOutput, EmailSendSchema } from './types'
 
+export type EmailServiceArgs = {
+  readonly secrets: ISecretsAdapter
+  readonly logger: ILoggerAdapter
+  readonly transporter: Transporter<SMTPTransport.SentMessageInfo>
+}
 @Injectable()
 @WithErrorOperation()
 export class EmailService implements IEmailAdapter {
-  constructor(
-    private readonly secrets: ISecretsAdapter,
-    private readonly logger: ILoggerAdapter,
-    private readonly transporter: Transporter<SMTPTransport.SentMessageInfo>
-  ) {}
+  private readonly args: EmailServiceArgs
+
+  constructor(args: EmailServiceArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(EmailSendSchema)
   async send(input: EmailSendInput): Promise<EmailSendOutput> {
@@ -33,7 +38,7 @@ export class EmailService implements IEmailAdapter {
     const compiledTemplate = handlebars.compile(source)
     const options = () => {
       return {
-        from: this.secrets.EMAIL.FROM,
+        from: this.args.secrets.EMAIL.FROM,
         to: input.email,
         subject: input.subject,
         html: compiledTemplate(input.payload)
@@ -41,7 +46,7 @@ export class EmailService implements IEmailAdapter {
     }
 
     return new Promise((res, rej) => {
-      this.transporter.sendMail(options(), (error, info) => {
+      this.args.transporter.sendMail(options(), (error, info) => {
         if (error) {
           return rej(error)
         }
@@ -54,6 +59,6 @@ export class EmailService implements IEmailAdapter {
   @OnEvent(InProcessEventNameEnum.SEND_EMAIL)
   async handleSendEmailEvent(payload: EmailSendInput) {
     await this.send(payload)
-    this.logger.info({ message: 'email sended successfully.' })
+    this.args.logger.info({ message: 'email sended successfully.' })
   }
 }

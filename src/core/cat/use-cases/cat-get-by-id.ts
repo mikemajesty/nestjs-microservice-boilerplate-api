@@ -13,12 +13,20 @@ export const CatGetByIdSchema = CatEntitySchema.pick({
   id: true
 })
 
+export type CatGetByIdUsecaseArgs = {
+  readonly repository: ICatRepository
+}
+
 export class CatGetByIdUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatGetByIdUsecaseArgs
+
+  constructor(args: CatGetByIdUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatGetByIdSchema)
   async execute({ id }: CatGetByIdInput): Promise<CatGetByIdOutput> {
-    const cat = await this.catRepository.findById(id)
+    const cat = await this.args.repository.findById(id)
 
     if (!cat) {
       throw new CatNotFoundException({ identifier: id })

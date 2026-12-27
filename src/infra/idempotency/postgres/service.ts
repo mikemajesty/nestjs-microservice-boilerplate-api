@@ -5,7 +5,6 @@
 import { Injectable } from '@nestjs/common'
 import { EntityManager } from 'typeorm'
 
-import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { UUIDUtils } from '@/utils/uuid'
 
@@ -20,6 +19,7 @@ import type {
   IdempotencyFailOutput,
   IdempotencyReleaseInput,
   IdempotencyReleaseOutput,
+  IdempotencyServiceArgs,
   IdempotencyTryAcquireInput
 } from '../types'
 import {
@@ -35,10 +35,10 @@ import { IdempotencyUtils } from '../utils'
 export class IdempotencyPostgresService
   implements IIdempotencyAdapter, IIdempotencyTransactionalAdapter<EntityManager>
 {
-  constructor(
-    private readonly repository: IIdempotencyRepository | IIdempotencyTransactionRepository<EntityManager>,
-    private readonly logger: ILoggerAdapter
-  ) {}
+  private readonly args: IdempotencyServiceArgs<EntityManager>
+  constructor(args: IdempotencyServiceArgs<EntityManager>) {
+    this.args = args
+  }
 
   @ValidateSchema(IdempotencyAcquireSchema)
   async acquire(input: IdempotencyAcquireInput, transaction?: EntityManager): Promise<IdempotencyAcquireOutput> {
@@ -47,13 +47,13 @@ export class IdempotencyPostgresService
     const result = await this.getAcquired(transaction, tryAcquireInput)
 
     if (result.status === IdempotencyAcquireStatusEnum.ACQUIRED) {
-      this.logger.debug({
+      this.args.logger.debug({
         message: `Idempotency ${IdempotencyAcquireStatusEnum.ACQUIRED} scope=${input.scope} namespace=${input.namespace}`
       })
     }
 
     if (result.status === IdempotencyAcquireStatusEnum.PAYLOAD_MISMATCH) {
-      this.logger.warn({
+      this.args.logger.warn({
         message: `${IdempotencyAcquireStatusEnum.PAYLOAD_MISMATCH} scope=${input.scope} namespace=${input.namespace} key=${input.key}`
       })
     }
@@ -63,9 +63,9 @@ export class IdempotencyPostgresService
   @ValidateSchema(IdempotencyCompleteSchema)
   async complete(input: IdempotencyCompleteInput, transaction?: EntityManager): Promise<IdempotencyCompleteOutput> {
     if (transaction) {
-      return (this.repository as IIdempotencyTransactionRepository<EntityManager>).complete(input, transaction)
+      return (this.args.repository as IIdempotencyTransactionRepository<EntityManager>).complete(input, transaction)
     }
-    return (this.repository as IIdempotencyRepository).complete(input)
+    return (this.args.repository as IIdempotencyRepository).complete(input)
   }
 
   /**
@@ -76,7 +76,7 @@ export class IdempotencyPostgresService
    */
   @ValidateSchema(IdempotencyReleaseSchema)
   async release(input: IdempotencyReleaseInput): Promise<IdempotencyReleaseOutput> {
-    return (this.repository as IIdempotencyRepository).release(input)
+    return (this.args.repository as IIdempotencyRepository).release(input)
   }
 
   /**
@@ -89,18 +89,18 @@ export class IdempotencyPostgresService
   @ValidateSchema(IdempotencyFailSchema)
   async fail(input: IdempotencyFailInput, transaction?: EntityManager): Promise<IdempotencyFailOutput> {
     if (transaction) {
-      return (this.repository as IIdempotencyTransactionRepository<EntityManager>).fail(input, transaction)
+      return (this.args.repository as IIdempotencyTransactionRepository<EntityManager>).fail(input, transaction)
     }
-    return (this.repository as IIdempotencyRepository).fail(input)
+    return (this.args.repository as IIdempotencyRepository).fail(input)
   }
 
   private async getAcquired(transaction: EntityManager | undefined, tryAcquireInput: IdempotencyTryAcquireInput) {
     if (transaction) {
-      return await (this.repository as IIdempotencyTransactionRepository<EntityManager>).tryAcquire(
+      return await (this.args.repository as IIdempotencyTransactionRepository<EntityManager>).tryAcquire(
         tryAcquireInput,
         transaction
       )
     }
-    return await (this.repository as IIdempotencyRepository).tryAcquire(tryAcquireInput)
+    return await (this.args.repository as IIdempotencyRepository).tryAcquire(tryAcquireInput)
   }
 }

@@ -21,7 +21,7 @@ import type {
   IdempotencyPostgresModelRepository
 } from '../../database/postgres/schemas/idempotency'
 import { IdempotencySchema } from '../../database/postgres/schemas/idempotency'
-import { TypeORMRepository } from '../../repository/postgres/repository'
+import { PostgresRepository } from '../../repository/postgres/repository'
 import { IdempotencyEntity, IdempotencyStatusEnum } from '../entity'
 import type { IIdempotencyRepository, IIdempotencyTransactionRepository } from '../repository'
 import type {
@@ -35,13 +35,20 @@ import type {
 import { IdempotencyAcquireStatusEnum, IdempotencyCompleteStatus } from '../types'
 import { IdempotencyUtils } from '../utils'
 
+export type IdempotencyPostgresRepositoryArgs = {
+  readonly repository: IdempotencyPostgresModelRepository
+}
+
 @WithErrorOperation()
 export class IdempotencyPostgresRepository
-  extends TypeORMRepository<IdempotencyPostgresModel, IdempotencyEntity>
+  extends PostgresRepository<IdempotencyPostgresModel, IdempotencyEntity>
   implements IIdempotencyRepository, IIdempotencyTransactionRepository<EntityManager>
 {
-  constructor(readonly repository: IdempotencyPostgresModelRepository) {
-    super(repository, IdempotencyEntity)
+  private readonly args: IdempotencyPostgresRepositoryArgs
+
+  constructor(args: IdempotencyPostgresRepositoryArgs) {
+    super({ repository: args.repository, entity: IdempotencyEntity })
+    this.args = args
   }
 
   /**
@@ -63,13 +70,13 @@ export class IdempotencyPostgresRepository
       return this.tryAcquireInTransaction(input, transaction)
     }
 
-    return this.repository.manager.transaction('READ COMMITTED', async (manager) => {
+    return this.args.repository.manager.transaction('READ COMMITTED', async (manager) => {
       return this.tryAcquireInTransaction(input, manager)
     })
   }
 
   async release(input: IdempotencyReleaseInput): Promise<boolean> {
-    const result = await this.repository
+    const result = await this.args.repository
       .createQueryBuilder()
       .delete()
       .from(IdempotencySchema)
@@ -245,7 +252,7 @@ export class IdempotencyPostgresRepository
   }
 
   private getTransactionRepository(transaction?: EntityManager): IdempotencyPostgresModelRepository {
-    return transaction?.getRepository<IdempotencyPostgresModel>(IdempotencySchema) ?? this.repository
+    return transaction?.getRepository<IdempotencyPostgresModel>(IdempotencySchema) ?? this.args.repository
   }
 
   /**

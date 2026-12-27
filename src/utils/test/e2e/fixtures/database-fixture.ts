@@ -8,7 +8,7 @@ export abstract class DatabaseFixture<TSchema extends ObjectLiteral> {
   protected constructor(private readonly schema: new () => TSchema) {}
 
   protected async deleteAllRows<TEntity extends IEntity>(repository: IRepository<TEntity>): Promise<void> {
-    await repository.runInTransaction(async (context: DatabaseTransaction) => {
+    await repository?.runInTransaction?.(async (context: DatabaseTransaction) => {
       const manager = context as EntityManager
       await manager.deleteAll(this.schema)
     })
@@ -19,7 +19,7 @@ export abstract class DatabaseFixture<TSchema extends ObjectLiteral> {
     entities,
     where
   }: InsertIfNotExistsInput<TEntity, TSchema>): Promise<void> {
-    await repository.runInTransaction(async (context: DatabaseTransaction) => {
+    await repository?.runInTransaction?.(async (context: DatabaseTransaction) => {
       const manager = context as EntityManager
 
       for (const entity of entities) {

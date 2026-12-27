@@ -21,23 +21,29 @@ export const PermissionUpdateSchema = PermissionEntitySchema.pick({
   id: true
 }).and(PermissionEntitySchema.pick({ name: true }).partial())
 
+export type PermissionUpdateUsecaseArgs = {
+  readonly repository: IPermissionRepository
+  readonly logger: ILoggerAdapter
+  readonly cacheAside: ICacheAsideAdapter
+}
+
 export class PermissionUpdateUsecase implements IUsecase {
-  constructor(
-    private readonly permissionRepository: IPermissionRepository,
-    private readonly loggerService: ILoggerAdapter,
-    private readonly cacheAside: ICacheAsideAdapter
-  ) {}
+  private readonly args: PermissionUpdateUsecaseArgs
+
+  constructor(args: PermissionUpdateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(PermissionUpdateSchema)
   async execute(input: PermissionUpdateInput): Promise<PermissionUpdateOutput> {
-    const permission = await this.permissionRepository.findOneWithRelation({ id: input.id }, { roles: true })
+    const permission = await this.args.repository.findOneWithRelation({ id: input.id }, { roles: true })
 
     if (!permission) {
       throw new PermissionNotFoundException({ identifier: input.id })
     }
 
     if (input.name) {
-      const permissionExists = await this.permissionRepository.existsOnUpdate(
+      const permissionExists = await this.args.repository.existsOnUpdate(
         {
           name: input.name
         },
@@ -53,14 +59,14 @@ export class PermissionUpdateUsecase implements IUsecase {
 
     if (input.name && permission.roles) {
       const roleCacheKeys = (permission.roles as RoleEntity[]).map((role) => Namespaces.roleById(role.id))
-      await this.cacheAside.invalidateMany(roleCacheKeys)
+      await this.args.cacheAside.invalidateMany(roleCacheKeys)
     }
 
     permission.removeAllRoles()
 
-    await this.permissionRepository.updateOne({ id: permission.id }, permission.toData())
+    await this.args.repository.updateOne({ id: permission.id }, permission.toData())
 
-    this.loggerService.info({ message: 'permission updated.', metadata: { permission: input } })
+    this.args.logger.info({ message: 'permission updated.', metadata: { permission: input } })
 
     return permission.toData()
   }

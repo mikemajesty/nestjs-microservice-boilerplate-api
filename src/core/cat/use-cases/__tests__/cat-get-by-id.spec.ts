@@ -23,8 +23,8 @@ describe(CatGetByIdUsecase.name, () => {
         TestUtils.mockProvider(ICatRepository),
         {
           provide: ICatGetById,
-          useFactory: (catRepository: ICatRepository) => {
-            return new CatGetByIdUsecase(catRepository)
+          useFactory: (repository: ICatRepository) => {
+            return new CatGetByIdUsecase({ repository })
           },
           inject: [ICatRepository]
         }

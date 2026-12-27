@@ -13,12 +13,20 @@ export const RoleGetByIdSchema = RoleEntitySchema.pick({
   id: true
 })
 
+export type RoleGetByIdUsecaseArgs = {
+  readonly repository: IRoleRepository
+}
+
 export class RoleGetByIdUsecase implements IUsecase {
-  constructor(private readonly roleRepository: IRoleRepository) {}
+  private readonly args: RoleGetByIdUsecaseArgs
+
+  constructor(args: RoleGetByIdUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(RoleGetByIdSchema)
   async execute({ id }: RoleGetByIdInput): Promise<RoleGetByIdOutput> {
-    const role = await this.roleRepository.findById(id)
+    const role = await this.args.repository.findById(id)
 
     if (!role) {
       throw new RoleNotFoundException({ identifier: id })

@@ -17,22 +17,28 @@ export const RoleAddPermissionSchema = RoleEntitySchema.pick({
   id: true
 }).and(Schema.object({ permissions: Schema.array(PermissionEntitySchema.shape.name) }))
 
+export type RoleAddPermissionUsecaseArgs = {
+  readonly repository: IRoleRepository
+  readonly permissionRepository: IPermissionRepository
+  readonly cacheAside: ICacheAsideAdapter
+}
+
 export class RoleAddPermissionUsecase implements IUsecase {
-  constructor(
-    private readonly roleRepository: IRoleRepository,
-    private readonly permissionRepository: IPermissionRepository,
-    private readonly cacheAside: ICacheAsideAdapter
-  ) {}
+  private readonly args: RoleAddPermissionUsecaseArgs
+
+  constructor(args: RoleAddPermissionUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(RoleAddPermissionSchema)
   async execute(input: RoleAddPermissionInput): Promise<RoleAddPermissionOutput> {
-    const role = await this.roleRepository.findOne({ id: input.id })
+    const role = await this.args.repository.findOne({ id: input.id })
 
     if (!role) {
       throw new RoleNotFoundException({ identifier: input.id })
     }
 
-    const permissions = await this.permissionRepository.findIn({ name: input.permissions })
+    const permissions = await this.args.permissionRepository.findIn({ name: input.permissions })
 
     for (const permissionName of input.permissions) {
       const existingPermission = permissions.find((p) => p.exists(permissionName))
@@ -47,8 +53,8 @@ export class RoleAddPermissionUsecase implements IUsecase {
       role.addPermission(permission)
     }
 
-    await this.roleRepository.create(role.toData())
-    await this.cacheAside.invalidate(Namespaces.roleById(role.id))
+    await this.args.repository.create(role.toData())
+    await this.args.cacheAside.invalidate(Namespaces.roleById(role.id))
   }
 }
 

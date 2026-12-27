@@ -7,7 +7,7 @@ import { RoleEntity, RoleEntitySchema, RoleEnum, RoleNotFoundException } from '@
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import type { CreatedModel } from '@/infra/repository'
-import type { InProcessEventEmitterOutput } from '@/libs/event-emitter';
+import type { InProcessEventEmitterOutput } from '@/libs/event-emitter'
 import { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
 import { IUserCreate } from '@/modules/user/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
@@ -38,12 +38,12 @@ describe(UserCreateUsecase.name, () => {
         {
           provide: IUserCreate,
           useFactory: (
-            userRepository: IUserRepository,
+            repository: IUserRepository,
             logger: ILoggerAdapter,
             event: IInProcessEventEmitterAdapter,
             roleRepository: IRoleRepository
           ) => {
-            return new UserCreateUsecase(userRepository, logger, event, roleRepository)
+            return new UserCreateUsecase({ repository, logger, event, roleRepository })
           },
           inject: [IUserRepository, ILoggerAdapter, IInProcessEventEmitterAdapter, IRoleRepository]
         }

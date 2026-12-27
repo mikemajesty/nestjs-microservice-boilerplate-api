@@ -10,21 +10,27 @@ import {
   ResetPasswordPostgresModel,
   ResetPasswordPostgresModelRepository
 } from '@/infra/database/postgres/schemas/reset-password'
-import { TypeORMRepository } from '@/infra/repository/postgres/repository'
+import { PostgresRepository } from '@/infra/repository/postgres/repository'
 import { DateUtils } from '@/utils/date'
 
+export type ResetPasswordRepositoryArgs = {
+  readonly repository: ResetPasswordPostgresModelRepository
+}
 @Injectable()
 export class ResetPasswordRepository
-  extends TypeORMRepository<ResetPasswordPostgresModel, ResetPasswordEntity>
+  extends PostgresRepository<ResetPasswordPostgresModel, ResetPasswordEntity>
   implements IResetPasswordRepository
 {
-  constructor(readonly repository: ResetPasswordPostgresModelRepository) {
-    super(repository, ResetPasswordEntity)
+  private readonly args: ResetPasswordRepositoryArgs
+
+  constructor(args: ResetPasswordRepositoryArgs) {
+    super({ repository: args.repository, entity: ResetPasswordEntity })
+    this.args = args
   }
 
   async findByIdUserId(id: string): Promise<ResetPasswordEntity | null> {
     const date = DateUtils.toDate(DateUtils.subtractElapsedTime(DateUtils.currentInstant(), { minutes: 30 }))
-    const model = await this.repository.findOne({
+    const model = await this.args.repository.findOne({
       where: { user: { id }, createdAt: MoreThan(date) } as FindOptionsWhere<unknown>
     })
     return model ? this.hydrate(model) : null

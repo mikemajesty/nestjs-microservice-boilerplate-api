@@ -38,33 +38,33 @@ import { ResetPasswordRepository } from './repository'
     {
       provide: IResetPasswordRepository,
       useFactory: (repository: ResetPasswordPostgresModelRepository) => {
-        return new ResetPasswordRepository(repository)
+        return new ResetPasswordRepository({ repository })
       },
       inject: [new ResetPasswordSchema().repository()]
     },
     {
       provide: ISendEmailResetPassword,
       useFactory: (
-        resetpasswordtokenRepository: IResetPasswordRepository,
+        resetPasswordRepository: IResetPasswordRepository,
         userRepository: IUserRepository,
         token: ITokenAdapter,
         event: IInProcessEventEmitterAdapter,
         secret: ISecretsAdapter
       ) => {
-        return new ResetPasswordSendEmailUsecase(resetpasswordtokenRepository, userRepository, token, event, secret)
+        return new ResetPasswordSendEmailUsecase({ resetPasswordRepository, userRepository, token, event, secret })
       },
       inject: [IResetPasswordRepository, IUserRepository, ITokenAdapter, IInProcessEventEmitterAdapter, ISecretsAdapter]
     },
     {
       provide: IConfirmResetPassword,
       useFactory: (
-        resetpasswordtokenRepository: IResetPasswordRepository,
+        resetPasswordRepository: IResetPasswordRepository,
         userRepository: IUserRepository,
         token: ITokenAdapter,
         event: IInProcessEventEmitterAdapter,
         session: ISessionAdapter
       ) => {
-        return new ResetPasswordConfirmUsecase(resetpasswordtokenRepository, userRepository, token, event, session)
+        return new ResetPasswordConfirmUsecase({ resetPasswordRepository, userRepository, token, event, session })
       },
       inject: [IResetPasswordRepository, IUserRepository, ITokenAdapter, IInProcessEventEmitterAdapter, ISessionAdapter]
     }

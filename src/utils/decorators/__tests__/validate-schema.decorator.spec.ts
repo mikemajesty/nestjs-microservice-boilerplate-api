@@ -8,6 +8,37 @@ import { TestUtils } from '@/utils/test'
 import { ValidateSchema } from '../validate-schema.decorator'
 
 describe(ValidateSchema.name, () => {
+  test('when a schema throws a non-Zod error, should rethrow it', () => {
+    const failure = TestUtils.thirdPartyError('unexpected')
+    const schema = Schema.string().transform(() => {
+      throw failure
+    })
+
+    class Input {
+      @ValidateSchema(schema)
+      execute(value: string) {
+        return value
+      }
+    }
+
+    expect(() => new Input().execute('a')).toThrow(failure)
+  })
+
+  test('when only the second argument is invalid, should report its index', () => {
+    class Input {
+      @ValidateSchema(Schema.string(), Schema.number())
+      execute(first: string, second: unknown) {
+        return [first, second]
+      }
+    }
+
+    expect(() => new Input().execute('a', 'b')).toThrow('input[1]')
+  })
+
+  test('when no schema is provided, should throw', () => {
+    expect(() => ValidateSchema()).toThrow('At least one schema must be provided')
+  })
+
   test('when an object includes an undefined optional field, should keep removing that field', () => {
     class ObjectInput {
       @ValidateSchema(Schema.object({ optional: Schema.string().optional() }))

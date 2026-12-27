@@ -23,3 +23,18 @@ export type CacheAsideSingleFlightOptionsInput = CacheAsideReadThroughOptionsInp
 export type CacheAsideReadThroughManyLoaderInput<T extends CacheAsideJsonValue> = (
   missingKeys: string[]
 ) => Promise<Map<string, T | undefined>> | Map<string, T | undefined>
+
+export type CacheAsideInvalidateOptionsInput = {
+  /**
+   * What to do when the key is still not removed after all retry attempts.
+   *
+   * - `'throw'` (default): logs an error and rejects with `CacheAsideException`.
+   *   Use when stale data is not acceptable, e.g. roles and permissions.
+   * - `'ignore'`: logs a warning and resolves.
+   *   Use when stale data is tolerable until the TTL expires, e.g. a product name.
+   *
+   * Neither mode removes the key: the old value may be served until its TTL
+   * expires. Throwing does not undo a database write that already happened.
+   */
+  readonly onError?: 'throw' | 'ignore'
+}

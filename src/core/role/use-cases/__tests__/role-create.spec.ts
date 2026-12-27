@@ -27,8 +27,8 @@ describe(RoleCreateUsecase.name, () => {
         }),
         {
           provide: IRoleCreate,
-          useFactory: (roleRepository: IRoleRepository, logger: ILoggerAdapter) => {
-            return new RoleCreateUsecase(roleRepository, logger)
+          useFactory: (repository: IRoleRepository, logger: ILoggerAdapter) => {
+            return new RoleCreateUsecase({ repository, logger })
           },
           inject: [IRoleRepository, ILoggerAdapter]
         }

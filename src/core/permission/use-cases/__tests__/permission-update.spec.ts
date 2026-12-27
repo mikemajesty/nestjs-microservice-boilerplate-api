@@ -34,12 +34,8 @@ describe(PermissionUpdateUsecase.name, () => {
         }),
         {
           provide: IPermissionUpdate,
-          useFactory: (
-            permissionRepository: IPermissionRepository,
-            logger: ILoggerAdapter,
-            cacheAside: ICacheAsideAdapter
-          ) => {
-            return new PermissionUpdateUsecase(permissionRepository, logger, cacheAside)
+          useFactory: (repository: IPermissionRepository, logger: ILoggerAdapter, cacheAside: ICacheAsideAdapter) => {
+            return new PermissionUpdateUsecase({ repository, logger, cacheAside })
           },
           inject: [IPermissionRepository, ILoggerAdapter, ICacheAsideAdapter]
         }

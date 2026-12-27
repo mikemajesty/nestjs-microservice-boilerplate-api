@@ -16,14 +16,22 @@ export const CatCreateSchema = CatEntitySchema.pick({
   age: true
 })
 
+export type CatCreateUsecaseArgs = {
+  readonly repository: ICatRepository
+}
+
 export class CatCreateUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatCreateUsecaseArgs
+
+  constructor(args: CatCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatCreateSchema)
   async execute(input: CatCreateInput): Promise<CatCreateOutput> {
     const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
 
-    const created = await this.catRepository.create(entity.toData())
+    const created = await this.args.repository.create(entity.toData())
 
     return created
   }

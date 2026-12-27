@@ -28,8 +28,8 @@ describe(RoleDeleteUsecase.name, () => {
         }),
         {
           provide: IRoleDelete,
-          useFactory: (roleRepository: IRoleRepository, cacheAside: ICacheAsideAdapter) => {
-            return new RoleDeleteUsecase(roleRepository, cacheAside)
+          useFactory: (repository: IRoleRepository, cacheAside: ICacheAsideAdapter) => {
+            return new RoleDeleteUsecase({ repository, cacheAside })
           },
           inject: [IRoleRepository, ICacheAsideAdapter]
         }

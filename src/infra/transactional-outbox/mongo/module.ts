@@ -46,7 +46,13 @@ export class TransactionalOutboxMongoModule {
             event: IInProcessEventEmitterAdapter,
             repository: TransactionalOutboxMongoModelRepository,
             logger: ILoggerAdapter
-          ) => new TransactionalOutboxMongoSweeperRepository(event, repository, logger, { maxAttempts, batchSize }),
+          ) =>
+            new TransactionalOutboxMongoSweeperRepository({
+              event,
+              repository,
+              logger,
+              config: { maxAttempts, batchSize }
+            }),
           inject: [IInProcessEventEmitterAdapter, TransactionalOutboxMongoRecord.name, ILoggerAdapter]
         },
         {
@@ -56,9 +62,14 @@ export class TransactionalOutboxMongoModule {
             logger: ILoggerAdapter,
             schedulerRegistry: SchedulerRegistry
           ) =>
-            new TransactionalOutboxSweeperService(sweeper, logger, schedulerRegistry, {
-              intervalMs,
-              dbConnectionName: MongoConnectionName.PRIMARY
+            new TransactionalOutboxSweeperService({
+              sweeper,
+              logger,
+              scheduler: schedulerRegistry,
+              config: {
+                intervalMs,
+                dbConnectionName: MongoConnectionName.PRIMARY
+              }
             }),
           inject: [ITransactionalOutboxSweeperAdapter, ILoggerAdapter, SchedulerRegistry]
         }
@@ -92,7 +103,7 @@ export class TransactionalOutboxMongoModule {
             event: IInProcessEventEmitterAdapter,
             repository: TransactionalOutboxMongoModelRepository,
             logger: ILoggerAdapter
-          ) => new TransactionalOutboxMongoRepository(event, repository, logger, { maxAttempts }),
+          ) => new TransactionalOutboxMongoRepository({ event, repository, logger, config: { maxAttempts } }),
           inject: [IInProcessEventEmitterAdapter, TransactionalOutboxMongoRecord.name, ILoggerAdapter]
         },
         ...sweeperProviders

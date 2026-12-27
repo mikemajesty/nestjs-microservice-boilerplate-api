@@ -38,11 +38,11 @@ describe(RoleAddPermissionUsecase.name, () => {
         {
           provide: IRoleAddPermission,
           useFactory: (
-            roleRepository: IRoleRepository,
+            repository: IRoleRepository,
             permissionRepository: IPermissionRepository,
-            cacheAsideAdapter: ICacheAsideAdapter
+            cacheAside: ICacheAsideAdapter
           ) => {
-            return new RoleAddPermissionUsecase(roleRepository, permissionRepository, cacheAsideAdapter)
+            return new RoleAddPermissionUsecase({ repository, permissionRepository, cacheAside })
           },
           inject: [IRoleRepository, IPermissionRepository, ICacheAsideAdapter]
         }

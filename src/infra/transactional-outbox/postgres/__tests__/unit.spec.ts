@@ -58,12 +58,12 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       sql
     } as DeepPartial<TransactionalOutboxPostgresModelRepository> as TransactionalOutboxPostgresModelRepository
 
-    return new TransactionalOutboxPostgresRepository(
-      new InProcessEventEmitterService(eventEmitter),
+    return new TransactionalOutboxPostgresRepository({
+      event: new InProcessEventEmitterService(eventEmitter),
       repository,
       logger,
-      { maxAttempts: 3 }
-    )
+      config: { maxAttempts: 3 }
+    })
   }
 
   const invalidClaim = (overrides: Record<string, unknown> = {}) => ({
@@ -164,7 +164,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     expect(logger.warn).not.toHaveBeenCalled()
     expect(events).toEqual([])
 
-    const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
+    const logged = TestUtils.getMockCalls(logger, `error`).first().params(0)
     expect(logged.Medatada.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
     expect(logged.Medatada.reason).toContain('eventType')
     expect(JSON.stringify(logged.metadata)).not.toContain('payload-value')
@@ -210,7 +210,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
     await expect(repository.claimPending(validInput)).resolves.toEqual({ events: [] })
 
-    const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).order(2).params(0)
+    const logged = TestUtils.getMockCalls(logger, `error`).order(2).params(0)
     expect(logged.Medatada.code).toBe('OUTBOX_DEFER_INVALID_ROW_FAILED')
     expect(logged.getCause()).toBe(databaseError)
   })

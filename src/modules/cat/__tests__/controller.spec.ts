@@ -18,13 +18,12 @@ import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
 import { Cat } from '@/infra/database/mongo/schemas/cat'
-import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import type { UserRequest } from '@/utils/request'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import {
   FixtureUtils,
   PermissionFixture,
@@ -67,7 +66,7 @@ describe(CatController.name, () => {
       ]
     })
       .overrideProvider(ICatRepository)
-      .useValue(new CatRepository(new Cat().repository(mongoContainer.getConnection())))
+      .useValue(new CatRepository({ repository: new Cat().repository(mongoContainer.getConnection()) }))
       .overrideProvider(ITokenAdapter)
       .useValue({
         verify: TestUtils.mockResolvedValue<UserRequest>({
@@ -81,8 +80,6 @@ describe(CatController.name, () => {
       .useValue(sessionAdapter)
       .overrideProvider(ICacheAdapter)
       .useValue(redisContainer.getCache())
-      .overrideProvider(ILoggerAdapter)
-      .useValue(MockInfraUtils.Logger())
       .compile()
 
     app = await TestEnd2EndUtils.createApp(moduleRef)
@@ -196,6 +193,6 @@ describe(CatController.name, () => {
     await mongoContainer.close()
     await redisContainer.close()
     await postgresContainer.close()
-    await app.close()
+    await app?.close?.()
   })
 })

@@ -108,10 +108,10 @@ describe(IdempotencyPostgresService.name, () => {
 
   beforeAll(async () => {
     await postgres.start()
-    const adapter = new IdempotencyPostgresService(
-      postgres.getDomainRepository(IdempotencySchema, IdempotencyEntity, IdempotencyPostgresRepository),
-      MockInfraUtils.Logger()
-    )
+    const adapter = new IdempotencyPostgresService({
+      repository: postgres.getDomainRepository(IdempotencySchema, IdempotencyEntity, IdempotencyPostgresRepository),
+      logger: MockInfraUtils.Logger()
+    })
     service = adapter
     transactionalService = adapter
   })

@@ -6,6 +6,7 @@ import type { AnyType } from '@/utils/types'
 
 import type { CacheRedisKeyArgument } from './redis/types'
 import type {
+  CacheConnectConfigInput,
   CacheEvalInput,
   CacheKeyArgument,
   CacheKeyValue,
@@ -22,7 +23,7 @@ export abstract class ICacheAdapter<T = AnyType> {
   abstract ping(): Promise<string> | string
 
   /** Connects the provider and returns its client. */
-  abstract connect(): Promise<T> | T
+  abstract connect(config?: CacheConnectConfigInput): Promise<T> | T
 
   /** Returns the remaining TTL in milliseconds, or undefined when the key is missing or never expires. */
   abstract getTtl(key: CacheKeyArgument): number | undefined | Promise<number | undefined>

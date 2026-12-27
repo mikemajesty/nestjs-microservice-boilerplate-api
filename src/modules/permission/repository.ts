@@ -10,19 +10,23 @@ import {
   PermissionPostgresModel,
   PermissionPostgresModelRepository
 } from '@/infra/database/postgres/schemas/permission'
-import { TypeORMRepository } from '@/infra/repository/postgres/repository'
-import { SearchTypeEnum, TransformSort, TransformTypeOrmSearch } from '@/utils/decorators'
+import { PostgresRepository } from '@/infra/repository/postgres/repository'
+import { SearchTypeEnum, TransformSort, TransformTypeormSearch } from '@/utils/decorators'
+
+export type PermissionRepositoryArgs = {
+  readonly repository: PermissionPostgresModelRepository
+}
 
 @Injectable()
 export class PermissionRepository
-  extends TypeORMRepository<PermissionPostgresModel, PermissionEntity>
+  extends PostgresRepository<PermissionPostgresModel, PermissionEntity>
   implements IPermissionRepository
 {
-  constructor(readonly repository: PermissionPostgresModelRepository) {
-    super(repository, PermissionEntity)
+  constructor(args: PermissionRepositoryArgs) {
+    super({ repository: args.repository, entity: PermissionEntity })
   }
 
-  @TransformTypeOrmSearch<PermissionEntity>([{ name: 'name', type: SearchTypeEnum.like }])
+  @TransformTypeormSearch<PermissionEntity>([{ name: 'name', type: SearchTypeEnum.like }])
   @TransformSort<PermissionEntity>({ name: 'name' }, { name: 'createdAt' })
   async paginate(input: PermissionListInput): Promise<PermissionListOutput> {
     return this.applyPagination(input)

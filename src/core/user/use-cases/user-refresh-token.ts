@@ -12,19 +12,24 @@ import { IUserRepository } from '../repository/user'
 
 export const RefreshTokenSchema = Schema.object({ refreshToken: Schema.string().trim().min(1) })
 
+export type RefreshTokenUsecaseArgs = {
+  readonly repository: IUserRepository
+  readonly session: ISessionAdapter
+}
 export class RefreshTokenUsecase implements IUsecase {
-  constructor(
-    private readonly userRepository: IUserRepository,
-    private readonly sessionService: ISessionAdapter
-  ) {}
+  private readonly args: RefreshTokenUsecaseArgs
+
+  constructor(args: RefreshTokenUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(RefreshTokenSchema)
   async execute(input: RefreshTokenInput): Promise<RefreshTokenOutput> {
-    return this.sessionService.rotate({ refreshToken: input.refreshToken, loadUser: (userId) => this.loadUser(userId) })
+    return this.args.session.rotate({ refreshToken: input.refreshToken, loadUser: (userId) => this.loadUser(userId) })
   }
 
   private async loadUser(userId: string): Promise<UserEntity> {
-    const user = await this.userRepository.findOneWithRelation({ id: userId }, { roles: true })
+    const user = await this.args.repository.findOneWithRelation({ id: userId }, { roles: true })
 
     if (!user) {
       throw new UserNotFoundException({ identifier: userId })

@@ -38,7 +38,7 @@ describe(RefreshTokenUsecase.name, () => {
         {
           provide: IRefreshToken,
           useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
-            return new RefreshTokenUsecase(repository, session)
+            return new RefreshTokenUsecase({ repository, session })
           },
           inject: [IUserRepository, ISessionAdapter]
         }

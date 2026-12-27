@@ -5,7 +5,6 @@
 import { Injectable } from '@nestjs/common'
 import type { ClientSession } from 'mongoose'
 
-import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { UUIDUtils } from '@/utils/uuid'
 
@@ -20,6 +19,7 @@ import type {
   IdempotencyFailOutput,
   IdempotencyReleaseInput,
   IdempotencyReleaseOutput,
+  IdempotencyServiceArgs,
   IdempotencyTryAcquireInput
 } from '../types'
 import {
@@ -30,13 +30,15 @@ import {
   IdempotencyReleaseSchema
 } from '../types'
 import { IdempotencyUtils } from '../utils'
+
 @Injectable()
 @WithErrorOperation()
 export class IdempotencyMongoService implements IIdempotencyAdapter, IIdempotencyTransactionalAdapter<ClientSession> {
-  constructor(
-    private readonly repository: IIdempotencyRepository | IIdempotencyTransactionRepository<ClientSession>,
-    private readonly logger: ILoggerAdapter
-  ) {}
+  private readonly args: IdempotencyServiceArgs<ClientSession>
+
+  constructor(args: IdempotencyServiceArgs<ClientSession>) {
+    this.args = args
+  }
 
   @ValidateSchema(IdempotencyAcquireSchema)
   async acquire(input: IdempotencyAcquireInput, transaction?: ClientSession): Promise<IdempotencyAcquireOutput> {
@@ -45,13 +47,13 @@ export class IdempotencyMongoService implements IIdempotencyAdapter, IIdempotenc
     const result = await this.getAcquired(transaction, tryAcquireInput)
 
     if (result.status === IdempotencyAcquireStatusEnum.ACQUIRED) {
-      this.logger.debug({
+      this.args.logger.debug({
         message: `Idempotency ${IdempotencyAcquireStatusEnum.ACQUIRED} scope=${input.scope} namespace=${input.namespace}`
       })
     }
 
     if (result.status === IdempotencyAcquireStatusEnum.PAYLOAD_MISMATCH) {
-      this.logger.warn({
+      this.args.logger.warn({
         message: `${IdempotencyAcquireStatusEnum.PAYLOAD_MISMATCH} scope=${input.scope} namespace=${input.namespace} key=${input.key}`
       })
     }
@@ -61,28 +63,28 @@ export class IdempotencyMongoService implements IIdempotencyAdapter, IIdempotenc
   @ValidateSchema(IdempotencyCompleteSchema)
   async complete(input: IdempotencyCompleteInput, transaction?: ClientSession): Promise<IdempotencyCompleteOutput> {
     if (transaction) {
-      return (this.repository as IIdempotencyTransactionRepository<ClientSession>).complete(input, transaction)
+      return (this.args.repository as IIdempotencyTransactionRepository<ClientSession>).complete(input, transaction)
     }
-    return (this.repository as IIdempotencyRepository).complete(input)
+    return (this.args.repository as IIdempotencyRepository).complete(input)
   }
 
   @ValidateSchema(IdempotencyReleaseSchema)
   async release(input: IdempotencyReleaseInput): Promise<IdempotencyReleaseOutput> {
-    return (this.repository as IIdempotencyRepository).release(input)
+    return (this.args.repository as IIdempotencyRepository).release(input)
   }
 
   @ValidateSchema(IdempotencyFailSchema)
   async fail(input: IdempotencyFailInput, transaction?: ClientSession): Promise<IdempotencyFailOutput> {
     if (transaction) {
-      return (this.repository as IIdempotencyTransactionRepository<ClientSession>).fail(input, transaction)
+      return (this.args.repository as IIdempotencyTransactionRepository<ClientSession>).fail(input, transaction)
     }
-    return (this.repository as IIdempotencyRepository).fail(input)
+    return (this.args.repository as IIdempotencyRepository).fail(input)
   }
 
   private async getAcquired(transaction: ClientSession | undefined, input: IdempotencyTryAcquireInput) {
     if (transaction) {
-      return (this.repository as IIdempotencyTransactionRepository<ClientSession>).tryAcquire(input, transaction)
+      return (this.args.repository as IIdempotencyTransactionRepository<ClientSession>).tryAcquire(input, transaction)
     }
-    return (this.repository as IIdempotencyRepository).tryAcquire(input)
+    return (this.args.repository as IIdempotencyRepository).tryAcquire(input)
   }
 }

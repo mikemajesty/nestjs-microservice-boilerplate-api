@@ -22,14 +22,20 @@ export const ResetPasswordConfirmSchema = Schema.object({
   confirmPassword: Schema.string().min(5).max(200)
 })
 
+export type ResetPasswordConfirmUsecaseArgs = {
+  readonly resetPasswordRepository: IResetPasswordRepository
+  readonly userRepository: IUserRepository
+  readonly token: ITokenAdapter
+  readonly event: IInProcessEventEmitterAdapter
+  readonly session: ISessionAdapter
+}
+
 export class ResetPasswordConfirmUsecase implements IUsecase {
-  constructor(
-    private readonly resetPasswordTokenRepository: IResetPasswordRepository,
-    private readonly userRepository: IUserRepository,
-    private readonly token: ITokenAdapter,
-    private readonly event: IInProcessEventEmitterAdapter,
-    private readonly session: ISessionAdapter
-  ) {}
+  private readonly args: ResetPasswordConfirmUsecaseArgs
+
+  constructor(args: ResetPasswordConfirmUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(ResetPasswordConfirmSchema)
   async execute(input: ResetPasswordConfirmInput): Promise<ResetPasswordConfirmOutput> {
@@ -50,11 +56,11 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
 
     user.set(`password`, password)
 
-    await this.userRepository.create(user.toData())
+    await this.args.userRepository.create(user.toData())
 
-    await this.session.revokeAll(user.id)
+    await this.args.session.revokeAll(user.id)
 
-    this.event.emit<EmailSendInput>({
+    this.args.event.emit<EmailSendInput>({
       event: InProcessEventNameEnum.SEND_EMAIL,
       payload: {
         email: user.email,
@@ -64,18 +70,18 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
       }
     })
 
-    await this.resetPasswordTokenRepository.remove({ userId: user.id })
+    await this.args.resetPasswordRepository.remove({ userId: user.id })
   }
 
   private async findUserByResetToken(resetToken: string): Promise<UserEntity> {
-    const token = await this.token.verify<ResetPasswordConfirmVerify>({ token: resetToken })
+    const token = await this.args.token.verify<ResetPasswordConfirmVerify>({ token: resetToken })
     const isResetToken = token.purpose === RESET_PASSWORD_TOKEN_PURPOSE
 
     if (!isResetToken) {
       throw new ApiUnauthorizedException({ message: 'invalid token', metadata: { code: 'TOKEN_INVALID' } })
     }
 
-    const user = await this.userRepository.findOneWithRelation({ id: token.id }, { password: true })
+    const user = await this.args.userRepository.findOneWithRelation({ id: token.id }, { password: true })
 
     if (!user) {
       throw new UserNotFoundException()
@@ -87,7 +93,7 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
   }
 
   private async ensurePendingToken(userId: string, resetToken: string): Promise<void> {
-    const pending = await this.resetPasswordTokenRepository.findByIdUserId(userId)
+    const pending = await this.args.resetPasswordRepository.findByIdUserId(userId)
     const isPendingToken = pending?.token === resetToken
 
     if (!isPendingToken) {

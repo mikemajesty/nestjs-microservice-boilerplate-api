@@ -29,8 +29,8 @@ describe(UserDeleteUsecase.name, () => {
         }),
         {
           provide: IUserDelete,
-          useFactory: (userRepository: IUserRepository, cacheAside: ICacheAsideAdapter) => {
-            return new UserDeleteUsecase(userRepository, cacheAside)
+          useFactory: (repository: IUserRepository, cacheAside: ICacheAsideAdapter) => {
+            return new UserDeleteUsecase({ repository, cacheAside })
           },
           inject: [IUserRepository, ICacheAsideAdapter]
         }

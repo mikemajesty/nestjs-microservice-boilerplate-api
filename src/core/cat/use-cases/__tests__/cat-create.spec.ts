@@ -25,8 +25,8 @@ describe(CatCreateUsecase.name, () => {
         TestUtils.mockProvider(ICatRepository),
         {
           provide: ICatCreate,
-          useFactory: (catRepository: ICatRepository) => {
-            return new CatCreateUsecase(catRepository)
+          useFactory: (repository: ICatRepository) => {
+            return new CatCreateUsecase({ repository })
           },
           inject: [ICatRepository]
         }

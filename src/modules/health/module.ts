@@ -6,6 +6,7 @@ import { getConnectionToken } from '@nestjs/mongoose'
 import { getDataSourceToken } from '@nestjs/typeorm'
 import { Redis } from 'ioredis'
 import { Connection } from 'mongoose'
+import NodeCache from 'node-cache'
 import { DataSource } from 'typeorm'
 
 import { ICacheAdapter } from '@/infra/cache'
@@ -34,7 +35,7 @@ import { HealthService } from './service'
         secrets: ISecretsAdapter,
         cache: IHealthCacheAdapter
       ) => {
-        const service = new HealthService(logger, secrets)
+        const service = new HealthService({ logger, secrets })
         service.postgres = dataSource
         service.mongo = connection
         service.redis = redis
@@ -52,12 +53,12 @@ import { HealthService } from './service'
     },
     {
       provide: IHealthCacheAdapter,
-      useFactory: (): IHealthCacheAdapter => {
-        const cache = new CacheMemoryService()
+      useFactory: (logger: ILoggerAdapter): IHealthCacheAdapter => {
+        const cache = new CacheMemoryService({ client: new NodeCache(), logger })
         cache.connect()
         return cache
       },
-      inject: []
+      inject: [ILoggerAdapter]
     }
   ],
   exports: [IHealthAdapter]

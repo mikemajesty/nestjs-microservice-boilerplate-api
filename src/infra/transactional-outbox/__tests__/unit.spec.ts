@@ -17,6 +17,7 @@ import {
 } from '../adapter'
 import { TransactionalOutboxEntity, TransactionalOutboxEntitySchema, TransactionOutboxStatusEnum } from '../entity'
 import { TransactionalOutboxPostgresModule } from '../postgres/module'
+import type { TransactionalOutboxSweeperServiceArgs } from '../service'
 import { TransactionalOutboxSweeperService } from '../service'
 import type { OutboxSweptEvent } from '../types'
 
@@ -43,6 +44,8 @@ const waitFor = async <T>(promise: Promise<T>, message: string): Promise<T> => {
     if (timeout) clearTimeout(timeout)
   }
 }
+
+const createService = (args: TransactionalOutboxSweeperServiceArgs) => new TransactionalOutboxSweeperService(args)
 
 describe(TransactionalOutboxEntity.name, () => {
   test('when required entity data is invalid, should report the schema issue', async () => {
@@ -115,10 +118,16 @@ describe(TransactionalOutboxSweeperService.name, () => {
       batchSize,
       sweepExhausted: TestUtils.mockResolvedValue<OutboxSweptEvent[]>([])
     }
-    service = new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
-      intervalMs,
-      dbConnectionName: DB_CONNECTION_NAME
+    service = createService({
+      sweeper,
+      logger,
+      scheduler,
+      config: {
+        intervalMs,
+        dbConnectionName: DB_CONNECTION_NAME
+      }
     })
+
     initialized = false
     destroyed = false
   }
@@ -142,33 +151,45 @@ describe(TransactionalOutboxSweeperService.name, () => {
   })
 
   test('when service config has a zero interval, should reject construction', () => {
-    expect(
-      () =>
-        new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
+    expect(() =>
+      createService({
+        sweeper,
+        logger,
+        scheduler,
+        config: {
           intervalMs: 0,
           dbConnectionName: DB_CONNECTION_NAME
-        })
+        }
+      })
     ).toThrow()
   })
 
   test('when service config has a blank connection name, should reject construction', () => {
-    expect(
-      () =>
-        new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
+    expect(() =>
+      createService({
+        sweeper,
+        logger,
+        scheduler,
+        config: {
           intervalMs: 1,
           dbConnectionName: '   '
-        })
+        }
+      })
     ).toThrow()
   })
 
   test('when service config contains unknown fields, should reject construction', () => {
-    expect(
-      () =>
-        new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
+    expect(() =>
+      createService({
+        sweeper,
+        logger,
+        scheduler,
+        config: {
           intervalMs: 1,
           dbConnectionName: DB_CONNECTION_NAME,
           extra: true
-        } as never)
+        } as never
+      })
     ).toThrow()
   })
 
@@ -193,10 +214,16 @@ describe(TransactionalOutboxSweeperService.name, () => {
       return []
     })
 
-    service = new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
-      intervalMs: 10,
-      dbConnectionName: DB_CONNECTION_NAME
+    service = createService({
+      sweeper,
+      logger,
+      scheduler,
+      config: {
+        intervalMs: 10,
+        dbConnectionName: DB_CONNECTION_NAME
+      }
     })
+
     startService()
 
     await waitFor(sweepStarted, 'sweeper interval did not fire')
@@ -217,9 +244,14 @@ describe(TransactionalOutboxSweeperService.name, () => {
       resolveFinished()
       return Promise.resolve([outboxSweptEvent()])
     })
-    service = new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
-      intervalMs: 10,
-      dbConnectionName: DB_CONNECTION_NAME
+    service = new TransactionalOutboxSweeperService({
+      sweeper,
+      logger,
+      scheduler,
+      config: {
+        intervalMs: 10,
+        dbConnectionName: DB_CONNECTION_NAME
+      }
     })
     startService()
 
@@ -248,10 +280,16 @@ describe(TransactionalOutboxSweeperService.name, () => {
       resolveStarted()
       return pendingSweep
     })
-    service = new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
-      intervalMs: 5,
-      dbConnectionName: DB_CONNECTION_NAME
+    service = createService({
+      sweeper,
+      logger,
+      scheduler,
+      config: {
+        intervalMs: 5,
+        dbConnectionName: DB_CONNECTION_NAME
+      }
     })
+
     startService()
 
     await waitFor(started, 'first sweep did not start')
@@ -285,9 +323,14 @@ describe(TransactionalOutboxSweeperService.name, () => {
       resolveStarted()
       return pendingSweep
     })
-    service = new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
-      intervalMs: 10,
-      dbConnectionName: DB_CONNECTION_NAME
+    service = createService({
+      sweeper,
+      logger,
+      scheduler,
+      config: {
+        intervalMs: 10,
+        dbConnectionName: DB_CONNECTION_NAME
+      }
     })
     startService()
 
@@ -313,9 +356,14 @@ describe(TransactionalOutboxSweeperService.name, () => {
       resolveSecondCall()
       return Promise.resolve([])
     })
-    service = new TransactionalOutboxSweeperService(sweeper, logger, scheduler, {
-      intervalMs: 10,
-      dbConnectionName: DB_CONNECTION_NAME
+    service = new TransactionalOutboxSweeperService({
+      sweeper,
+      logger,
+      scheduler,
+      config: {
+        intervalMs: 10,
+        dbConnectionName: DB_CONNECTION_NAME
+      }
     })
     startService()
 
@@ -323,7 +371,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
     await destroyService()
 
     expect(calls).toBeGreaterThanOrEqual(2)
-    const loggedError = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
+    const loggedError = TestUtils.getMockCalls(logger, `error`).first().params(0)
     expect(loggedError.Medatada.code).toBe('OUTBOX_SWEEPER_FAILED')
     expect(loggedError.getCause()).toBe(databaseError)
   })

@@ -7,40 +7,10 @@ import type { Provider } from '@nestjs/common'
 
 import type { BaseException } from '@/utils/exception'
 import { ApiBadRequestException } from '@/utils/exception'
-import { type ZodExceptionIssue, ZodExceptionType } from '@/utils/schema'
+import { Schema, type ZodExceptionIssue } from '@/utils/schema'
 
 import { ObjectUtils } from '../object'
 import type { AnyType, DeepPartial } from '../types'
-
-const isZodExceptionIssue = (value: unknown): value is ZodExceptionIssue => {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'message' in value &&
-    typeof value.message === 'string' &&
-    'path' in value &&
-    Array.isArray(value.path)
-  )
-}
-
-const isZodExceptionIssues = (value: unknown): value is ZodExceptionIssue[] => {
-  return Array.isArray(value) && value.length > 0 && value.every(isZodExceptionIssue)
-}
-
-const getZodIssues = (error: unknown): ZodExceptionIssue[] | undefined => {
-  if (error instanceof ZodExceptionType) return error.issues
-  if (!(error instanceof ApiBadRequestException)) return undefined
-
-  const details = error.metadata?.details
-  return isZodExceptionIssues(details) ? details : undefined
-}
-
-type ZodExceptionAssertionIssue = {
-  message: string
-  path: ZodExceptionIssue['path'][number] | undefined
-}
-
-type PartialArgs<A extends unknown[]> = { [K in keyof A]: DeepPartial<A[K]> }
 
 export class TestUtils {
   static expectToHaveBeenCalledWith<F extends MockAnyFunction>(mock: F, ...expected: PartialArgs<Parameters<F>>): void {
@@ -58,17 +28,12 @@ export class TestUtils {
   static objectContaining = <T extends object>(expected: Partial<NoInfer<T>>): T =>
     expect.objectContaining(expected) as T
 
-  static getMockCalls<T>(mock: T) {
-    return <K extends MethodKeys<T>>(method: K) =>
-      new MockCalls<Extract<T[K], MockAnyFunction>>(
-        (mock[method] as jest.MockedFunction<Extract<T[K], MockAnyFunction>>).mock.calls as Parameters<
-          Extract<T[K], MockAnyFunction>
-        >[]
-      )
-  }
-
-  static mock<T = unknown>(): jest.Mock<NoInfer<T>> {
-    return jest.fn()
+  static getMockCalls<T, K extends MethodKeys<T>>(mock: T, method: K) {
+    return new MockCalls<Extract<T[K], MockAnyFunction>>(
+      (mock[method] as jest.MockedFunction<Extract<T[K], MockAnyFunction>>).mock.calls as Parameters<
+        Extract<T[K], MockAnyFunction>
+      >[]
+    )
   }
 
   static mockProvider<T>(
@@ -81,15 +46,15 @@ export class TestUtils {
     }
   }
 
-  static mockResolvedValue<T = void>(mock?: Partial<NoInfer<Partial<T>>> | null): jest.Mock<Promise<NoInfer<T>>> {
-    return jest.fn().mockResolvedValue(mock as NoInfer<Partial<T>>)
+  static mockResolvedValue<T = void>(mock?: Partial<Awaited<T>> | null): jest.Mock<Promise<NoInfer<Awaited<T>>>> {
+    return jest.fn().mockResolvedValue(mock)
   }
 
-  static mockResolvedValueOnce<T = void>(mock?: Partial<NoInfer<Partial<T>>> | null): jest.Mock<Promise<NoInfer<T>>> {
-    return jest.fn().mockResolvedValueOnce(mock as NoInfer<Partial<T>>)
+  static mockResolvedValueOnce<T = void>(mock?: Partial<Awaited<T>> | null): jest.Mock<Promise<NoInfer<Awaited<T>>>> {
+    return jest.fn().mockResolvedValueOnce(mock)
   }
 
-  static mockRejectedValue<T = never>(mock: BaseException | Error): jest.Mock<NoInfer<T>> {
+  static mockRejectedValue<T = never>(mock: BaseException | Error): jest.Mock<Promise<NoInfer<T>>> {
     return jest.fn().mockRejectedValue(mock)
   }
 
@@ -97,8 +62,8 @@ export class TestUtils {
     return jest.fn().mockRejectedValueOnce(mock)
   }
 
-  static mockReturnValue<T = void>(mock?: Partial<NoInfer<Partial<T>>> | null): jest.Mock<NoInfer<T>> {
-    return jest.fn().mockReturnValue(mock as NoInfer<Partial<T>> | null)
+  static mockReturnValue<T = void>(mock?: Partial<T> | null): jest.Mock<NoInfer<T>> {
+    return jest.fn().mockReturnValue(mock)
   }
 
   static mockImplementation<R = void, A extends unknown[] = []>(mock?: (...args: A) => R): jest.Mock<R, A> {
@@ -111,8 +76,14 @@ export class TestUtils {
     return jest.fn(async (...args: A) => (await mock?.(...args)) as R)
   }
 
-  static spyOn<T extends object, K extends keyof T>(object: T, method: K): jest.SpyInstance {
-    return jest.spyOn(object, method as never)
+  static spyOn<T extends object, K extends MethodKeys<T>>(
+    object: T,
+    method: K
+  ): jest.SpyInstance<
+    PartialReturn<ReturnType<Extract<Required<T>[K], MockAnyFunction>>>,
+    Parameters<Extract<Required<T>[K], MockAnyFunction>>
+  > {
+    return jest.spyOn(object, method as never) as never
   }
 
   static clearMocks(): void {
@@ -160,14 +131,35 @@ export class TestUtils {
     return name
   }
 }
+const isZodExceptionIssue = (value: unknown): value is ZodExceptionIssue => {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'message' in value &&
+    typeof value.message === 'string' &&
+    'path' in value &&
+    Array.isArray(value.path)
+  )
+}
 
-type MockCall<T extends (...args: AnyType[]) => AnyType> = Parameters<T>
+const isZodExceptionIssues = (value: unknown): value is ZodExceptionIssue[] => {
+  return Array.isArray(value) && value.length > 0 && value.every(isZodExceptionIssue)
+}
 
-type MockAnyFunction = (...args: AnyType[]) => AnyType
+const getZodIssues = (error: unknown): ZodExceptionIssue[] | undefined => {
+  if (error instanceof Schema.ZodError) return error.issues
+  if (!(error instanceof ApiBadRequestException)) return undefined
 
-type MethodKeys<T> = {
-  [K in keyof T]-?: NonNullable<T[K]> extends MockAnyFunction ? K : never
-}[keyof T]
+  const details = error.metadata?.details
+  return isZodExceptionIssues(details) ? details : undefined
+}
+
+type ZodExceptionAssertionIssue = {
+  message: string
+  path: ZodExceptionIssue['path'][number] | undefined
+}
+
+type PartialArgs<A extends unknown[]> = { [K in keyof A]: DeepPartial<A[K]> }
 
 export class MockCallAssertions<T extends (...args: AnyType[]) => AnyType> {
   constructor(private readonly calls: MockCall<T>[]) {}
@@ -222,3 +214,13 @@ const deepContaining = (value: unknown): unknown => {
     Object.fromEntries(Object.entries(value as object).map(([key, item]) => [key, deepContaining(item)]))
   )
 }
+
+type MockCall<T extends (...args: AnyType[]) => AnyType> = Parameters<T>
+
+type MockAnyFunction = (...args: AnyType[]) => AnyType
+
+type MethodKeys<T> = {
+  [K in keyof T]-?: NonNullable<T[K]> extends MockAnyFunction ? K : never
+}[keyof T]
+
+type PartialReturn<T> = T extends Promise<infer R> ? Promise<Partial<R>> : Partial<T>

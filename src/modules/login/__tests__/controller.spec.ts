@@ -92,7 +92,7 @@ describe(LoginController.name, () => {
         while (!hasLog(method, message) && Date.now() < expiresAt) {
           await new Promise((resolve) => setTimeout(resolve, 5))
         }
-        if (!hasLog(method, message)) throw new Error(`Timed out waiting for ${message}`)
+        if (!hasLog(method, message)) throw TestUtils.thirdPartyError(`Timed out waiting for ${message}`)
       }
 
       await expect(

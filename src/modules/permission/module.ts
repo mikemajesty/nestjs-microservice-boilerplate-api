@@ -12,7 +12,11 @@ import { PermissionListUsecase } from '@/core/permission/use-cases/permission-li
 import { PermissionUpdateUsecase } from '@/core/permission/use-cases/permission-update'
 import { CacheAsideModule, ICacheAsideAdapter } from '@/infra/cache/aside'
 import { CacheRedisModule } from '@/infra/cache/redis'
-import { PermissionPostgresModelRepository, PermissionSchema, TypeOrmPermissionModule } from '@/infra/database/postgres/schemas/permission'
+import {
+  PermissionPostgresModelRepository,
+  PermissionSchema,
+  TypeOrmPermissionModule
+} from '@/infra/database/postgres/schemas/permission'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { TokenLibModule } from '@/libs/token'
 
@@ -28,49 +32,42 @@ import { PermissionRepository } from './repository'
 import { RoutesExplorer } from './routes'
 
 @Module({
-  imports: [
-    TokenLibModule,
-    LoggerModule,
-    CacheRedisModule,
-    TypeOrmPermissionModule,
-    DiscoveryModule,
-    CacheAsideModule
-  ],
+  imports: [TokenLibModule, LoggerModule, CacheRedisModule, TypeOrmPermissionModule, DiscoveryModule, CacheAsideModule],
   controllers: [PermissionController],
   providers: [
     RoutesExplorer,
     {
       provide: IPermissionRepository,
       useFactory: (repository: PermissionPostgresModelRepository) => {
-        return new PermissionRepository(repository)
+        return new PermissionRepository({ repository })
       },
       inject: [new PermissionSchema().repository()]
     },
     {
       provide: IPermissionCreate,
       useFactory: (logger: ILoggerAdapter, repository: IPermissionRepository) =>
-        new PermissionCreateUsecase(repository, logger),
+        new PermissionCreateUsecase({ repository, logger }),
       inject: [ILoggerAdapter, IPermissionRepository]
     },
     {
       provide: IPermissionUpdate,
       useFactory: (logger: ILoggerAdapter, repository: IPermissionRepository, cacheAside: ICacheAsideAdapter) =>
-        new PermissionUpdateUsecase(repository, logger, cacheAside),
+        new PermissionUpdateUsecase({ repository, logger, cacheAside }),
       inject: [ILoggerAdapter, IPermissionRepository, ICacheAsideAdapter]
     },
     {
       provide: IPermissionGetById,
-      useFactory: (repository: IPermissionRepository) => new PermissionGetByIdUsecase(repository),
+      useFactory: (repository: IPermissionRepository) => new PermissionGetByIdUsecase({ repository }),
       inject: [IPermissionRepository]
     },
     {
       provide: IPermissionList,
-      useFactory: (repository: IPermissionRepository) => new PermissionListUsecase(repository),
+      useFactory: (repository: IPermissionRepository) => new PermissionListUsecase({ repository }),
       inject: [IPermissionRepository]
     },
     {
       provide: IPermissionDelete,
-      useFactory: (repository: IPermissionRepository) => new PermissionDeleteUsecase(repository),
+      useFactory: (repository: IPermissionRepository) => new PermissionDeleteUsecase({ repository }),
       inject: [IPermissionRepository]
     }
   ],

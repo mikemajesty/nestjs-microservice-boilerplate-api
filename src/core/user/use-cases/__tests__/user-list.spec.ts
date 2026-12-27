@@ -24,8 +24,8 @@ describe(UserListUsecase.name, () => {
         TestUtils.mockProvider(IUserRepository),
         {
           provide: IUserList,
-          useFactory: (userRepository: IUserRepository) => {
-            return new UserListUsecase(userRepository)
+          useFactory: (repository: IUserRepository) => {
+            return new UserListUsecase({ repository })
           },
           inject: [IUserRepository]
         }

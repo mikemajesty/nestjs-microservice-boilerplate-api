@@ -7,7 +7,12 @@
     [
       "@semantic-release/commit-analyzer",
       {
+        "preset": "conventionalcommits",
         "releaseRules": [
+          {
+            "breaking": true,
+            "release": "major"
+          },
           {
             "type": "feat",
             "release": "minor"
@@ -17,16 +22,16 @@
             "release": "patch"
           },
           {
-            "type": "chore",
+            "type": "perf",
             "release": "patch"
+          },
+          {
+            "type": "chore",
+            "release": false
           },
           {
             "type": "docs",
-            "release": "patch"
-          },
-          {
-            "breaking": true,
-            "release": "major"
+            "release": false
           }
         ]
       }

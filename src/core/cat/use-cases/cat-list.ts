@@ -12,12 +12,21 @@ import { IUsecase } from '@/utils/usecase'
 import { ICatRepository } from '../repository/cat'
 
 export const CatListSchema = Schema.intersection(PaginationSchema, SortSchema).and(SearchSchema)
+
+export type CatListUsecaseArgs = {
+  readonly repository: ICatRepository
+}
+
 export class CatListUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatListUsecaseArgs
+
+  constructor(args: CatListUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatListSchema)
   async execute(input: CatListInput): Promise<CatListOutput> {
-    return await this.catRepository.paginate(input)
+    return await this.args.repository.paginate(input)
   }
 }
 

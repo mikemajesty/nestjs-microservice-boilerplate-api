@@ -52,16 +52,14 @@ const DEPENDENCIES_CACHE_TTL_SECONDS = 2
 // Below the dashboard's 30s refresh, so every refresh still gets a new sample.
 const METRICS_CACHE_TTL_SECONDS = 5
 
-const toMb = (bytes: number): ByteSizeFormatted => `${ByteSize.toMegabytes(bytes).toFixed(2)} MB` as ByteSizeFormatted
-const round = (value: number): number => Number(value.toFixed(2))
-
-const toMbOrNull = (bytes: unknown): ByteSizeFormatted | null => (Number.isFinite(bytes) ? toMb(bytes as number) : null)
-
-const MONGO_STATUS_UNAVAILABLE: MongoServerStatusOutput = { connection: null, memory: { used: null, limit: null } }
-
-type GcPerformanceEntry = PerformanceEntry & { detail?: { kind?: number } }
+export type HealthServiceArgs = {
+  readonly logger: ILoggerAdapter
+  readonly secrets: ISecretsAdapter
+}
 
 export class HealthService implements IHealthAdapter, OnModuleDestroy {
+  private readonly args: HealthServiceArgs
+
   postgres!: DataSource
   mongo!: Connection
   redis!: ICacheAdapter<Redis>
@@ -76,10 +74,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
   private cpuBaseline = process.cpuUsage()
   private readonly MEMORY_WARN_PERCENT = 80
 
-  constructor(
-    private readonly logger: ILoggerAdapter,
-    private readonly secrets: ISecretsAdapter
-  ) {
+  constructor(args: HealthServiceArgs) {
     this.eventLoopHistogram.enable()
 
     this.gcObserver = new PerformanceObserver((list) => {
@@ -93,6 +88,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       }
     })
     this.gcObserver.observe({ entryTypes: ['gc'] })
+    this.args = args
   }
 
   onModuleDestroy(): void {
@@ -246,7 +242,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     return new Promise((resolve) => {
       server.getConnections((error, count) => {
         if (error) {
-          this.logger.warn({
+          this.args.logger.warn({
             message: 'Unable to collect HTTP connection count',
             metadata: { operation: this.constructor.name, error: error.message }
           })
@@ -373,9 +369,9 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
   // DocumentDB does not expose WiredTiger metrics, so a missing cache is expected there.
   private warnMissingWiredTigerCache(): void {
-    if (this.secrets.IS_DOCUMENTDB) return
+    if (this.args.secrets.IS_DOCUMENTDB) return
 
-    this.logger.warn({
+    this.args.logger.warn({
       message: 'WiredTiger cache not available - check MongoDB version/config',
       metadata: { operation: this.constructor.name }
     })
@@ -391,7 +387,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     const status = thresholds.find((t) => percentage < t.limit)?.status ?? 'overloaded 🔴'
 
     if (status !== 'healthy 🟢') {
-      this.logger.warn({
+      this.args.logger.warn({
         message: `Host CPU ${status} - Load: ${load.toFixed(2)}, CPUs: ${cpus}, Usage: ${percentage.toFixed(1)}%`,
         metadata: { operation: this.constructor.name }
       })
@@ -454,7 +450,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
         hostname: os.hostname(),
         pid: process.pid,
         nodeVersion: process.version,
-        environment: this.secrets.ENV,
+        environment: this.args.secrets.ENV,
         uptimeSeconds: Math.round(process.uptime()),
         cpu: runtime.processCpu
       },
@@ -493,7 +489,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
   }
 
   private logError(error: unknown, operation: string): void {
-    this.logger.error(
+    this.args.logger.error(
       new HealthCheckException({
         message: 'Health check failed',
         operation: `${this.constructor.name}.${operation}`,
@@ -511,7 +507,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
     if (!isHigh) return
 
-    this.logger.warn({
+    this.args.logger.warn({
       message: `⚠️ High memory usage - heap: ${heapPercent}%, container: ${rssPercent ?? 'n/a'}%`,
       metadata: { operation: this.constructor.name }
     })
@@ -545,3 +541,12 @@ class HealthCheckException extends ApiInternalServerException {
     })
   }
 }
+
+const toMb = (bytes: number): ByteSizeFormatted => `${ByteSize.toMegabytes(bytes).toFixed(2)} MB` as ByteSizeFormatted
+const round = (value: number): number => Number(value.toFixed(2))
+
+const toMbOrNull = (bytes: unknown): ByteSizeFormatted | null => (Number.isFinite(bytes) ? toMb(bytes as number) : null)
+
+const MONGO_STATUS_UNAVAILABLE: MongoServerStatusOutput = { connection: null, memory: { used: null, limit: null } }
+
+type GcPerformanceEntry = PerformanceEntry & { detail?: { kind?: number } }

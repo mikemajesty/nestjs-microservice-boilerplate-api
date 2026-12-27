@@ -62,6 +62,10 @@ const decorateMethod = (
     }
   }
 
+  for (const key of Reflect.getOwnMetadataKeys(originalMethod)) {
+    Reflect.defineMetadata(key, Reflect.getOwnMetadata(key, originalMethod), descriptor.value)
+  }
+
   Object.defineProperty(prototype, propertyKey, descriptor)
 }
 

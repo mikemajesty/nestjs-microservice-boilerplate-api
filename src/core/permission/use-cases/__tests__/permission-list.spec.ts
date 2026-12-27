@@ -22,8 +22,8 @@ describe(PermissionListUsecase.name, () => {
         TestUtils.mockProvider(IPermissionRepository),
         {
           provide: IPermissionList,
-          useFactory: (permissionRepository: IPermissionRepository) => {
-            return new PermissionListUsecase(permissionRepository)
+          useFactory: (repository: IPermissionRepository) => {
+            return new PermissionListUsecase({ repository })
           },
           inject: [IPermissionRepository]
         }

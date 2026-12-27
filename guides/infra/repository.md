@@ -58,7 +58,7 @@ export class UserService {
 │                    │         implements        │                            │
 │                    ▼                           ▼                            │
 │     ┌──────────────────────────┐  ┌──────────────────────────┐             │
-│     │    MongoRepository<T>    │  │   TypeORMRepository<T>   │             │
+│     │    MongoRepository<T>    │  │   PostgresRepository<T>   │             │
 │     │    (mongo/repository.ts) │  │   (postgres/repository)  │             │
 │     │                          │  │                          │             │
 │     │  Translates to:          │  │  Translates to:          │             │
@@ -195,12 +195,12 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
 ```typescript
 // src/modules/role/repository.ts
 @Injectable()
-export class RoleRepository extends TypeORMRepository<Model, RoleEntity> implements IRoleRepository {
+export class RoleRepository extends PostgresRepository<Model, RoleEntity> implements IRoleRepository {
   constructor(readonly repository: Repository<Model>) {
-    super(repository, RoleEntity)
+    super({ repository, entity: RoleEntity })
   }
 
-  @TransformTypeOrmSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
+  @TransformTypeormSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
   @TransformSort<RoleEntity>({ name: 'name' }, { name: 'createdAt' })
   async paginate(input: RoleListInput): Promise<RoleListOutput> {
     return this.applyPagination(input)
@@ -463,7 +463,7 @@ To ensure consistent and validated pagination across all repositories, every rep
 **Usage:**
 
 - Implement `applyPagination` in every repository (MongoDB, PostgreSQL, etc.), following the interface contract and using `async`.
-- Always use the appropriate decorators (e.g., `@TransformMongooseSearch`, `@TransformTypeOrmSearch`, `@TransformSort`) on your pagination methods to ensure filters and sorting are correctly handled for each database.
+- Always use the appropriate decorators (e.g., `@TransformMongooseSearch`, `@TransformTypeormSearch`, `@TransformSort`) on your pagination methods to ensure filters and sorting are correctly handled for each database.
 - Pass the domain entity constructor to the generic repository. Non-paginated reads are hydrated and returned as domain entity instances, so use cases can call entity behavior such as `merge()` and `toData()`.
 - Paginated `docs` are converted with `toData()` and returned as plain data objects, keeping response collections free of entity methods.
 
@@ -484,7 +484,7 @@ async paginate(input: CatListInput): Promise<CatListOutput> {
 **Example (PostgreSQL/TypeORM):**
 
 ```typescript
-@TransformTypeOrmSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
+@TransformTypeormSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
 @TransformSort<RoleEntity>({ name: 'name' }, { name: 'createdAt' })
 async paginate(input: RoleListInput): Promise<RoleListOutput> {
   return this.applyPagination(input)
@@ -783,7 +783,7 @@ db.users.findOne({ _id: 'user-123' })
 The MongoRepository uses decorators for automatic filter conversion:
 
 ```typescript
-@NormalizeMongoFilter()
+@NormalizeMongooseFilter()
 async find(filter, options): Promise<T[]> {
   // Filter is automatically converted from { id: '123' } to { _id: '123' }
   // deletedAt: null is automatically added
@@ -792,7 +792,7 @@ async find(filter, options): Promise<T[]> {
 
 ## Related
 
-- [@NormalizeMongoFilter](../decorators/normalize-mongo-filter.md) — Auto filter conversion
-- [@TransformTypeOrmSearch](../decorators/transform-type-orm-search.md) — TypeORM search conversion in module repositories
+- [@NormalizeMongooseFilter](../decorators/normalize-mongoose-filter.md) — Auto filter conversion
+- [@TransformTypeormSearch](../decorators/transform-type-ormsearch.md) — TypeORM search conversion in module repositories
 - [Entity](../utils/entity.md) — Base entity interface
 - [Pagination](../utils/pagination.md) — Pagination utilities

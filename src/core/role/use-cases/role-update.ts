@@ -13,21 +13,27 @@ export const RoleUpdateSchema = RoleEntitySchema.pick({
   id: true
 }).and(RoleEntitySchema.pick({ name: true }).partial())
 
+export type RoleUpdateUsecaseArgs = {
+  readonly repository: IRoleRepository
+  readonly logger: ILoggerAdapter
+}
+
 export class RoleUpdateUsecase implements IUsecase {
-  constructor(
-    private readonly roleRepository: IRoleRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: RoleUpdateUsecaseArgs
+
+  constructor(args: RoleUpdateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(RoleUpdateSchema)
   async execute(input: RoleUpdateInput): Promise<RoleUpdateOutput> {
-    const role = await this.roleRepository.findById(input.id)
+    const role = await this.args.repository.findById(input.id)
 
     if (!role) {
       throw new RoleNotFoundException({ identifier: input.id })
     }
 
-    const roleExists = await this.roleRepository.existsOnUpdate({ name: input.name }, input.id)
+    const roleExists = await this.args.repository.existsOnUpdate({ name: input.name }, input.id)
 
     if (roleExists) {
       throw new RoleExistsException({ identifier: input.name })
@@ -35,11 +41,11 @@ export class RoleUpdateUsecase implements IUsecase {
 
     role.merge(input)
 
-    await this.roleRepository.create(role.toData())
+    await this.args.repository.create(role.toData())
 
-    this.loggerService.info({ message: 'role updated.', metadata: { roles: input } })
+    this.args.logger.info({ message: 'role updated.', metadata: { roles: input } })
 
-    const updated = await this.roleRepository.findById(role.id)
+    const updated = await this.args.repository.findById(role.id)
 
     return updated!.toData()
   }

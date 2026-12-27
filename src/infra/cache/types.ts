@@ -2,10 +2,14 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { Redis } from 'ioredis'
+import type NodeCache from 'node-cache'
+
 import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
 
-import type { CacheMemorySetConfigInput, CacheMemorySetInput } from './memory/types'
+import type { ILoggerAdapter } from '../logger'
+import type { CacheMemoryConnectConfigInput, CacheMemorySetConfigInput, CacheMemorySetInput } from './memory/types'
 import { CacheMemorySetConfigSchema, CacheMemorySetSchema } from './memory/types'
 import type { CacheRedisSetConfigInput, CacheRedisSetInput } from './redis/types'
 import { CacheRedisSetConfigSchema, CacheRedisSetSchema } from './redis/types'
@@ -51,3 +55,10 @@ export type CacheEvalInput = InferSchema<typeof CacheEvalSchema>
 export type CacheSetConfigInput = InferSchema<typeof CacheSetConfigSchema>
 export type CacheSetInput = InferSchema<typeof CacheSetSchema>
 export type { CacheMemorySetConfigInput, CacheMemorySetInput, CacheRedisSetConfigInput, CacheRedisSetInput }
+
+export type CacheServiceArgs<IClient extends Redis | NodeCache> = {
+  readonly logger: ILoggerAdapter
+  readonly client: IClient
+}
+
+export type CacheConnectConfigInput = CacheMemoryConnectConfigInput

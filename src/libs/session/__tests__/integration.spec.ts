@@ -5,7 +5,7 @@
 import type { Redis } from 'ioredis'
 
 import type { ICacheAdapter } from '@/infra/cache'
-import type { ITokenAdapter} from '@/libs/token';
+import type { ITokenAdapter } from '@/libs/token'
 import { TokenService } from '@/libs/token'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
@@ -37,7 +37,7 @@ describe(SessionService.name, () => {
   beforeAll(async () => {
     await redisContainer.start()
     cache = redisContainer.getCache()
-    service = new SessionService(token, cache)
+    service = new SessionService({ token, cache })
   })
 
   afterEach(async () => {

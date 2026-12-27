@@ -16,16 +16,22 @@ export const LoginSchema = UserEntitySchema.pick({
   email: true
 }).and(UserPasswordEntitySchema.pick({ password: true }))
 
+export type LoginUsecaseArgs = {
+  readonly repository: IUserRepository
+  readonly session: ISessionAdapter
+}
+
 @WithErrorOperation()
 export class LoginUsecase implements IUsecase {
-  constructor(
-    private readonly userRepository: IUserRepository,
-    private readonly sessionService: ISessionAdapter
-  ) {}
+  private readonly args: LoginUsecaseArgs
+
+  constructor(args: LoginUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(LoginSchema)
   async execute(input: LoginInput): Promise<LoginOutput> {
-    const user = await this.userRepository.findOneWithRelation({ email: input.email }, { password: true })
+    const user = await this.args.repository.findOneWithRelation({ email: input.email }, { password: true })
 
     if (!user) {
       throw new ApiUnauthorizedException({
@@ -53,7 +59,7 @@ export class LoginUsecase implements IUsecase {
       })
     }
 
-    return this.sessionService.start(user)
+    return this.args.session.start(user)
   }
 }
 

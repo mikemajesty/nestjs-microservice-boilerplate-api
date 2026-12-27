@@ -15,25 +15,31 @@ export const RoleCreateSchema = RoleEntitySchema.pick({
   name: true
 }).strict()
 
+export type RoleCreateUsecaseArgs = {
+  readonly repository: IRoleRepository
+  readonly logger: ILoggerAdapter
+}
+
 export class RoleCreateUsecase implements IUsecase {
-  constructor(
-    private readonly roleRepository: IRoleRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: RoleCreateUsecaseArgs
+
+  constructor(args: RoleCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(RoleCreateSchema)
   async execute(input: RoleCreateInput): Promise<RoleCreateOutput> {
     const entity = new RoleEntity({ id: UUIDUtils.v4(), ...input })
 
-    const roleExists = await this.roleRepository.findOne({ name: entity.name })
+    const roleExists = await this.args.repository.findOne({ name: entity.name })
 
     if (roleExists) {
       throw new RoleExistsException({ identifier: entity.name })
     }
 
-    const role = await this.roleRepository.create(entity.toData())
+    const role = await this.args.repository.create(entity.toData())
 
-    this.loggerService.info({ message: 'role created.', metadata: { role } })
+    this.args.logger.info({ message: 'role created.', metadata: { role } })
 
     return role
   }

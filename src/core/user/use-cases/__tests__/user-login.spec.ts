@@ -27,8 +27,8 @@ describe(LoginUsecase.name, () => {
         TestUtils.mockProvider(ISessionAdapter, { start: TestUtils.mockResolvedValue<LoginOutput>(tokens) }),
         {
           provide: ILogin,
-          useFactory: (userRepository: IUserRepository, session: ISessionAdapter) => {
-            return new LoginUsecase(userRepository, session)
+          useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
+            return new LoginUsecase({ repository, session })
           },
           inject: [IUserRepository, ISessionAdapter]
         }

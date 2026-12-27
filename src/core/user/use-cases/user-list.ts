@@ -13,12 +13,19 @@ import { IUserRepository } from '../repository/user'
 
 export const UserListSchema = Schema.intersection(PaginationSchema, SortSchema.and(SearchSchema))
 
+export type UserListUsecaseArgs = {
+  readonly repository: IUserRepository
+}
 export class UserListUsecase implements IUsecase {
-  constructor(private readonly userRepository: IUserRepository) {}
+  private readonly args: UserListUsecaseArgs
+
+  constructor(args: UserListUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(UserListSchema)
   async execute(input: UserListInput): Promise<UserListOutput> {
-    return await this.userRepository.paginate(input)
+    return await this.args.repository.paginate(input)
   }
 }
 

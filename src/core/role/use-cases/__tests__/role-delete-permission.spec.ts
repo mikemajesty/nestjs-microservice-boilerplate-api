@@ -33,11 +33,11 @@ describe(RoleDeletePermissionUsecase.name, () => {
         {
           provide: IRoleDeletePermission,
           useFactory: (
-            roleRepository: IRoleRepository,
+            repository: IRoleRepository,
             permissionRepository: IPermissionRepository,
             cacheAside: ICacheAsideAdapter
           ) => {
-            return new RoleDeletePermissionUsecase(roleRepository, permissionRepository, cacheAside)
+            return new RoleDeletePermissionUsecase({ repository, permissionRepository, cacheAside })
           },
           inject: [IRoleRepository, IPermissionRepository, ICacheAsideAdapter]
         }

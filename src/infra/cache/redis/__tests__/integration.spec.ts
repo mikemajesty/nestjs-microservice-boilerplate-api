@@ -18,7 +18,7 @@ describe(CacheRedisService.name, () => {
 
   beforeAll(async () => {
     await redisContainer.start()
-    service = new CacheRedisService(MockInfraUtils.Logger(), redisContainer.getClient())
+    service = new CacheRedisService({ logger: MockInfraUtils.Logger(), client: redisContainer.getClient() })
   })
 
   afterEach(async () => {

@@ -24,8 +24,8 @@ describe(CatDeleteUsecase.name, () => {
         TestUtils.mockProvider(ICatRepository),
         {
           provide: ICatDelete,
-          useFactory: (catRepository: ICatRepository) => {
-            return new CatDeleteUsecase(catRepository)
+          useFactory: (repository: ICatRepository) => {
+            return new CatDeleteUsecase({ repository })
           },
           inject: [ICatRepository]
         }

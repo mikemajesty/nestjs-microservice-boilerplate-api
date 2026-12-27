@@ -24,8 +24,8 @@ describe(PermissionDeleteUsecase.name, () => {
         TestUtils.mockProvider(IPermissionRepository),
         {
           provide: IPermissionDelete,
-          useFactory: (permissionRepository: IPermissionRepository) => {
-            return new PermissionDeleteUsecase(permissionRepository)
+          useFactory: (repository: IPermissionRepository) => {
+            return new PermissionDeleteUsecase({ repository })
           },
           inject: [IPermissionRepository]
         }

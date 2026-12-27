@@ -12,12 +12,20 @@ export const UserGetByIdSchema = UserEntitySchema.pick({
   id: true
 })
 
+export type UserGetByIdUsecaseArgs = {
+  readonly repository: IUserRepository
+}
+
 export class UserGetByIdUsecase implements IUsecase {
-  constructor(private readonly userRepository: IUserRepository) {}
+  private readonly args: UserGetByIdUsecaseArgs
+
+  constructor(args: UserGetByIdUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(UserGetByIdSchema)
   async execute({ id }: UserGetByIdInput): Promise<UserGetByIdOutput> {
-    const user = await this.userRepository.findOne({ id })
+    const user = await this.args.repository.findOne({ id })
 
     if (!user) {
       throw new UserNotFoundException({ identifier: id })

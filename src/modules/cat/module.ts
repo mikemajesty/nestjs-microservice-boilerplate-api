@@ -35,33 +35,33 @@ import { CatRepository } from './repository'
         // use if you not want transaction
         // const repository = new Cat().repository(connection)
 
-        return new CatRepository(repository)
+        return new CatRepository({ repository })
       },
       inject: [getConnectionToken(MongoConnectionName.PRIMARY)]
     },
     {
       provide: ICatCreate,
-      useFactory: (repository: ICatRepository) => new CatCreateUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatCreateUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatUpdate,
-      useFactory: (logger: ILoggerAdapter, repository: ICatRepository) => new CatUpdateUsecase(repository, logger),
+      useFactory: (logger: ILoggerAdapter, repository: ICatRepository) => new CatUpdateUsecase({ repository, logger }),
       inject: [ILoggerAdapter, ICatRepository]
     },
     {
       provide: ICatGetById,
-      useFactory: (repository: ICatRepository) => new CatGetByIdUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatGetByIdUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatList,
-      useFactory: (repository: ICatRepository) => new CatListUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatListUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatDelete,
-      useFactory: (repository: ICatRepository) => new CatDeleteUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatDeleteUsecase({ repository }),
       inject: [ICatRepository]
     }
   ],

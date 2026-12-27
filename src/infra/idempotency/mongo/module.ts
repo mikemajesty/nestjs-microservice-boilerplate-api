@@ -23,12 +23,11 @@ import { IdempotencyMongoService } from './service'
     {
       provide: IdempotencyMongoRecord.name,
       useFactory: (connection: Connection) => {
-        const model: IdempotencyMongoModelRepository =
-          new IdempotencyMongoRecord().repository(connection)
+        const model: IdempotencyMongoModelRepository = new IdempotencyMongoRecord().repository(connection)
 
         model.connection = connection
 
-        return new IdempotencyMongoRepository(model)
+        return new IdempotencyMongoRepository({ repository: model })
       },
       inject: [getConnectionToken(MongoConnectionName.PRIMARY)]
     },
@@ -43,13 +42,13 @@ import { IdempotencyMongoService } from './service'
     {
       provide: IIdempotencyAdapter,
       useFactory: (repository: IIdempotencyRepository, logger: ILoggerAdapter) =>
-        new IdempotencyMongoService(repository, logger),
+        new IdempotencyMongoService({ repository, logger }),
       inject: [IIdempotencyRepository, ILoggerAdapter]
     },
     {
       provide: IIdempotencyTransactionalAdapter<ClientSession>,
       useFactory: (repository: IIdempotencyTransactionRepository<ClientSession>, logger: ILoggerAdapter) =>
-        new IdempotencyMongoService(repository, logger),
+        new IdempotencyMongoService({ repository, logger }),
       inject: [IIdempotencyTransactionRepository<ClientSession>, ILoggerAdapter]
     }
   ],

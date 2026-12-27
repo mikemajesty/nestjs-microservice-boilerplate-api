@@ -23,8 +23,8 @@ describe(PermissionGetByIdUsecase.name, () => {
         TestUtils.mockProvider(IPermissionRepository),
         {
           provide: IPermissionGetById,
-          useFactory: (permissionRepository: IPermissionRepository) => {
-            return new PermissionGetByIdUsecase(permissionRepository)
+          useFactory: (repository: IPermissionRepository) => {
+            return new PermissionGetByIdUsecase({ repository })
           },
           inject: [IPermissionRepository]
         }

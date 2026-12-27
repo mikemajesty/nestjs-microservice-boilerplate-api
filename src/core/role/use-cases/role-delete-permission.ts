@@ -15,29 +15,35 @@ export const RoleDeletePermissionSchema = RoleEntitySchema.pick({
   id: true
 }).and(Schema.object({ permissions: Schema.array(Schema.string()) }))
 
+export type RoleDeletePermissionUsecaseArgs = {
+  readonly repository: IRoleRepository
+  readonly permissionRepository: IPermissionRepository
+  readonly cacheAside: ICacheAsideAdapter
+}
+
 export class RoleDeletePermissionUsecase implements IUsecase {
-  constructor(
-    private readonly roleRepository: IRoleRepository,
-    private readonly permissionRepository: IPermissionRepository,
-    private readonly cacheAside: ICacheAsideAdapter
-  ) {}
+  private readonly args: RoleDeletePermissionUsecaseArgs
+
+  constructor(args: RoleDeletePermissionUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(RoleDeletePermissionSchema)
   async execute(input: RoleDeletePermissionInput): Promise<RoleDeletePermissionOutput> {
-    const role = await this.roleRepository.findOne({ id: input.id })
+    const role = await this.args.repository.findOne({ id: input.id })
 
     if (!role) {
       throw new RoleNotFoundException({ identifier: input.id })
     }
 
-    const permissions = await this.permissionRepository.findIn({ name: input.permissions })
+    const permissions = await this.args.permissionRepository.findIn({ name: input.permissions })
 
     for (const permission of permissions) {
       role.removePermission((p) => p.name === permission.name)
     }
 
-    await this.roleRepository.create(role.toData())
-    await this.cacheAside.invalidate(Namespaces.roleById(role.id))
+    await this.args.repository.create(role.toData())
+    await this.args.cacheAside.invalidate(Namespaces.roleById(role.id))
   }
 }
 

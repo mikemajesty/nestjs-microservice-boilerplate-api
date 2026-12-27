@@ -58,7 +58,13 @@ describe(ResetPasswordConfirmUsecase.name, () => {
             event: IInProcessEventEmitterAdapter,
             session: ISessionAdapter
           ) => {
-            return new ResetPasswordConfirmUsecase(repository, userRepository, token, event, session)
+            return new ResetPasswordConfirmUsecase({
+              resetPasswordRepository: repository,
+              userRepository,
+              token,
+              event,
+              session
+            })
           },
           inject: [
             IResetPasswordRepository,
@@ -180,7 +186,7 @@ describe(ResetPasswordConfirmUsecase.name, () => {
 
     await usecase.execute(input)
 
-    const saved = TestUtils.getMockCalls<IUserRepository>(userRepository)(`create`).first().params(0)
+    const saved = TestUtils.getMockCalls(userRepository, `create`).first().params(0)
     expect(saved.password.password).not.toBe(input.password)
     await expect(PasswordUtils.compare(input.password, saved.password.password)).resolves.toBe(true)
     TestUtils.expectToHaveBeenCalledWith(session.revokeAll, storedUser.id)

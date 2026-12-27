@@ -13,7 +13,7 @@ import { SessionService } from './service'
   providers: [
     {
       provide: ISessionAdapter,
-      useFactory: (token: ITokenAdapter, cache: ICacheAdapter<Redis>) => new SessionService(token, cache),
+      useFactory: (token: ITokenAdapter, cache: ICacheAdapter<Redis>) => new SessionService({ token, cache }),
       inject: [ITokenAdapter, ICacheAdapter]
     }
   ],

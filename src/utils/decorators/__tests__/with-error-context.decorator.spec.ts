@@ -32,7 +32,7 @@ describe(WithErrorOperation.name, () => {
   })
 
   test('when the error is frozen, should wrap it with the context and keep it as cause', async () => {
-    const error = Object.freeze(new Error('frozen'))
+    const error = Object.freeze(TestUtils.thirdPartyError('frozen'))
 
     const thrown = await new CatService(error).find().catch((e: BaseException) => e)
 
@@ -56,5 +56,47 @@ describe(WithErrorOperation.name, () => {
     }
 
     expect(SyncService).toBeDefined()
+  })
+
+  test('when a sync method throws, should add the context without becoming async', () => {
+    const error = TestUtils.thirdPartyError('boom')
+
+    @WithErrorOperation()
+    class SyncService {
+      find(): never {
+        throw error
+      }
+    }
+
+    expect(() => new SyncService().find()).toThrow(error)
+    expect(error).toHaveProperty('operation', 'SyncService.find')
+  })
+
+  test('when a map is provided, should add the context to the mapped error', async () => {
+    const mapped = TestUtils.thirdPartyError('mapped')
+
+    @WithErrorOperation({ map: () => mapped })
+    class MappedService {
+      async find(): Promise<never> {
+        throw TestUtils.thirdPartyError('original')
+      }
+    }
+
+    await expect(new MappedService().find()).rejects.toBe(mapped)
+    expect(mapped).toHaveProperty('operation', 'MappedService.find')
+  })
+
+  test('when a method has metadata, should keep it', () => {
+    const Tag: MethodDecorator = (_target, _key, descriptor) => {
+      Reflect.defineMetadata('tag', 'cat', descriptor.value as object)
+    }
+
+    @WithErrorOperation()
+    class TaggedService {
+      @Tag
+      find(): void {}
+    }
+
+    expect(Reflect.getMetadata('tag', TaggedService.prototype.find)).toBe('cat')
   })
 })

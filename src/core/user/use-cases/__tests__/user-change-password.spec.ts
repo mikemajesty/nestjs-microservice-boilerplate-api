@@ -32,8 +32,8 @@ describe(UserChangePasswordUsecase.name, () => {
         TestUtils.mockProvider(ISessionAdapter, { revokeAll: TestUtils.mockResolvedValue() }),
         {
           provide: IUserChangePassword,
-          useFactory: (userRepository: IUserRepository, session: ISessionAdapter) => {
-            return new UserChangePasswordUsecase(userRepository, session)
+          useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
+            return new UserChangePasswordUsecase({ repository, session })
           },
           inject: [IUserRepository, ISessionAdapter]
         }

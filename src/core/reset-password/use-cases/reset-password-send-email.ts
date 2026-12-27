@@ -22,45 +22,51 @@ export const ResetPasswordSendEmailSchema = UserEntitySchema.pick({
   email: true
 })
 
+export type ResetPasswordSendEmailUsecaseArgs = {
+  readonly resetPasswordRepository: IResetPasswordRepository
+  readonly userRepository: IUserRepository
+  readonly token: ITokenAdapter
+  readonly event: IInProcessEventEmitterAdapter
+  readonly secret: ISecretsAdapter
+}
+
 export class ResetPasswordSendEmailUsecase implements IUsecase {
-  constructor(
-    private readonly resetPasswordRepository: IResetPasswordRepository,
-    private readonly userRepository: IUserRepository,
-    private readonly token: ITokenAdapter,
-    private readonly event: IInProcessEventEmitterAdapter,
-    private readonly secret: ISecretsAdapter
-  ) {}
+  private readonly args: ResetPasswordSendEmailUsecaseArgs
+
+  constructor(args: ResetPasswordSendEmailUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(ResetPasswordSendEmailSchema)
   async execute({ email }: ResetPasswordSendEmailInput): Promise<ResetPasswordSendEmailOutput> {
-    const user = await this.userRepository.findOne({ email })
+    const user = await this.args.userRepository.findOne({ email })
 
     if (!user) {
       throw new UserNotFoundException()
     }
 
-    const resetPassword = await this.resetPasswordRepository.findByIdUserId(user.id)
+    const resetPassword = await this.args.resetPasswordRepository.findByIdUserId(user.id)
 
     if (resetPassword) {
       this.sendEmail(user, resetPassword.token)
       return
     }
 
-    const hash = this.token.sign({ body: { id: user.id, purpose: RESET_PASSWORD_TOKEN_PURPOSE } })
+    const hash = this.args.token.sign({ body: { id: user.id, purpose: RESET_PASSWORD_TOKEN_PURPOSE } })
     const entity = new ResetPasswordEntity({ id: UUIDUtils.v4(), token: hash.token, user })
 
-    await this.resetPasswordRepository.create(entity.toData())
+    await this.args.resetPasswordRepository.create(entity.toData())
     this.sendEmail(user, hash.token)
   }
 
   private sendEmail(user: UserEntity, token: string) {
-    this.event.emit<EmailSendInput>({
+    this.args.event.emit<EmailSendInput>({
       event: InProcessEventNameEnum.SEND_EMAIL,
       payload: {
         email: user.email,
         subject: 'Reset password',
         template: 'reque-reset-password',
-        payload: { name: user.name, link: `${this.secret.HOST}/api/v1/reset-password/${token}` }
+        payload: { name: user.name, link: `${this.args.secret.HOST}/api/v1/reset-password/${token}` }
       }
     })
   }

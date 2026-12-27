@@ -24,7 +24,7 @@ import { EmailService } from './service'
             pass: secret.EMAIL.PASS
           }
         })
-        return new EmailService(secret, logger, transporter)
+        return new EmailService({ secrets: secret, logger, transporter })
       },
       inject: [ISecretsAdapter, ILoggerAdapter]
     }

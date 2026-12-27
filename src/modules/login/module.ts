@@ -23,14 +23,14 @@ import { ILogin, IRefreshToken } from './interfaces'
     {
       provide: ILogin,
       useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
-        return new LoginUsecase(repository, session)
+        return new LoginUsecase({ repository, session })
       },
       inject: [IUserRepository, ISessionAdapter]
     },
     {
       provide: IRefreshToken,
       useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
-        return new RefreshTokenUsecase(repository, session)
+        return new RefreshTokenUsecase({ repository, session })
       },
       inject: [IUserRepository, ISessionAdapter]
     }

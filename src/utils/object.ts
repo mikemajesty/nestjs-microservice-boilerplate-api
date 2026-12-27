@@ -1,8 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/object.md
  */
-import type { AnyFunction, DeepPartial } from './types'
-import { type AnyType } from './types'
+import type { AnyFunction } from './types'
 
 export class ObjectUtils {
   /**
@@ -22,7 +21,9 @@ export class ObjectUtils {
    *
    * The selector is evaluated against a proxy to capture a simple chain of property
    * accesses. Keep it to property access only; do not use conditions, method calls,
-   * arithmetic, or computed expressions in the selector.
+   * arithmetic, or computed expressions in the selector. Reading more than one
+   * property from the same level throws, but `||`, `??` and ternaries cannot always
+   * be detected.
    *
    * Test nullish-path behavior in this helper's tests rather than duplicating those
    * defensive-path tests at each usage. Returns `defaultValue` when the object or
@@ -35,29 +36,58 @@ export class ObjectUtils {
    */
   static reach<T extends object, R>(
     obj: T | null | undefined,
-    selector: (obj: DeepRequired<T>) => NotFunction<R>,
-    defaultValue: NotFunction<Partial<R>> | NotFunction<R>
-  ): NotFunction<DeepPartial<R>>
+    selector: (obj: PropertyAccess<DeepRequired<T>>) => NotFunction<R>,
+    defaultValue: NotFunction<R>
+  ): NotFunction<R>
+
   static reach<T extends object, R>(
     obj: T | null | undefined,
-    selector: (obj: DeepRequired<T>) => NotFunction<R>
+    selector: (obj: PropertyAccess<DeepRequired<T>>) => NotFunction<R>
   ): NotFunction<R> | undefined
   static reach<T extends object, R>(
     obj: T | null | undefined,
-    selector: (obj: DeepRequired<T>) => NotFunction<R>,
-    defaultValue?: NotFunction<Partial<R>> | NotFunction<R>
+    selector: (obj: PropertyAccess<DeepRequired<T>>) => NotFunction<R>,
+    defaultValue?: NotFunction<R>
   ): NotFunction<R> | undefined {
-    if (obj == null) return defaultValue as NotFunction<R> | undefined
-    const path: string[] = []
-    const proxy: T = new Proxy({} as T, {
-      get(_, key) {
-        if (typeof key === 'string') path.push(key)
-        return proxy
-      }
-    })
-    selector(proxy as DeepRequired<T>)
-    const result = path.reduce((acc: AnyType, key) => acc?.[`${key}`], obj) as NotFunction<R> | undefined
-    return result ?? (defaultValue as NotFunction<R> | undefined)
+    const paths = new WeakMap<object, string[]>()
+
+    const createNode = (path: string[]): object => {
+      let used = false
+
+      const node: object = new Proxy(
+        {},
+        {
+          get(_, key) {
+            if (typeof key !== 'string' || /^\d+$/.test(key)) {
+              throw new TypeError('reach: only named property access is supported')
+            }
+
+            if (used) {
+              throw new TypeError('reach: selector must be a single property chain')
+            }
+
+            used = true
+            return createNode([...path, key])
+          }
+        }
+      )
+
+      paths.set(node, path)
+      return node
+    }
+
+    const selected: unknown = selector(createNode([]) as PropertyAccess<DeepRequired<T>>)
+    const path = paths.get(selected as object)
+
+    if (!path?.length) {
+      throw new TypeError('reach: selector must return a property chain')
+    }
+
+    if (obj == null) return defaultValue
+
+    const result = path.reduce<unknown>((acc, key) => (acc as Record<string, unknown> | null | undefined)?.[key], obj)
+
+    return (result ?? defaultValue) as NotFunction<R> | undefined
   }
 
   /** Returns the first value that is neither `null` nor `undefined`. */
@@ -83,25 +113,32 @@ export class ObjectUtils {
     return prototype === Object.prototype || prototype === null
   }
 
+  /**
+   * Checks whether a `Map` or `Set` has no entries, or whether any other object has
+   * no own enumerable string-keyed properties.
+   */
   static isEmpty(value: object): boolean {
-    return Object.keys(value).length === 0
+    if (value instanceof Map || value instanceof Set) return value.size === 0
+
+    return Object.keys(value || {}).length === 0
   }
 
   /**
    * Copies enumerable own properties from each source into `target`, in order.
    *
    * This is a shallow, mutating merge: later sources overwrite earlier values.
-   * Nullish sources and prototype-sensitive keys are ignored.
+   * Nullish sources and the `__proto__` key are ignored.
    */
-  static mergeShallow<T extends object>(target: T, ...sources: T[]): T {
+  static mergeShallow<T extends object>(target: T, ...sources: Partial<T>[]): T {
     for (const source of sources) {
-      if (source == null || typeof source !== 'object') continue
+      if (source == null) continue
 
-      for (const key of Object.keys(source)) {
-        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
-        ;(target as Record<string, unknown>)[key] = source[key as keyof typeof source]
-      }
+      const safeSource: Record<string, unknown> = { ...source }
+      delete safeSource['__proto__']
+
+      Object.assign(target, safeSource)
     }
+
     return target
   }
 }
@@ -110,7 +147,15 @@ type NotFunction<R> = R extends AnyFunction ? never : R
 
 type DeepRequired<T> = T extends AnyFunction
   ? T
-  : T extends Date | RegExp | Map<unknown, unknown> | Set<unknown> | Promise<unknown> | Array<unknown>
+  : T extends
+        | Date
+        | RegExp
+        | Map<unknown, unknown>
+        | Set<unknown>
+        | WeakMap<object, unknown>
+        | WeakSet<object>
+        | Promise<unknown>
+        | readonly unknown[]
     ? T
     : T extends object
       ? {
@@ -119,3 +164,15 @@ type DeepRequired<T> = T extends AnyFunction
           >
         }
       : NonNullable<T>
+
+type PropertyAccess<T> = T extends Date | RegExp | Error | Function
+  ? T
+  : T extends readonly unknown[]
+    ? T
+    : T extends object
+      ? {
+          [K in keyof T as K extends number ? never : T[K] extends AnyFunction ? never : K]-?: PropertyAccess<
+            NonNullable<T[K]>
+          >
+        }
+      : T

@@ -10,7 +10,7 @@ import { MongoConnectionName } from '@/infra/database'
 import type { TransactionalOutboxMongoModelRepository } from '@/infra/database/mongo/schemas/transactional-outbox'
 import type { ILoggerAdapter } from '@/infra/logger'
 import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
-import type { ParametersType } from '@/utils/exception';
+import type { ParametersType } from '@/utils/exception'
 import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
@@ -50,7 +50,7 @@ const providerFor = (module: DynamicModule, token: unknown): ModuleProvider => {
     (candidate) =>
       typeof candidate === 'object' && candidate !== null && 'provide' in candidate && candidate.provide === token
   )
-  if (!provider || typeof provider !== 'object') throw new Error(`provider not found: ${String(token)}`)
+  if (!provider || typeof provider !== 'object') throw TestUtils.thirdPartyError(`provider not found: ${String(token)}`)
   return provider as ModuleProvider
 }
 
@@ -74,29 +74,34 @@ const createModelMock = () => {
   }
   const updateQuery = { lean: jest.fn().mockResolvedValue(null) }
 
-  const model = MockUtils.Mock<TransactionalOutboxMongoModelRepository>()
-  model.db.startSession.mockResolvedValue(session as never)
-  model.find.mockReturnValue(query as never)
-  model.findOneAndUpdate.mockReturnValue(updateQuery as never)
+  const repository = MockUtils.Mock<TransactionalOutboxMongoModelRepository>()
+  repository.db.startSession.mockResolvedValue(session as never)
+  repository.find.mockReturnValue(query as never)
+  repository.findOneAndUpdate.mockReturnValue(updateQuery as never)
 
-  return { model, session, query, updateQuery }
+  return { repository, session, query, updateQuery }
 }
 
-const createRepository = (maxAttempts: number): ITransactionalOutboxRepository =>
-  new TransactionalOutboxMongoRepository(
-    MockUtils.Mock<IInProcessEventEmitterAdapter>(),
-    createModelMock().model,
-    MockInfraUtils.Logger(),
-    { maxAttempts }
-  )
+const repositoryArgs = MockUtils.MockArgs(TransactionalOutboxMongoRepository)
+repositoryArgs.repository = createModelMock().repository
 
-const createSweeper = (maxAttempts: number, batchSize: number) =>
-  new TransactionalOutboxMongoSweeperRepository(
-    MockUtils.Mock<IInProcessEventEmitterAdapter>(),
-    createModelMock().model,
-    MockInfraUtils.Logger(),
-    { maxAttempts, batchSize }
-  )
+const createRepository = (maxAttempts: number): ITransactionalOutboxRepository => {
+  repositoryArgs.config = {
+    maxAttempts
+  }
+  return new TransactionalOutboxMongoRepository(repositoryArgs)
+}
+
+const sweeperArgs = MockUtils.MockArgs(TransactionalOutboxMongoSweeperRepository)
+sweeperArgs.repository = createModelMock().repository
+
+const createSweeper = (maxAttempts: number, batchSize: number): ITransactionalOutboxSweeperAdapter => {
+  sweeperArgs.config = {
+    batchSize,
+    maxAttempts
+  }
+  return new TransactionalOutboxMongoSweeperRepository(sweeperArgs)
+}
 
 describe('TransactionalOutboxMongo configuration', () => {
   test('when repository config is valid, should accept a positive integer maxAttempts', () => {
@@ -117,12 +122,12 @@ describe('TransactionalOutboxMongo configuration', () => {
     expect(() => TransactionalOutboxRepositoryConfigSchema.parse(invalidConfig)).toThrow()
     expect(
       () =>
-        new TransactionalOutboxMongoRepository(
-          MockUtils.Mock<IInProcessEventEmitterAdapter>(),
-          createModelMock().model,
-          MockInfraUtils.Logger(),
-          invalidConfig as never
-        )
+        new TransactionalOutboxMongoRepository({
+          event: MockUtils.Mock<IInProcessEventEmitterAdapter>(),
+          repository: createModelMock().repository,
+          logger: MockInfraUtils.Logger(),
+          config: invalidConfig as never
+        })
     ).toThrow()
   })
 
@@ -155,12 +160,12 @@ describe('TransactionalOutboxMongo configuration', () => {
     expect(() => TransactionalOutboxSweeperConfigSchema.parse(invalidConfig)).toThrow()
     expect(
       () =>
-        new TransactionalOutboxMongoSweeperRepository(
-          MockUtils.Mock<IInProcessEventEmitterAdapter>(),
-          createModelMock().model,
-          MockInfraUtils.Logger(),
-          invalidConfig as never
-        )
+        new TransactionalOutboxMongoSweeperRepository({
+          event: MockUtils.Mock<IInProcessEventEmitterAdapter>(),
+          repository: createModelMock().repository,
+          logger: MockInfraUtils.Logger(),
+          config: invalidConfig as never
+        })
     ).toThrow()
   })
 })
@@ -285,11 +290,16 @@ describe('TransactionalOutboxMongoRepository dependency failures', () => {
   const createRepositoryForFailure = (failure: Error) => {
     const emitter = MockUtils.Mock<IInProcessEventEmitterAdapter>()
     const logger = MockInfraUtils.Logger()
-    const { model, updateQuery } = createModelMock()
+    const { repository, updateQuery } = createModelMock()
     updateQuery.lean.mockRejectedValue(failure)
 
     return {
-      repository: new TransactionalOutboxMongoRepository(emitter, model, logger, { maxAttempts: 3 }),
+      repository: new TransactionalOutboxMongoRepository({
+        event: emitter,
+        repository,
+        logger,
+        config: { maxAttempts: 3 }
+      }),
       emitter,
       logger
     }
@@ -334,14 +344,20 @@ describe('TransactionalOutboxMongoRepository dependency failures', () => {
 
   test('when a claim query fails, should close its session and log failure timing', async () => {
     const failure = TestUtils.thirdPartyError('claim query failed')
-    const { model, query, session } = createModelMock()
+    const { repository, query, session } = createModelMock()
     query.lean.mockRejectedValue(failure)
 
     const logger = MockInfraUtils.Logger()
     const emitter = MockUtils.Mock<IInProcessEventEmitterAdapter>()
-    const repository = new TransactionalOutboxMongoRepository(emitter, model, logger, { maxAttempts: 3 })
 
-    await expect(repository.claimPending({ limit: 1, leaseSeconds: 30 })).rejects.toBe(failure)
+    await expect(
+      new TransactionalOutboxMongoRepository({
+        event: emitter,
+        repository,
+        logger,
+        config: { maxAttempts: 3 }
+      }).claimPending({ limit: 1, leaseSeconds: 30 })
+    ).rejects.toBe(failure)
     expect(session.endSession).toHaveBeenCalledTimes(1)
 
     TestUtils.expectToHaveBeenCalledWith(logger.debug, {
@@ -354,7 +370,7 @@ describe(TransactionalOutboxMongoModule.name, () => {
   const buildProvider = <T>(module: DynamicModule, token: unknown): T =>
     providerFor(module, token).useFactory!(
       MockUtils.Mock<IInProcessEventEmitterAdapter>(),
-      createModelMock().model,
+      createModelMock().repository,
       MockUtils.Mock<ILoggerAdapter>()
     ) as T
 
@@ -410,7 +426,7 @@ describe(TransactionalOutboxMongoModule.name, () => {
     const service = serviceProvider.useFactory!(
       sweeper,
       MockUtils.Mock<ILoggerAdapter>(),
-      createModelMock().model
+      createModelMock().repository
     ) as TransactionalOutboxSweeperService
 
     expect(sweeperProvider.inject).toEqual(expect.arrayContaining([expect.any(String)]))

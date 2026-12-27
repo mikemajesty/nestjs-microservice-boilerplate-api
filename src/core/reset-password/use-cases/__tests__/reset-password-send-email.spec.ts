@@ -8,7 +8,7 @@ import { UserEntity, UserEntitySchema } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import type { CreatedModel } from '@/infra/repository'
 import { ISecretsAdapter } from '@/infra/secrets'
-import type { InProcessEventEmitterOutput } from '@/libs/event-emitter';
+import type { InProcessEventEmitterOutput } from '@/libs/event-emitter'
 import { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
 import type { TokenSignOutput } from '@/libs/token'
 import { ITokenAdapter } from '@/libs/token'
@@ -51,7 +51,13 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
             event: IInProcessEventEmitterAdapter,
             secret: ISecretsAdapter
           ) => {
-            return new ResetPasswordSendEmailUsecase(repository, userRepository, token, event, secret)
+            return new ResetPasswordSendEmailUsecase({
+              resetPasswordRepository: repository,
+              userRepository,
+              token,
+              event,
+              secret
+            })
           },
           inject: [
             IResetPasswordRepository,

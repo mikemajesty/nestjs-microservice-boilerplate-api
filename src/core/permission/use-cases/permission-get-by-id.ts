@@ -13,12 +13,20 @@ export const PermissionGetByIdSchema = PermissionEntitySchema.pick({
   id: true
 })
 
+export type PermissionGetByIdUsecaseArgs = {
+  readonly repository: IPermissionRepository
+}
+
 export class PermissionGetByIdUsecase implements IUsecase {
-  constructor(private readonly permissionRepository: IPermissionRepository) {}
+  private readonly args: PermissionGetByIdUsecaseArgs
+
+  constructor(args: PermissionGetByIdUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(PermissionGetByIdSchema)
   async execute({ id }: PermissionGetByIdInput): Promise<PermissionGetByIdOutput> {
-    const permission = await this.permissionRepository.findById(id)
+    const permission = await this.args.repository.findById(id)
 
     if (!permission) {
       throw new PermissionNotFoundException({ identifier: id })

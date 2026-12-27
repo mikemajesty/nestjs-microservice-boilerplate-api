@@ -35,12 +35,12 @@ describe(UserUpdateUsecase.name, () => {
         {
           provide: IUserUpdate,
           useFactory: (
-            userRepository: IUserRepository,
+            repository: IUserRepository,
             logger: ILoggerAdapter,
             roleRepository: IRoleRepository,
-            cacheAsise: ICacheAsideAdapter
+            cacheAside: ICacheAsideAdapter
           ) => {
-            return new UserUpdateUsecase(userRepository, logger, roleRepository, cacheAsise)
+            return new UserUpdateUsecase({ repository, logger, roleRepository, cacheAside })
           },
           inject: [IUserRepository, ILoggerAdapter, IRoleRepository, ICacheAsideAdapter]
         }

@@ -12,9 +12,7 @@ import axios from 'axios'
 
 import { CustomAxiosError } from '@/utils/axios'
 import { ByteSize } from '@/utils/byte-size'
-import type {
-  ParametersType
-} from '@/utils/exception';
+import type { ParametersType } from '@/utils/exception'
 import {
   ApiBadGatewayException,
   ApiBadRequestException,
@@ -31,7 +29,7 @@ import {
   BaseException
 } from '@/utils/exception'
 import { CORRELATION_ID_HEADER } from '@/utils/request'
-import type { RequestContext} from '@/utils/request/context';
+import type { RequestContext } from '@/utils/request/context'
 import { RequestContextStore } from '@/utils/request/context'
 import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
@@ -56,7 +54,7 @@ const TIMING_TOLERANCE_MS = 250
 
 describe(HttpResilienceService.name, () => {
   const server = new ScriptedHttpServer()
-  const logger = MockInfraUtils.Logger()
+  const loggerService = MockInfraUtils.Logger()
 
   let http: IHttpAdapter
   let circuitBreakerEvents: CircuitBreakerHttpEvents
@@ -67,8 +65,8 @@ describe(HttpResilienceService.name, () => {
 
   beforeEach(() => {
     TestUtils.clearMocks()
-    circuitBreakerEvents = new CircuitBreakerHttpEvents(logger)
-    http = new HttpResilienceService(logger, circuitBreakerEvents)
+    circuitBreakerEvents = new CircuitBreakerHttpEvents(loggerService)
+    http = new HttpResilienceService({ loggerService, circuitBreakerEvents })
     TestUtils.spyOn(Math, 'random').mockReturnValue(0)
   })
 
@@ -97,8 +95,69 @@ describe(HttpResilienceService.name, () => {
     while (!condition() && Date.now() < expiresAt) {
       await new Promise((resolve) => setTimeout(resolve, 5))
     }
-    if (!condition()) throw new Error(`Timed out waiting for ${description}`)
+    if (!condition()) throw TestUtils.thirdPartyError(`Timed out waiting for ${description}`)
   }
+
+  describe(`when using resilience edge cases`, () => {
+    test('when fallback timeoutMs exceeds the Node timer limit, should reject the configuration', () => {
+      const handler = () => ({ id: 1 })
+
+      expect(() => http.request().get(server.url).fallback({ handler, timeoutMs: 2_147_483_648 })).toThrow(
+        ApiInternalServerException
+      )
+    })
+
+    test('when an inline recordIf is used twice, should report a config conflict', async () => {
+      const call = () =>
+        http
+          .request()
+          .get(server.url)
+          .circuitBreaker({ name: 'inline-record-if', recordIf: () => true })
+          .execute()
+
+      await call()
+
+      const error = await captureError(call())
+
+      expect(error.Medatada.code).toBe('HTTP_CIRCUIT_BREAKER_CONFIG_CONFLICT')
+    })
+
+    test('when a POST with retry fails with 503, currently repeats it', async () => {
+      server.replyWith({ status: 503, headers: { 'retry-after': '0' } })
+
+      await http
+        .request()
+        .post(server.url, { amount: 10 })
+        .retry({ retries: 1, retryStatusCodes: [503] })
+        .execute()
+
+      expect(server.attempts.map((attempt) => attempt.method)).toEqual(['POST', 'POST'])
+    })
+
+    test('when Retry-After does not fit the budget safely, should not retry earlier than requested', async () => {
+      server.alwaysReply({ status: 503, headers: { 'retry-after': '1' } })
+
+      await captureError(
+        http
+          .request()
+          .get(server.url)
+          .retry({ retries: 1, retryStatusCodes: [503], retryBudgetMs: 1_100 })
+          .execute()
+      )
+
+      expect(server.attempts).toHaveLength(1)
+    })
+
+    test('when a request with authorization fails, should not expose the token in the error', async () => {
+      server.alwaysReply({ status: 500 })
+
+      const error = await captureError(
+        http.request().get(server.url).header('authorization', 'Bearer secret-token-123').execute()
+      )
+
+      expect(JSON.stringify(error.Medatada)).not.toContain('secret-token-123')
+    })
+  })
 
   describe('retry conditions', () => {
     test('when .retry() is not configured, should not retry by default (opt-in)', async () => {
@@ -250,7 +309,7 @@ describe(HttpResilienceService.name, () => {
       await http.request().get(server.url).retry({ retries: 1 }).execute()
 
       const retryLogs = jest
-        .mocked(logger.warn)
+        .mocked(loggerService.warn)
         .mock.calls.filter(([log]) => String(log?.message).startsWith('Retry scheduled'))
       expect(retryLogs).toHaveLength(1)
       expect(retryLogs[0][0]).toMatchObject({
@@ -270,7 +329,7 @@ describe(HttpResilienceService.name, () => {
         .execute()
 
       const retryLog = jest
-        .mocked(logger.warn)
+        .mocked(loggerService.warn)
         .mock.calls.find(([log]) => String(log?.message).startsWith('Retry scheduled'))?.[0]
       expect(retryLog?.metadata?.cause).toMatchObject({ name: 'AxiosError', message: expect.any(String) })
       expect(JSON.stringify(retryLog)).not.toMatch(/secret-token|secret-password/)
@@ -589,7 +648,7 @@ describe(HttpResilienceService.name, () => {
         await expect(http.request().get(server.url).circuitBreaker(independent).execute()).resolves.toEqual({
           ok: true
         })
-        const separateService = new HttpResilienceService(logger)
+        const separateService = new HttpResilienceService({ loggerService })
         await expect(separateService.request().get(server.url).circuitBreaker(shared).execute()).resolves.toEqual({
           ok: true
         })
@@ -1079,7 +1138,7 @@ describe(HttpResilienceService.name, () => {
       expect(result).toEqual({ cached: true })
       expect(handler).toHaveBeenCalledTimes(1)
       expect(server.attempts).toHaveLength(1)
-      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(loggerService.warn, {
         message: 'Retry budget exhausted'
       })
     })
@@ -1290,8 +1349,20 @@ describe(HttpResilienceService.name, () => {
 
     test('when fallback returns a value with a response schema, should validate and return its transformed value', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockReturnValue<{ id: string }>({ id: '42' })
-      const schema = Schema.object({ id: Schema.string().transform((id) => Number(id)) })
+
+      type FallbackInput = {
+        id: number
+      }
+
+      const { handler }: HttpFallbackInput<FallbackInput> = {
+        handler: TestUtils.mockReturnValue<FallbackInput>({ id: 42 })
+      }
+
+      const schema = Schema.object({
+        id: Schema.string()
+          .or(Schema.number())
+          .transform((id) => Number(id))
+      })
 
       const result = await http.request().get(server.url).schema(schema).fallback({ handler }).execute()
 
@@ -1576,8 +1647,8 @@ describe(HttpResilienceService.name, () => {
           .execute()
       ).resolves.toBe('fallback')
 
-      const handleIfError = TestUtils.getMockCalls(fallbackParams)(`handleIf`).first().params(0)
-      const handlerError = TestUtils.getMockCalls(fallbackParams)(`handler`).first().params(0)
+      const handleIfError = TestUtils.getMockCalls(fallbackParams, 'handleIf').first().params(0)
+      const handlerError = TestUtils.getMockCalls(fallbackParams, `handler`).first().params(0)
 
       expect(handlerError).toBeInstanceOf(ApiServiceUnavailableException)
       expect(handleIfError).toBeInstanceOf(ApiServiceUnavailableException)
@@ -1625,7 +1696,7 @@ describe(HttpResilienceService.name, () => {
       const startLater = setTimeout(() => restarted.listen(port, '127.0.0.1'), 300)
 
       try {
-        const result = await new HttpResilienceService(logger)
+        const result = await new HttpResilienceService({ loggerService })
           .request()
           .get(`http://127.0.0.1:${port}`)
           .retry({ retries: 2 })
@@ -1643,11 +1714,15 @@ describe(HttpResilienceService.name, () => {
       const port = await getFreePort()
 
       const error = await captureError(
-        new HttpResilienceService(logger).request().get(`http://127.0.0.1:${port}`).retry({ retries: 2 }).execute()
+        new HttpResilienceService({ loggerService })
+          .request()
+          .get(`http://127.0.0.1:${port}`)
+          .retry({ retries: 2 })
+          .execute()
       )
 
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
-      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(loggerService.warn, {
         message: 'All retry attempts failed after 2 retries'
       })
     })
@@ -1684,7 +1759,7 @@ describe(HttpResilienceService.name, () => {
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(server.attempts).toHaveLength(1)
       expect(elapsedMs).toBeLessThan(TIMING_TOLERANCE_MS)
-      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(loggerService.warn, {
         message: `Retry budget exhausted`,
         metadata: {
           retryAfter: 10_000
@@ -1838,7 +1913,13 @@ describe(HttpResilienceService.name, () => {
 
   describe('timeout', () => {
     test('when a timeout is configured on the HttpResilienceService instance, should respect it', async () => {
-      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(logger), { timeout: 300 })
+      const service = new HttpResilienceService({
+        loggerService,
+        circuitBreakerEvents: new CircuitBreakerHttpEvents(loggerService),
+        options: {
+          timeout: 300
+        }
+      })
       server.alwaysReply({ status: 200, delayMs: 1000 })
 
       const { elapsedMs } = await measure(() => captureError(service.request().get(server.url).execute()))
@@ -2188,7 +2269,7 @@ describe(HttpResilienceService.name, () => {
     const bodyOfSize = (size: number) => ({ data: 'x'.repeat(size) })
 
     test('when a default response limit is configured, should apply it to the HttpResilienceService instance', () => {
-      const service = new HttpResilienceService(logger)
+      const service = new HttpResilienceService({ loggerService })
 
       expect(HttpResilienceService.DEFAULT_MAX_RESPONSE_SIZE_BYTES).toBe(ByteSize.fromMegabytes(10))
       expect(HttpResilienceService.DEFAULT_MAX_REQUEST_SIZE_BYTES).toBe(ByteSize.fromMegabytes(10))
@@ -2243,8 +2324,12 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when the request overrides the response limit, should allow a larger limit than the instance default', async () => {
-      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(logger), {
-        maxContentLength: ByteSize.fromKilobytes(1)
+      const service = new HttpResilienceService({
+        loggerService,
+        circuitBreakerEvents: new CircuitBreakerHttpEvents(loggerService),
+        options: {
+          maxContentLength: ByteSize.fromKilobytes(1)
+        }
       })
       server.alwaysReply({ status: 200, body: bodyOfSize(ByteSize.fromKilobytes(4)) })
 
@@ -2283,15 +2368,19 @@ describe(HttpResilienceService.name, () => {
       expect(error).toBeInstanceOf(ApiPayloadTooLargeException)
       expect(error.message).toContain('maxBodyLength')
       expect(server.attempts).toHaveLength(0)
-      expect(logger.warn).not.toHaveBeenCalledWith(
+      expect(loggerService.warn).not.toHaveBeenCalledWith(
         expect.objectContaining({ message: expect.stringContaining('Retry scheduled') })
       )
     })
 
     it.each([Infinity, -1])('should allow an unlimited size with %p and log a warning', async (unlimited) => {
-      const service = new HttpResilienceService(logger, new CircuitBreakerHttpEvents(logger), {
-        maxContentLength: ByteSize.fromKilobytes(1),
-        maxBodyLength: 1
+      const service = new HttpResilienceService({
+        loggerService,
+        circuitBreakerEvents: new CircuitBreakerHttpEvents(loggerService),
+        options: {
+          maxContentLength: ByteSize.fromKilobytes(1),
+          maxBodyLength: 1
+        }
       })
       server.alwaysReply({ status: 200, body: bodyOfSize(ByteSize.fromKilobytes(4)) })
 
@@ -2303,7 +2392,7 @@ describe(HttpResilienceService.name, () => {
         .execute()
 
       expect(result).toEqual(bodyOfSize(ByteSize.fromKilobytes(4)))
-      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(loggerService.warn, {
         message: 'HTTP request without payload size limit',
         metadata: { unlimited: ['response', 'request'], url: server.url, method: 'POST' }
       })
@@ -2314,7 +2403,7 @@ describe(HttpResilienceService.name, () => {
 
       await http.request().get(server.url).maxResponseSize(Infinity).retry({ retries: 1 }).execute()
 
-      const warnings = logger.warn.mock.calls.filter(
+      const warnings = loggerService.warn.mock.calls.filter(
         ([log]) => log.message === 'HTTP request without payload size limit'
       )
       expect(server.attempts).toHaveLength(2)
@@ -2324,7 +2413,7 @@ describe(HttpResilienceService.name, () => {
     test('when response limits are configured, should not log the unlimited warning', async () => {
       await http.request().get(server.url).execute()
 
-      expect(logger.warn).not.toHaveBeenCalledWith(
+      expect(loggerService.warn).not.toHaveBeenCalledWith(
         expect.objectContaining({ message: 'HTTP request without payload size limit' })
       )
     })
@@ -2490,7 +2579,7 @@ describe(HttpResilienceService.name, () => {
 
         expect(error.statusCode).toBe(finalReply.status)
         expect(server.attempts).toHaveLength(2)
-        expect(logger.warn).not.toHaveBeenCalledWith(
+        expect(loggerService.warn).not.toHaveBeenCalledWith(
           expect.objectContaining({ message: expect.stringContaining('All retry attempts failed') })
         )
       }
@@ -2519,7 +2608,7 @@ describe(HttpResilienceService.name, () => {
 
       await captureError(http.request().get(server.url).retry({ retries: 3, retryBudgetMs }).execute())
 
-      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(loggerService.warn, {
         message: expect.stringContaining('Retry budget exhausted')
       })
     })
@@ -2664,7 +2753,7 @@ describe(HttpResilienceService.name, () => {
       expect(error).toBeInstanceOf(ApiServiceUnavailableException)
       expect(error.statusCode).toBe(503)
       expect(error.Medatada.upstreamStatus).toBe(429)
-      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(loggerService.warn, {
         message: 'All retry attempts failed after 2 retries'
       })
     })
@@ -2677,7 +2766,7 @@ describe(HttpResilienceService.name, () => {
       await http.request().get(server.url).retry({ retries: 2 }).execute()
 
       const scheduledLogs = jest
-        .mocked(logger.warn)
+        .mocked(loggerService.warn)
         .mock.calls.filter(([log]) => String(log?.message).startsWith('Retry scheduled'))
       expect(scheduledLogs).toHaveLength(2)
       expect(scheduledLogs.map(([log]) => log?.message)).toEqual([

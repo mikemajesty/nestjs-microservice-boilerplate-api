@@ -28,7 +28,7 @@ describe(LoggerService.name, () => {
 
     expect(logger.info).toHaveBeenCalledTimes(2)
 
-    const infoParams = TestUtils.getMockCalls(logger)(`info`).all().flat()
+    const infoParams = TestUtils.getMockCalls(logger, `info`).all().flat()
     expect(infoParams.map((i) => i)).toEqual([{ message: 'trace-b' }, { message: 'trace-a' }])
   })
 })

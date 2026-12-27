@@ -19,17 +19,23 @@ export const UserUpdateSchema = UserEntitySchema.pick({
   .and(UserEntitySchema.pick({ name: true, email: true }).partial())
   .and(Schema.object({ roles: Schema.array(Schema.enum(RoleEnum)).optional() }))
 
+export type UserUpdateUsecaseArgs = {
+  readonly repository: IUserRepository
+  readonly logger: ILoggerAdapter
+  readonly roleRepository: IRoleRepository
+  readonly cacheAside: ICacheAsideAdapter
+}
+
 export class UserUpdateUsecase implements IUsecase {
-  constructor(
-    private readonly userRepository: IUserRepository,
-    private readonly loggerService: ILoggerAdapter,
-    private readonly roleRepository: IRoleRepository,
-    private readonly cacheAsideService: ICacheAsideAdapter
-  ) {}
+  private readonly args: UserUpdateUsecaseArgs
+
+  constructor(args: UserUpdateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(UserUpdateSchema)
   async execute(input: UserUpdateInput): Promise<UserUpdateOutput> {
-    const user = await this.userRepository.findOneWithRelation({ id: input.id }, { roles: true })
+    const user = await this.args.repository.findOneWithRelation({ id: input.id }, { roles: true })
 
     if (!user) {
       throw new UserNotFoundException({ identifier: input.id })
@@ -41,19 +47,19 @@ export class UserUpdateUsecase implements IUsecase {
 
     user.merge({ ...input, roles })
 
-    await this.userRepository.create(user.toData())
-    await this.cacheAsideService.invalidate(Namespaces.userById(user.id))
+    await this.args.repository.create(user.toData())
+    await this.args.cacheAside.invalidate(Namespaces.userById(user.id))
 
-    this.loggerService.info({ message: 'user updated.', metadata: { user: input } })
+    this.args.logger.info({ message: 'user updated.', metadata: { user: input } })
 
-    const updated = await this.userRepository.findOne({ id: user.id })
+    const updated = await this.args.repository.findOne({ id: user.id })
 
     return updated!.toData()
   }
 
   private async verifyEmailChanged(input: UserUpdateInput, user: UserEntity) {
     if (input.email && input.email !== user.email) {
-      const userExists = await this.userRepository.existsOnUpdate({ email: input.email }, user.id)
+      const userExists = await this.args.repository.existsOnUpdate({ email: input.email }, user.id)
 
       if (userExists) {
         throw new UserExistsException({ identifier: input.email })
@@ -63,7 +69,7 @@ export class UserUpdateUsecase implements IUsecase {
 
   private async getRoles(input: UserUpdateInput, currentRoles: RoleEntity[]): Promise<RoleEntity[]> {
     if (input.roles) {
-      const roles = await this.roleRepository.findIn({ name: input.roles })
+      const roles = await this.args.roleRepository.findIn({ name: input.roles })
 
       if (roles.length < input.roles.length) {
         throw new RoleNotFoundException({

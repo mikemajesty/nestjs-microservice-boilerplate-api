@@ -32,47 +32,42 @@ import {
 import { RoleRepository } from './repository'
 
 @Module({
-  imports: [
-    TokenLibModule,
-    LoggerModule,
-    CacheRedisModule,
-    TypeOrmRoleModule,
-    PermissionModule,
-    CacheAsideModule
-  ],
+  imports: [TokenLibModule, LoggerModule, CacheRedisModule, TypeOrmRoleModule, PermissionModule, CacheAsideModule],
   controllers: [RoleController],
   providers: [
     {
       provide: IRoleRepository,
       useFactory: (repository: RolePostgresModelRepository) => {
-        return new RoleRepository(repository)
+        return new RoleRepository({ repository })
       },
       inject: [new RoleSchema().repository()]
     },
     {
       provide: IRoleCreate,
-      useFactory: (logger: ILoggerAdapter, repository: IRoleRepository) => new RoleCreateUsecase(repository, logger),
+      useFactory: (logger: ILoggerAdapter, repository: IRoleRepository) =>
+        new RoleCreateUsecase({ repository, logger }),
       inject: [ILoggerAdapter, IRoleRepository]
     },
     {
       provide: IRoleUpdate,
-      useFactory: (logger: ILoggerAdapter, repository: IRoleRepository) => new RoleUpdateUsecase(repository, logger),
+      useFactory: (logger: ILoggerAdapter, repository: IRoleRepository) =>
+        new RoleUpdateUsecase({ repository, logger }),
       inject: [ILoggerAdapter, IRoleRepository]
     },
     {
       provide: IRoleGetById,
-      useFactory: (repository: IRoleRepository) => new RoleGetByIdUsecase(repository),
+      useFactory: (repository: IRoleRepository) => new RoleGetByIdUsecase({ repository }),
       inject: [IRoleRepository]
     },
     {
       provide: IRoleList,
-      useFactory: (repository: IRoleRepository) => new RoleListUsecase(repository),
+      useFactory: (repository: IRoleRepository) => new RoleListUsecase({ repository }),
       inject: [IRoleRepository]
     },
     {
       provide: IRoleDelete,
       useFactory: (repository: IRoleRepository, cacheAside: ICacheAsideAdapter) =>
-        new RoleDeleteUsecase(repository, cacheAside),
+        new RoleDeleteUsecase({ repository, cacheAside }),
       inject: [IRoleRepository, ICacheAsideAdapter]
     },
     {
@@ -81,7 +76,7 @@ import { RoleRepository } from './repository'
         repository: IRoleRepository,
         permissionRepository: IPermissionRepository,
         cacheAside: ICacheAsideAdapter
-      ) => new RoleAddPermissionUsecase(repository, permissionRepository, cacheAside),
+      ) => new RoleAddPermissionUsecase({ repository, permissionRepository, cacheAside }),
       inject: [IRoleRepository, IPermissionRepository, ICacheAsideAdapter]
     },
     {
@@ -90,7 +85,7 @@ import { RoleRepository } from './repository'
         repository: IRoleRepository,
         permissionRepository: IPermissionRepository,
         cacheAside: ICacheAsideAdapter
-      ) => new RoleDeletePermissionUsecase(repository, permissionRepository, cacheAside),
+      ) => new RoleDeletePermissionUsecase({ repository, permissionRepository, cacheAside }),
       inject: [IRoleRepository, IPermissionRepository, ICacheAsideAdapter]
     }
   ],

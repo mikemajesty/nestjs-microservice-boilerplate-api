@@ -8,7 +8,7 @@ The Repository in `modules/` is the **concrete implementation** of the abstract 
 Core (abstraction)                    →  Modules (implementation)
 ─────────────────────────────────────────────────────────────────
 ICatRepository extends IRepository    →  CatRepository extends MongoRepository
-IUserRepository extends IRepository   →  UserRepository extends TypeORMRepository
+IUserRepository extends IRepository   →  UserRepository extends PostgresRepository
 ```
 
 The Module then binds them together:
@@ -39,7 +39,7 @@ The Module then binds them together:
 export class CatRepository extends MongoRepository<CatMongoModel> implements ICatRepository
 
 // PostgreSQL
-export class UserRepository extends TypeORMRepository<Model> implements IUserRepository
+export class UserRepository extends PostgresRepository<Model> implements IUserRepository
 ```
 
 This is **mandatory** because:
@@ -101,17 +101,17 @@ import { UserEntity } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import { UserListInput, UserListOutput } from '@/core/user/use-cases/user-list'
 import { UserSchema } from '@/infra/database/postgres/schemas/user'
-import { TypeORMRepository } from '@/infra/repository/postgres/repository'
-import { TransformTypeOrmSearch, SearchTypeEnum, TransformSort } from '@/utils/decorators'
+import { PostgresRepository } from '@/infra/repository/postgres/repository'
+import { TransformTypeormSearch, SearchTypeEnum, TransformSort } from '@/utils/decorators'
 import { PaginationUtils } from '@/utils/pagination'
 
 @Injectable()
-export class UserRepository extends TypeORMRepository<Model> implements IUserRepository {
+export class UserRepository extends PostgresRepository<Model> implements IUserRepository {
   constructor(readonly repository: Repository<Model>) {
     super(repository)
   }
 
-  @TransformTypeOrmSearch<UserEntity>([
+  @TransformTypeormSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal },
     { name: 'name', type: SearchTypeEnum.like }
   ])
@@ -133,7 +133,7 @@ export class UserRepository extends TypeORMRepository<Model> implements IUserRep
 
 **Key elements:**
 
-- `extends TypeORMRepository<Model>` — Generic TypeORM operations
+- `extends PostgresRepository<Model>` — Generic TypeORM operations
 - `implements IUserRepository` — Core abstraction contract
 - Constructor receives the TypeORM `Repository`
 
@@ -141,10 +141,10 @@ export class UserRepository extends TypeORMRepository<Model> implements IUserRep
 
 ## Constructor Differences
 
-| Database       | Constructor Parameter | Type                                                       |
-| -------------- | --------------------- | ---------------------------------------------------------- |
+| Database       | Constructor Parameter | Type                      |
+| -------------- | --------------------- | ------------------------- |
 | **MongoDB**    | `entity`              | `CatMongoModelRepository` |
-| **PostgreSQL** | `repository`          | `Repository<Schema>`                                       |
+| **PostgreSQL** | `repository`          | `Repository<Schema>`      |
 
 ---
 
@@ -175,18 +175,18 @@ Converts search input to Mongoose query format:
 
 See [TransformMongooseSearch](../decorators/transform-mongoose-search.md).
 
-### `@TransformTypeOrmSearch`
+### `@TransformTypeormSearch`
 
 Converts search input to TypeORM query format:
 
 ```typescript
-@TransformTypeOrmSearch<UserEntity>([
+@TransformTypeormSearch<UserEntity>([
   { name: 'email', type: SearchTypeEnum.equal },
   { name: 'name', type: SearchTypeEnum.like }
 ])
 ```
 
-See [TransformTypeOrmSearch](../decorators/transform-type-orm-search.md).
+See [TransformTypeormSearch](../decorators/transform-type-ormsearch.md).
 
 ---
 
@@ -225,7 +225,7 @@ See [Module](./module.md) for full details.
 - [Repository (Core)](../core/repository.md) — Abstract interface
 - [Module](./module.md) — Where binding happens
 - [MongoRepository](../infra/repository.md) — Generic MongoDB repository
-- [TypeORMRepository](../infra/repository.md) — Generic PostgreSQL repository
+- [PostgresRepository](../infra/repository.md) — Generic PostgreSQL repository
 - [TransformSort](../decorators/transform-sort.md) — Sort validation
 - [TransformMongooseSearch](../decorators/transform-mongoose-search.md) — Mongoose filter conversion
-- [TransformTypeOrmSearch](../decorators/transform-type-orm-search.md) — TypeORM filter conversion
+- [TransformTypeormSearch](../decorators/transform-type-ormsearch.md) — TypeORM filter conversion

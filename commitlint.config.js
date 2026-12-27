@@ -1,20 +1,34 @@
+
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/setup/husky.md
  */
-const { readdirSync } = require('fs')
 
-const getDirectories = (source) =>
-  readdirSync(source, { withFileTypes: true })
+const { existsSync, readdirSync } = require('fs')
+const { resolve } = require('path')
+
+const rootPath = process.cwd()
+const sourcePath = resolve(rootPath, 'src')
+
+const getDirectories = (source) => {
+  if (!existsSync(source)) return []
+
+  return readdirSync(source, { withFileTypes: true })
     .filter((dirent) => dirent.isDirectory())
     .map((dirent) => dirent.name)
-
-const scopes = []
-for (const path of getDirectories('./src').map((p) => `./src/${p}`)) {
-  const files = readdirSync(path, { withFileTypes: true })
-  scopes.push(...files.filter((item) => item.isDirectory()).map((item) => item.name))
 }
 
-scopes.push(
+const scopes = new Set()
+
+// Automatically discovers scopes from src subdirectories.
+for (const directory of getDirectories(sourcePath)) {
+  const directoryPath = resolve(sourcePath, directory)
+
+  for (const scope of getDirectories(directoryPath)) {
+    scopes.add(scope)
+  }
+}
+
+scopes.add(
   'remove',
   'revert',
   'conflict',
@@ -32,20 +46,24 @@ scopes.push(
   'github',
   'workflow',
   'none',
-  `coverage`,
-  `build`,
-  `changelog`,
-  `IaC`,
-  `gitops`,
+  'coverage',
+  'build',
+  'changelog',
+  'IaC',
+  'gitops',
   'observability',
-  `global`
+  'global'
 )
 
 module.exports = {
   extends: ['@commitlint/config-conventional'],
-  ignores: [(message) => message.includes('release')],
+
+  ignores: [
+    (message) => /^chore\(release\):.*\[skip ci\]$/.test(message)
+  ],
+
   rules: {
     'scope-empty': [2, 'never'],
-    'scope-enum': [2, 'always', scopes]
+    'scope-enum': [2, 'always', [...scopes]]
   }
 }

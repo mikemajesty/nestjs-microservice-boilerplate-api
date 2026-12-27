@@ -28,8 +28,8 @@ describe(PermissionCreateUsecase.name, () => {
         }),
         {
           provide: IPermissionCreate,
-          useFactory: (permissionRepository: IPermissionRepository, logger: ILoggerAdapter) => {
-            return new PermissionCreateUsecase(permissionRepository, logger)
+          useFactory: (repository: IPermissionRepository, logger: ILoggerAdapter) => {
+            return new PermissionCreateUsecase({ repository, logger })
           },
           inject: [IPermissionRepository, ILoggerAdapter]
         }

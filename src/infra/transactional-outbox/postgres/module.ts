@@ -48,9 +48,14 @@ export class TransactionalOutboxPostgresModule {
             repository: TransactionalOutboxPostgresModelRepository,
             logger: ILoggerAdapter
           ) => {
-            return new TransactionalOutboxPostgresSweeperRepository(event, repository, logger, {
-              maxAttempts,
-              batchSize
+            return new TransactionalOutboxPostgresSweeperRepository({
+              event,
+              repository,
+              logger,
+              config: {
+                maxAttempts,
+                batchSize
+              }
             })
           },
           inject: [IInProcessEventEmitterAdapter, new TransactionalOutboxSchema().repository(), ILoggerAdapter]
@@ -62,9 +67,14 @@ export class TransactionalOutboxPostgresModule {
             logger: ILoggerAdapter,
             schedulerRegistry: SchedulerRegistry
           ) =>
-            new TransactionalOutboxSweeperService(sweeper, logger, schedulerRegistry, {
-              intervalMs,
-              dbConnectionName: PostgresConnectionName.PRIMARY
+            new TransactionalOutboxSweeperService({
+              sweeper,
+              logger,
+              scheduler: schedulerRegistry,
+              config: {
+                intervalMs,
+                dbConnectionName: PostgresConnectionName.PRIMARY
+              }
             }),
           inject: [ITransactionalOutboxSweeperAdapter, ILoggerAdapter, SchedulerRegistry]
         }
@@ -86,7 +96,7 @@ export class TransactionalOutboxPostgresModule {
             repository: TransactionalOutboxPostgresModelRepository,
             logger: ILoggerAdapter
           ) => {
-            return new TransactionalOutboxPostgresRepository(event, repository, logger, { maxAttempts })
+            return new TransactionalOutboxPostgresRepository({ event, repository, logger, config: { maxAttempts } })
           },
           inject: [IInProcessEventEmitterAdapter, new TransactionalOutboxSchema().repository(), ILoggerAdapter]
         },

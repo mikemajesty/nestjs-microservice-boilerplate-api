@@ -9,14 +9,13 @@ import { ApiServiceUnavailableException } from '@/utils/exception'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
-import { CacheAsideService, NULL_SENTINEL, TAG_PREFIX } from '../service'
+import { CacheAsideException, CacheAsideService, NULL_SENTINEL, TAG_PREFIX } from '../service'
 
 type CachedRole = {
   id: string
   permissions: string[]
 }
 
-// A loader the test resolves or rejects by hand; `started` resolves once it is called.
 const controlledLoader = <T>() => {
   let resolve: (value: T) => void = () => undefined
   let reject: (error: Error) => void = () => undefined
@@ -49,7 +48,7 @@ describe(CacheAsideService.name, () => {
   beforeAll(async () => {
     await redisContainer.start()
     cache = redisContainer.getCache()
-    service = new CacheAsideService(MockInfraUtils.Logger(), cache)
+    service = new CacheAsideService({ logger: MockInfraUtils.Logger(), cache })
   })
 
   afterEach(async () => {
@@ -59,6 +58,59 @@ describe(CacheAsideService.name, () => {
 
   afterAll(async () => {
     await redisContainer.close()
+  })
+
+  test('when a key is invalidated during a load, currently stores the stale value', async () => {
+    const key = 'role:id:race'
+    const stale: CachedRole = { id: '1', permissions: ['v1'] }
+    const { loader, started, resolve } = controlledLoader<CachedRole>()
+
+    const pending = service.readThrough(key, loader, { ttlSeconds })
+    await started
+    await service.invalidate(key)
+    resolve(stale)
+    await pending
+
+    expect(await redis().get(key)).toBe(JSON.stringify(stale))
+  })
+
+  test('when Redis refuses the deletion and errors are ignored, should resolve and keep the key', async () => {
+    const key = 'role:id:ignored-failure'
+    await redis().set(key, JSON.stringify({ id: key }))
+    const del = TestUtils.spyOn(cache, 'del')
+    await redis().config('SET', 'min-replicas-to-write', '1')
+
+    try {
+      await expect(service.invalidate(key, { onError: 'ignore' })).resolves.toBeUndefined()
+      expect(del).toHaveBeenCalledTimes(3)
+      expect(await redis().get(key)).not.toBeNull()
+    } finally {
+      await redis().config('SET', 'min-replicas-to-write', '0')
+    }
+  })
+
+  test('when Redis refuses the deletion, should reject the invalidation', async () => {
+    const key = 'role:id:permanent-failure'
+    await redis().set(key, JSON.stringify({ id: key }))
+    await redis().config('SET', 'min-replicas-to-write', '1')
+
+    try {
+      await expect(service.invalidate(key)).rejects.toThrow(CacheAsideException)
+      expect(await redis().get(key)).not.toBeNull()
+    } finally {
+      await redis().config('SET', 'min-replicas-to-write', '0')
+    }
+  })
+
+  test('when a deletion fails once, should retry and remove the key', async () => {
+    const key = 'role:id:transient-failure'
+    await redis().set(key, JSON.stringify({ id: key }))
+    const del = TestUtils.spyOn(cache, 'del').mockRejectedValueOnce(databaseError)
+
+    await expect(service.invalidate(key)).resolves.toBeUndefined()
+
+    expect(del).toHaveBeenCalledTimes(2)
+    expect(await redis().get(key)).toBeNull()
   })
 
   test('when multiple keys miss, should persist them in one transaction and reuse them on the next read', async () => {
@@ -338,7 +390,7 @@ describe(CacheAsideService.name, () => {
   test('when separate service instances read concurrently, should preserve a consistent cached value', async () => {
     const key = 'role:id:concurrent'
     const loaded: CachedRole = { id: 'concurrent', permissions: ['user:read'] }
-    const otherService = new CacheAsideService(MockInfraUtils.Logger(), cache)
+    const otherService = new CacheAsideService({ logger: MockInfraUtils.Logger(), cache })
     const loader = TestUtils.mockResolvedValue<CachedRole>(loaded)
 
     const results = await Promise.all(

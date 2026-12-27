@@ -21,15 +21,21 @@ export const UserChangePasswordSchema = UserEntitySchema.pick({
   })
 )
 
+export type UserChangePasswordUsecaseArgs = {
+  readonly repository: IUserRepository
+  readonly session: ISessionAdapter
+}
+
 export class UserChangePasswordUsecase implements IUsecase {
-  constructor(
-    private readonly repository: IUserRepository,
-    private readonly session: ISessionAdapter
-  ) {}
+  private readonly args: UserChangePasswordUsecaseArgs
+
+  constructor(args: UserChangePasswordUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(UserChangePasswordSchema)
   async execute(input: UserChangePasswordInput): Promise<UserChangePasswordOutput> {
-    const user = await this.repository.findOneWithRelation({ id: input.id }, { password: true })
+    const user = await this.args.repository.findOneWithRelation({ id: input.id }, { password: true })
 
     if (!user) {
       throw new UserNotFoundException({ identifier: input.id })
@@ -50,9 +56,9 @@ export class UserChangePasswordUsecase implements IUsecase {
 
     user.set(`password`, password)
 
-    await this.repository.create(user)
+    await this.args.repository.create(user)
 
-    await this.session.revokeAll(user.id)
+    await this.args.session.revokeAll(user.id)
   }
 }
 

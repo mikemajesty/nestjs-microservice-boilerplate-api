@@ -13,12 +13,20 @@ import { IRoleRepository } from '../repository/role'
 
 export const RoleListSchema = Schema.intersection(PaginationSchema, SortSchema.and(SearchSchema))
 
+export type RoleListUsecaseArgs = {
+  readonly repository: IRoleRepository
+}
+
 export class RoleListUsecase implements IUsecase {
-  constructor(private readonly roleRepository: IRoleRepository) {}
+  private readonly args: RoleListUsecaseArgs
+
+  constructor(args: RoleListUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(RoleListSchema)
   async execute(input: RoleListInput): Promise<RoleListOutput> {
-    return await this.roleRepository.paginate(input)
+    return await this.args.repository.paginate(input)
   }
 }
 

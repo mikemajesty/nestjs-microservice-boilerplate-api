@@ -23,8 +23,8 @@ describe(RoleGetByIdUsecase.name, () => {
         TestUtils.mockProvider(IRoleRepository),
         {
           provide: IRoleGetById,
-          useFactory: (roleRepository: IRoleRepository) => {
-            return new RoleGetByIdUsecase(roleRepository)
+          useFactory: (repository: IRoleRepository) => {
+            return new RoleGetByIdUsecase({ repository })
           },
           inject: [IRoleRepository]
         }

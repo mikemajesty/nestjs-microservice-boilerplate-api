@@ -23,21 +23,31 @@ export class GracefulCrashUtils {
   }
 
   handle = async (error: unknown): Promise<void> => {
-    if (this.logger) this.logger.error(error as ErrorType)
-    else console.error(error)
-
-    if (this.isShuttingDown) return
+    const isFirst = !this.isShuttingDown
     this.isShuttingDown = true
 
-    const forceExit = setTimeout(() => process.exit(1), GracefulCrashUtils.SHUTDOWN_TIMEOUT_MS)
+    const forceExit = isFirst ? setTimeout(() => process.exit(1), GracefulCrashUtils.SHUTDOWN_TIMEOUT_MS) : undefined
+
+    this.log(error)
+
+    if (!isFirst) return
 
     try {
       await this.app?.close()
     } catch (closeError) {
-      console.error(closeError)
+      this.log(closeError)
     }
 
     clearTimeout(forceExit)
     setTimeout(() => process.exit(1), GracefulCrashUtils.LOG_FLUSH_DELAY_MS)
+  }
+
+  private log(error: unknown): void {
+    try {
+      if (this.logger) this.logger.error(error as ErrorType)
+      else console.error(error)
+    } catch (logError) {
+      console.error(error, logError)
+    }
   }
 }

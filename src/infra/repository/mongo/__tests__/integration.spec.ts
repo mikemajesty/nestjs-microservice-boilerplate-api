@@ -74,22 +74,22 @@ describe(MongoRepository.name, () => {
   const getSession = (transaction: WithFencingTokenInput<FencingResourceEntity, 'fencingToken'>['transaction']) => {
     if ('inTransaction' in transaction) return transaction
 
-    throw new Error('Expected a MongoDB session')
+    throw TestUtils.thirdPartyError('Expected a MongoDB session')
   }
 
   beforeAll(async () => {
     await container.start()
-    repository = new CatRepository(new Cat().repository(container.getConnection()))
+    repository = new CatRepository({ repository: new Cat().repository(container.getConnection()) })
     fencingModel = container
       .getConnection()
       .model<FencingResourceDocument, PaginateModel<FencingResourceDocument>>('FencingResource', FencingResourceSchema)
-    fencingRepository = new MongoRepository<FencingResourceDocument, FencingResourceEntity>(
-      fencingModel,
-      FencingResourceEntity
-    )
+    fencingRepository = new MongoRepository<FencingResourceDocument, FencingResourceEntity>({
+      repository: fencingModel,
+      entity: FencingResourceEntity
+    })
 
     const db = container.getConnection().db
-    if (!db) throw new Error('Expected the MongoDB test database to be available')
+    if (!db) throw TestUtils.thirdPartyError('Expected the MongoDB test database to be available')
     await new CreateFencingTokenSequence().up(db)
   })
 
@@ -350,7 +350,8 @@ describe(MongoRepository.name, () => {
 
       expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
       expect(rejected?.status).toBe('rejected')
-      if (rejected?.status !== 'rejected') throw new Error('Expected one optimistic update to be rejected')
+      if (rejected?.status !== 'rejected')
+        throw TestUtils.thirdPartyError('Expected one optimistic update to be rejected')
       expect(rejected.reason).toBeInstanceOf(ApiOptimisticLockRejectedError)
 
       const record = await fencingModel.findById(id).lean()
@@ -597,14 +598,14 @@ describe(MongoRepository.name, () => {
           await fencingModel.create([{ _id: new mongoose.Types.ObjectId(id), fencingToken, value: 'rolled back' }], {
             session
           })
-          throw new Error('rollback callback')
+          throw TestUtils.thirdPartyError('rollback callback')
         })
       ).rejects.toBeInstanceOf(Error)
 
       await expect(fencingModel.findById(id)).resolves.toBeNull()
       expect(rolledBackToken).not.toBeNull()
 
-      if (rolledBackToken === null) throw new Error('Expected the callback to receive a fencing token')
+      if (rolledBackToken === null) throw TestUtils.thirdPartyError('Expected the callback to receive a fencing token')
 
       const nextToken = await fencingRepository.updateWithFencingToken('fencingToken', ({ fencingToken }) =>
         Promise.resolve(fencingToken)

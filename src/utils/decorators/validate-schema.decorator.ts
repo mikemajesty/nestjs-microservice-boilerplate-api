@@ -81,29 +81,27 @@ export function ValidateSchema(...schemas: BaseZodType[]) {
 
     descriptor.value = function (...args: unknown[]) {
       const errors: ZodExceptionIssue[] = []
+      const messages: string[] = []
 
       schemas.forEach((schema, index) => {
         if (index >= args.length) return
 
         try {
-          const validatedData: unknown = schema.parse(args[index])
-          if (!isPlainRecord(validatedData)) {
-            args[index] = validatedData
-            return
-          }
+          const data: unknown = schema.parse(args[index])
 
-          args[index] = Object.fromEntries(Object.entries(validatedData).filter(([, value]) => value !== undefined))
+          args[index] = isPlainRecord(data)
+            ? Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined))
+            : data
         } catch (error) {
-          errors.push(...(error as { issues: ZodExceptionIssue[] }).issues)
+          const { issues } = error as { issues?: ZodExceptionIssue[] }
+          if (!Array.isArray(issues)) throw error
+
+          errors.push(...issues)
+          messages.push(...issues.map((issue) => `${issue.path.join('.') || `input[${index}]`}: ${issue.message}`))
         }
       })
 
       if (errors.length > 0) {
-        const messages = errors.map((issue, index) => {
-          const path = issue.path.length ? issue.path.join('.') : `input[${index}]`
-          return `${path}: ${issue.message}`
-        })
-
         throw new ApiBadRequestException({
           message: messages.join(', '),
           metadata: { operation: target.constructor.name, details: errors, code: 'VALIDATE_SCHEMA' }

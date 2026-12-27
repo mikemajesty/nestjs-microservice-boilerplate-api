@@ -1696,10 +1696,10 @@ Custom decorators for common patterns.
 | [Request Timeout](guides/decorators/request-timeout.md)                     | Per-route HTTP timeout                               |
 | [Validate Schema](guides/decorators/validate-schema.md)                     | Zod input validation                                 |
 | [With Error Context](guides/decorators/with-error-context.md)               | Error context enrichment                             |
-| [Normalize Mongo Filter](guides/decorators/normalize-mongo-filter.md)       | Mongo filter normalization                           |
+| [Normalize Mongo Filter](guides/decorators/normalize-mongoose-filter.md)    | Mongo filter normalization                           |
 | [Transform Mongoose Search](guides/decorators/transform-mongoose-search.md) | Mongoose search conversion                           |
 | [Normalize TypeORM Filter](guides/decorators/normalize-typeorm-filter.md)   | TypeORM soft-delete filter                           |
-| [Transform TypeORM Search](guides/decorators/transform-type-orm-search.md)  | TypeORM search conversion                            |
+| [Transform TypeORM Search](guides/decorators/transform-type-ormsearch.md)   | TypeORM search conversion                            |
 | [Transform Sort](guides/decorators/transform-sort.md)                       | Repository sort validation                           |
 
 ### 📂 [Middlewares](guides/middlewares/)

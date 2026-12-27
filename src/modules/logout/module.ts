@@ -16,7 +16,7 @@ import { ILogout } from './interfaces'
     {
       provide: ILogout,
       useFactory: (session: ISessionAdapter) => {
-        return new LogoutUsecase(session)
+        return new LogoutUsecase({ session })
       },
       inject: [ISessionAdapter]
     }

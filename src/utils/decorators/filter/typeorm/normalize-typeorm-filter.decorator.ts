@@ -34,7 +34,7 @@ import { IsNull } from 'typeorm'
  *
  * @example
  * // Normalize the first method argument.
- * @NormalizeTypeOrmFilter()
+ * @NormalizeTypeormFilter()
  *
  * // Input:
  * // { name: 'John', deletedAt: new Date() }
@@ -44,7 +44,7 @@ import { IsNull } from 'typeorm'
  *
  * @example
  * // Normalize the second method argument.
- * @NormalizeTypeOrmFilter(1)
+ * @NormalizeTypeormFilter(1)
  *
  * // Method:
  * // findById(id: string, filter: TypeOrmFilter)
@@ -65,7 +65,7 @@ import { IsNull } from 'typeorm'
  * //   { status: 'pending', deletedAt: IsNull() }
  * // ]
  */
-export function NormalizeTypeOrmFilter(filterIndex = 0) {
+export function NormalizeTypeormFilter(filterIndex = 0) {
   return (_target: unknown, _propertyKey: string, descriptor: PropertyDescriptor) => {
     const originalMethod = descriptor.value
 
@@ -73,7 +73,9 @@ export function NormalizeTypeOrmFilter(filterIndex = 0) {
       const filter = args[filterIndex]
 
       if (Array.isArray(filter)) {
-        args[filterIndex] = filter.map(normalizeFilter)
+        args[filterIndex] = filter.length ? filter.map(normalizeFilter) : filter
+      } else if (filter === undefined) {
+        args[filterIndex] = normalizeFilter({})
       } else if (filter && typeof filter === 'object') {
         args[filterIndex] = normalizeFilter(filter as TypeOrmFilter)
       }
