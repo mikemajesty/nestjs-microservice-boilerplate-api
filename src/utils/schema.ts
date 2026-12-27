@@ -47,6 +47,5 @@ export type InferSchema<T extends z.ZodType> = z.infer<T>
 export type InferSchemaInput<T extends z.ZodType> = z.input<T>
 
 export type ZodExceptionIssue = z.core.$ZodIssue
-export type ZodExceptionType = z.ZodError
 
 export type { ZodType as BaseZodType, ZodError as ZodException } from 'zod'
