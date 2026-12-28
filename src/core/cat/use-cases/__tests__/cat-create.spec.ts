@@ -12,7 +12,7 @@ import { TestUtils } from '@/utils/test/utils'
 import { CatEntity, CatEntitySchema } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
 import type { CatCreateInput } from '../cat-create'
-import { CatCreateUsecase } from '../cat-create'
+import { CatCreateSchema, CatCreateUsecase } from '../cat-create'
 
 describe(CatCreateUsecase.name, () => {
   let usecase: ICatCreate
@@ -41,20 +41,7 @@ describe(CatCreateUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as CatCreateInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<CatCreateInput>('name')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<CatCreateInput>('breed')
-          },
-          {
-            message: 'Invalid input: expected number, received undefined',
-            path: TestUtils.nameOf<CatCreateInput>('age')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(CatCreateSchema)
       }
     )
   })

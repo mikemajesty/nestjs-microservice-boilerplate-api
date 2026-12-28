@@ -39,12 +39,7 @@ describe(PermissionGetByIdUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionGetByIdInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<PermissionGetByIdInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(PermissionGetByIdSchema)
       }
     )
   })

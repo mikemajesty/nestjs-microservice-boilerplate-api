@@ -29,6 +29,7 @@ export const backofficePermissions = [
   'permission:delete',
   'permission:routes-view',
   'role:create',
+  `health:metrics`,
   'role:update',
   'role:getbyid',
   'role:list',

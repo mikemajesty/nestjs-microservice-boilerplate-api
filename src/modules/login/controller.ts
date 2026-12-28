@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/controller.md
  */
-import { Controller, Get, OnModuleDestroy, OnModuleInit, Post, Req, Res, Version } from '@nestjs/common'
+import { Controller, Get, HttpCode, OnModuleDestroy, OnModuleInit, Post, Req, Res, Version } from '@nestjs/common'
 import { FastifyReply, FastifyRequest } from 'fastify'
 import type { Subscription } from 'rxjs'
 
@@ -60,12 +60,14 @@ export class LoginController implements OnModuleInit, OnModuleDestroy {
 
   @Post('login')
   @Version('1')
+  @HttpCode(200)
   async login(@Req() { body }: ApiRequest): Promise<LoginOutput> {
     return this.loginUsecase.execute(body as LoginInput)
   }
 
   @Post('refresh')
   @Version('1')
+  @HttpCode(200)
   async refresh(@Req() { body }: ApiRequest): Promise<RefreshTokenOutput> {
     return this.refreshTokenUsecase.execute(body as RefreshTokenInput)
   }

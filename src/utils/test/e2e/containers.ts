@@ -135,7 +135,7 @@ export class TestPostgresContainer {
   }
 
   private getStartedDataSource(): DataSource {
-    if (!this.datasource) {
+    if (!this.datasource?.isInitialized) {
       throw new ApiInternalServerException({
         message: 'Test PostgreSQL container has not been started. Call start() before accessing it.',
         metadata: {

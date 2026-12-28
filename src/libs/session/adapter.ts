@@ -10,11 +10,11 @@ import type {
   SessionRotateInput,
   SessionRotateOutput,
   SessionStartOutput,
-  SessionUser
+  SessionUserInput
 } from './service'
 
 export abstract class ISessionAdapter {
-  abstract start(user: SessionUser): Promise<SessionStartOutput>
+  abstract start(user: SessionUserInput): Promise<SessionStartOutput>
   abstract rotate(input: SessionRotateInput): Promise<SessionRotateOutput>
   abstract isActive(input: SessionIsActiveInput): Promise<SessionIsActiveOutput>
   abstract revoke(input: SessionRevokeInput): Promise<SessionRevokeOutput>

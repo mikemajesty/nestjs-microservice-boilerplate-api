@@ -3,8 +3,8 @@
  */
 import { RoleEntitySchema, RoleNotFoundException } from '@/core/role/entity/role'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { RoleEntity } from '../entity/role'
 import { IRoleRepository } from '../repository/role'

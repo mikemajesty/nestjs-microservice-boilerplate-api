@@ -237,13 +237,6 @@ afterEach(async () => {
   TestUtils.restoreMocks()
 })
 
-afterEach(async () => {
-  await aggregateTable().clear()
-  await outboxTable().clear()
-  emitter.removeAllListeners()
-  TestUtils.restoreMocks()
-})
-
 afterAll(async () => {
   await postgres.close()
 })
@@ -253,20 +246,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
     await TestUtils.expectZodError(
       () => enqueuer.enqueue({} as OutboxEnqueueInput, postgres.getDataSource().manager),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<OutboxEnqueueInput>('eventId')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<OutboxEnqueueInput>('eventType')
-          },
-          {
-            message: 'Invalid input: expected nonoptional, received undefined',
-            path: TestUtils.nameOf<OutboxEnqueueInput>('payload')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(OutboxEnqueueSchema)
       }
     )
     await expect(outboxTable().count()).resolves.toBe(0)
@@ -548,16 +528,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       await TestUtils.expectZodError(
         () => repository.claimPending({} as OutboxClaimInput),
         (issues) => {
-          expect(issues).toEqual([
-            {
-              message: 'Invalid input: expected number, received undefined',
-              path: TestUtils.nameOf<OutboxClaimInput>('limit')
-            },
-            {
-              message: 'Invalid input: expected number, received undefined',
-              path: TestUtils.nameOf<OutboxClaimInput>('leaseSeconds')
-            }
-          ])
+          expect(issues).toMatchEmptyInputIssues(OutboxClaimSchema)
         }
       )
     })
@@ -771,16 +742,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       await TestUtils.expectZodError(
         () => repository.markPublished({} as OutboxMarkPublishedInput),
         (issues) => {
-          expect(issues).toEqual([
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPublishedInput>('eventId')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPublishedInput>('claimToken')
-            }
-          ])
+          expect(issues).toMatchEmptyInputIssues(OutboxMarkPublishedSchema)
         }
       )
     })
@@ -884,24 +846,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       await TestUtils.expectZodError(
         () => repository.markFailed({} as OutboxMarkFailedInput),
         (issues) => {
-          expect(issues).toEqual([
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkFailedInput>('eventId')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkFailedInput>('error')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkFailedInput>('claimToken')
-            },
-            {
-              message: 'Invalid input: expected date, received undefined',
-              path: TestUtils.nameOf<OutboxMarkFailedInput>('nextAttemptAt')
-            }
-          ])
+          expect(issues).toMatchEmptyInputIssues(OutboxMarkFailedSchema)
         }
       )
     })
@@ -1050,20 +995,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       await TestUtils.expectZodError(
         () => repository.markPermanentFailure({} as OutboxMarkPermanentFailureInput),
         (issues) => {
-          expect(issues).toEqual([
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPermanentFailureInput>('eventId')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPermanentFailureInput>('error')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPermanentFailureInput>('claimToken')
-            }
-          ])
+          expect(issues).toMatchEmptyInputIssues(OutboxMarkPermanentFailureSchema)
         }
       )
     })

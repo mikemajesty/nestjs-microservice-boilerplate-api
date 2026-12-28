@@ -62,3 +62,5 @@ export type CacheServiceArgs<IClient extends Redis | NodeCache> = {
 }
 
 export type CacheConnectConfigInput = CacheMemoryConnectConfigInput
+
+export type CacheClient = NodeCache | Redis

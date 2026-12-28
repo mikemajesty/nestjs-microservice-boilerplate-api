@@ -4,8 +4,8 @@
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { RoleEntity, RoleEntitySchema, RoleExistsException, RoleNotFoundException } from './../entity/role'
 

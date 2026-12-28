@@ -5,7 +5,7 @@ Collection of utility functions and helpers that enhance development experience 
 ## Available Utilities
 
 - [**Validator**](./validator.md) | [📄 Code](../../src/utils/validator.ts) - Internationalized validation system with Brazilian document support
-- [**UseCase**](./usecase.md) | [📄 Code](../../src/utils/usecase.ts) - Clean architecture interface for business logic implementation
+- [**UseCase**](./usecase.md) | [📄 Code](../../src/utils/domain/usecase.ts) - Clean architecture interface for business logic implementation
 - [**Types**](./types.md) | [📄 Code](../../src/utils/types.ts) - TypeScript utilities and Zod schema inference helpers
 - [**Tracing**](./tracing.md) | [📄 Code](../../src/utils/tracing.ts) - OpenTelemetry integration for distributed tracing
 - [**Text**](./text.md) | [📄 Code](../../src/utils/text.ts) - String processing and text transformation helpers
@@ -29,5 +29,5 @@ Collection of utility functions and helpers that enhance development experience 
 - [**Crypto**](./crypto.md) | [📄 Code](../../src/utils/crypto.ts) - Centralized cryptographic operations and security utilities
 - [**Collection**](./collection.md) | [📄 Code](../../src/utils/collection.ts) - Array manipulation utilities replacing Lodash dependency
 - [**Axios**](./axios.md) | [📄 Code](../../src/utils/axios.ts) - Enhanced HTTP client with retry logic and debugging tools
---
-Each utility is designed to be reusable, well-tested, and follows consistent patterns across the application.
+  \--
+  Each utility is designed to be reusable, well-tested, and follows consistent patterns across the application.

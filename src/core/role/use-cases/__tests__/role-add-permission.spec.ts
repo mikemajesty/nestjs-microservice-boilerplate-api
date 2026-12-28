@@ -58,16 +58,7 @@ describe(RoleAddPermissionUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleAddPermissionInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<RoleAddPermissionInput>('id')
-          },
-          {
-            message: 'Invalid input: expected array, received undefined',
-            path: TestUtils.nameOf<RoleAddPermissionInput>('permissions')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(RoleAddPermissionSchema)
       }
     )
   })

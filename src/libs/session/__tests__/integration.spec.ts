@@ -2,7 +2,6 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/libs/session.md
  */
-import type { Redis } from 'ioredis'
 
 import type { ICacheAdapter } from '@/infra/cache'
 import type { ITokenAdapter } from '@/libs/token'
@@ -13,7 +12,7 @@ import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
 import type { ISessionAdapter } from '../adapter'
-import type { SessionUser } from '../service'
+import type { SessionUserInput } from '../service'
 import { SessionService } from '../service'
 
 describe(SessionService.name, () => {
@@ -27,11 +26,11 @@ describe(SessionService.name, () => {
     })
   )
 
-  let cache: ICacheAdapter<Redis>
+  let cache: ICacheAdapter
   let service: ISessionAdapter
 
-  const user: SessionUser = MockUtils.User()
-  const loadUser = TestUtils.mockResolvedValue<SessionUser>(user)
+  const user: SessionUserInput = MockUtils.User()
+  const loadUser = TestUtils.mockResolvedValue<SessionUserInput>(user)
   const sidOf = (accessToken: string) => token.decode<{ sid: string }>({ token: accessToken }).sid
 
   beforeAll(async () => {

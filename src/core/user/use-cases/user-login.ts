@@ -3,10 +3,10 @@
  */
 import { ISessionAdapter } from '@/libs/session'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { UserEntitySchema } from '../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../entity/user-password'
@@ -59,7 +59,9 @@ export class LoginUsecase implements IUsecase {
       })
     }
 
-    return this.args.session.start(user)
+    const session = await this.args.session.start(user)
+
+    return session
   }
 }
 

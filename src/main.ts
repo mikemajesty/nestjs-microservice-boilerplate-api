@@ -74,7 +74,9 @@ async function bootstrap() {
   app.enableShutdownHooks()
   app.enableVersioning({ type: VersioningType.URI })
 
-  initI18n('en-US')
+  const { locale } = initI18n('en-US')
+
+  loggerService.info({ message: `Zod locale: '${locale}' initialized` })
 
   const secret = app.get(ISecretsAdapter)
 
@@ -238,6 +240,7 @@ const setupRequestHooks = (fastify: FastifyInstance) => {
 
       reply.header(CORRELATION_ID_HEADER, requestContext.correlationId)
       reply.header(REQUEST_ID_HEADER, requestContext.requestId)
+      request.id = rawRequest[REQUEST_ID_HEADER]
 
       Locale.runRequest(request, () =>
         RequestContextStore.run(requestContext, () => {

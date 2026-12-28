@@ -4,8 +4,8 @@
 import { RoleNotFoundException } from '@/core/role/entity/role'
 import { ISessionAdapter } from '@/libs/session'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema, Schema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { UserEntity, UserNotFoundException } from '../entity/user'
 import { IUserRepository } from '../repository/user'

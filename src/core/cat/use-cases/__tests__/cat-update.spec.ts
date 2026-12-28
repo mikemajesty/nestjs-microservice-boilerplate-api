@@ -12,7 +12,7 @@ import { MockUtils, TestUtils } from '@/utils/test'
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
 import type { CatUpdateInput } from '../cat-update'
-import { CatUpdateUsecase } from '../cat-update'
+import { CatUpdateSchema, CatUpdateUsecase } from '../cat-update'
 
 describe(CatUpdateUsecase.name, () => {
   let usecase: ICatUpdate
@@ -41,12 +41,7 @@ describe(CatUpdateUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as CatUpdateInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<CatUpdateInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(CatUpdateSchema)
       }
     )
   })

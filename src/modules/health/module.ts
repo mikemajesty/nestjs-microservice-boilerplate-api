@@ -4,7 +4,6 @@
 import { Module } from '@nestjs/common'
 import { getConnectionToken } from '@nestjs/mongoose'
 import { getDataSourceToken } from '@nestjs/typeorm'
-import { Redis } from 'ioredis'
 import { Connection } from 'mongoose'
 import NodeCache from 'node-cache'
 import { DataSource } from 'typeorm'
@@ -30,22 +29,18 @@ import { HealthService } from './service'
       useFactory: async (
         connection: Connection,
         dataSource: DataSource,
-        redis: ICacheAdapter<Redis>,
+        redis: ICacheAdapter,
         logger: ILoggerAdapter,
         secrets: ISecretsAdapter,
         cache: IHealthCacheAdapter
       ) => {
-        const service = new HealthService({ logger, secrets })
-        service.postgres = dataSource
-        service.mongo = connection
-        service.redis = redis
-        service.cache = cache
+        const service = new HealthService({ logger, secrets, cache, mongo: connection, postgres: dataSource, redis })
         return service
       },
       inject: [
         getConnectionToken(MongoConnectionName.PRIMARY),
         getDataSourceToken(PostgresConnectionName.PRIMARY),
-        ICacheAdapter<Redis>,
+        ICacheAdapter,
         ILoggerAdapter,
         ISecretsAdapter,
         IHealthCacheAdapter

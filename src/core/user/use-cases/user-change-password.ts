@@ -3,9 +3,9 @@
  */
 import { ISessionAdapter } from '@/libs/session'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { ApiBadRequestException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { UserEntitySchema, UserNotFoundException } from '../entity/user'
 import { UserPasswordEntity } from '../entity/user-password'

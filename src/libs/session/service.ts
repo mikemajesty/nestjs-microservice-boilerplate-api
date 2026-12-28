@@ -1,7 +1,6 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/libs/session.md
  */
-import type { Redis } from 'ioredis'
 
 import type { UserEntity } from '@/core/user/entity/user'
 import type { ICacheAdapter } from '@/infra/cache'
@@ -42,7 +41,7 @@ return ${RotateResult.ROTATED}
 
 export type SessionServiceArgs = {
   readonly token: ITokenAdapter
-  readonly cache: ICacheAdapter<Redis>
+  readonly cache: ICacheAdapter
 }
 
 @WithErrorOperation()
@@ -52,7 +51,7 @@ export class SessionService implements ISessionAdapter {
     this.args = args
   }
 
-  async start(user: SessionUser): Promise<SessionStartOutput> {
+  async start(user: SessionUserInput): Promise<SessionStartOutput> {
     const sessionId = UUIDUtils.v4()
     const tokenId = UUIDUtils.v4()
 
@@ -122,7 +121,7 @@ export class SessionService implements ISessionAdapter {
   }
 }
 
-export type SessionUser = PickProperties<UserEntity, 'id' | 'email' | 'name'>
+export type SessionUserInput = PickProperties<UserEntity, 'id' | 'email' | 'name'>
 
 export type SessionTokens = { accessToken: string; refreshToken: string }
 
@@ -130,7 +129,7 @@ export type SessionStartOutput = SessionTokens
 
 export type SessionRotateInput = {
   refreshToken: string
-  loadUser: (userId: string) => Promise<SessionUser>
+  loadUser: (userId: string) => Promise<SessionUserInput>
 }
 
 export type SessionRotateOutput = SessionTokens
@@ -144,7 +143,7 @@ export type SessionRevokeOutput = void
 export type SessionRevokeAllOutput = void
 
 type SessionSignInput = {
-  user: SessionUser
+  user: SessionUserInput
   sessionId: string
   tokenId: string
 }

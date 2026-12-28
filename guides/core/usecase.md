@@ -211,7 +211,7 @@ import { CreatedModel } from '@/infra/repository'
 import { ValidateSchema } from '@/utils/decorators'
 import { UUIDUtils } from '@/utils/uuid'
 import { ApiTrancingInput } from '@/utils/request'
-import { IUsecase } from '@/utils/usecase'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 
 // 2️⃣ Internal imports (same domain)

@@ -44,12 +44,7 @@ describe(RoleDeleteUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleDeleteInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<RoleDeleteInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(RoleDeleteSchema)
       }
     )
   })

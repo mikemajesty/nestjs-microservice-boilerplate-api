@@ -9,6 +9,7 @@ In this codebase, we treat **all interfaces as Adapters** — not in the classic
 > **Adapter = Abstraction with a contract adapted to be consumed**
 
 In traditional Hexagonal Architecture, you have:
+
 - **Ports** — Interfaces defined by the core
 - **Adapters** — Implementations that connect to external systems
 
@@ -27,11 +28,11 @@ Adapter (implementation)      (bound in Module)
 
 ## Location & Naming Conventions
 
-| Convention | Pattern | Example |
-|------------|---------|---------|
-| **Folder** | `src/modules/{domain}/` | `src/modules/cat/` |
-| **File** | `adapter.ts` | `adapter.ts` |
-| **Class** | `I{Domain}{Action}Adapter` | `ICatCreateAdapter` |
+| Convention | Pattern                    | Example             |
+| ---------- | -------------------------- | ------------------- |
+| **Folder** | `src/modules/{domain}/`    | `src/modules/cat/`  |
+| **File**   | `adapter.ts`               | `adapter.ts`        |
+| **Class**  | `I{Domain}{Action}Adapter` | `ICatCreateAdapter` |
 
 ---
 
@@ -40,7 +41,7 @@ Adapter (implementation)      (bound in Module)
 ```typescript
 import { CatCreateInput, CatCreateOutput } from '@/core/cat/use-cases/cat-create'
 import { ApiTrancingInput } from '@/utils/request'
-import { IUsecase } from '@/utils/usecase'
+import { IUsecase } from '@/utils/domain/usecase'
 
 export abstract class ICatCreateAdapter implements IUsecase {
   abstract execute(input: CatCreateInput, trace: ApiTrancingInput): Promise<CatCreateOutput>
@@ -81,12 +82,14 @@ export abstract class ICatCreateAdapter implements IUsecase {
 ```
 
 **With abstract class:**
+
 - The class exists at runtime as a constructor function
 - NestJS can use it directly as a provider token
 - Full type safety — no magic strings
 - IDE autocomplete and refactoring work correctly
 
 **With interface + string token:**
+
 - Have to remember exact string names
 - No compile-time checking if string matches
 - Refactoring doesn't update strings automatically
@@ -113,6 +116,7 @@ export abstract class ICatCreateAdapter implements IUsecase {
 ```
 
 This ensures:
+
 - **Type consistency** between adapter, use case, and controller
 - **Single source of truth** — types live in the use case
 - **Compile-time safety** — mismatches are caught immediately
@@ -128,7 +132,7 @@ import { CatGetByIdInput, CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-
 import { CatListInput, CatListOutput } from '@/core/cat/use-cases/cat-list'
 import { CatUpdateInput, CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
 import { ApiTrancingInput } from '@/utils/request'
-import { IUsecase } from '@/utils/usecase'
+import { IUsecase } from '@/utils/domain/usecase'
 
 export abstract class ICatCreateAdapter implements IUsecase {
   abstract execute(input: CatCreateInput, trace: ApiTrancingInput): Promise<CatCreateOutput>

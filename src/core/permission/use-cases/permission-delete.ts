@@ -3,8 +3,8 @@
  */
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { PermissionEntity, PermissionEntitySchema, PermissionNotFoundException } from '../entity/permission'
 

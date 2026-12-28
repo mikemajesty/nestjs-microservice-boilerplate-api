@@ -933,7 +933,7 @@ export class CatCreateUsecase {
 }
 
 // ✅ CORRECT - Implements IUsecase
-import { IUsecase } from '@/utils/usecase'
+import { IUsecase } from '@/utils/domain/usecase'
 
 export class CatCreateUsecase implements IUsecase {
   constructor(private readonly catRepository: ICatRepository) {}
@@ -1067,7 +1067,7 @@ export class GetExternalDataUseCase {
 
 // ✅ CORRECT - Use abstraction
 import { IHttpAdapter } from '@/infra/http/adapter'
-import { IUsecase } from '@/utils/usecase'
+import { IUsecase } from '@/utils/domain/usecase'
 
 export class GetExternalDataUseCase implements IUsecase {
   constructor(private readonly http: IHttpAdapter) {}
@@ -1109,7 +1109,7 @@ export const CollectionUtil = {
 
 // Then in Use Case
 import { CollectionUtil } from '@/utils/collection'
-import { IUsecase } from '@/utils/usecase'
+import { IUsecase } from '@/utils/domain/usecase'
 
 export class MyUseCase implements IUsecase {
   execute(data: Product[]): Record<string, Product[]> {

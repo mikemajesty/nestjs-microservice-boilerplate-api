@@ -22,16 +22,7 @@ export class RequestContextStore {
   }
 
   static getCurrent(): RequestContext {
-    return (
-      RequestContextStore.storage.getCurrent() ??
-      ({
-        correlationId: null,
-        authorization: undefined,
-        requestId: undefined,
-        spanId: undefined,
-        traceId: undefined
-      } as RequestContext)
-    )
+    return RequestContextStore.storage.getCurrent() ?? ({} as RequestContext)
   }
 }
 

@@ -20,7 +20,7 @@ import { MockUtils, TestUtils } from '@/utils/test'
 import { ResetPasswordEntity, ResetPasswordEntitySchema } from '../../entity/reset-password'
 import { IResetPasswordRepository } from '../../repository/reset-password'
 import type { ResetPasswordSendEmailInput } from '../reset-password-send-email'
-import { ResetPasswordSendEmailUsecase } from '../reset-password-send-email'
+import { ResetPasswordSendEmailSchema, ResetPasswordSendEmailUsecase } from '../reset-password-send-email'
 
 describe(ResetPasswordSendEmailUsecase.name, () => {
   let usecase: ISendEmailResetPassword
@@ -79,12 +79,7 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as ResetPasswordSendEmailInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<ResetPasswordSendEmailInput>('email')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(ResetPasswordSendEmailSchema)
       }
     )
   })

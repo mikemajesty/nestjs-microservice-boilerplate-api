@@ -9,9 +9,9 @@ import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/ev
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { ApiBadRequestException, ApiUnauthorizedException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { IResetPasswordRepository } from '../repository/reset-password'
 import { RESET_PASSWORD_TOKEN_PURPOSE } from './reset-password-send-email'

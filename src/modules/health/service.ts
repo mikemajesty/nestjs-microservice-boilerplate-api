@@ -3,7 +3,6 @@ import type { PerformanceEntry } from 'node:perf_hooks'
 import { constants, monitorEventLoopDelay, performance, PerformanceObserver } from 'node:perf_hooks'
 
 import type { OnModuleDestroy } from '@nestjs/common'
-import type { Redis } from 'ioredis'
 import type { Connection, mongo } from 'mongoose'
 import { ConnectionStates } from 'mongoose'
 import os from 'os'
@@ -12,11 +11,12 @@ import type { DataSource } from 'typeorm'
 import v8 from 'v8'
 
 import type { ICacheAdapter } from '@/infra/cache'
-import type { ILoggerAdapter } from '@/infra/logger'
+import type { ILoggerAdapter, LogMessageOptions } from '@/infra/logger'
 import type { ISecretsAdapter } from '@/infra/secrets'
 import { ByteSize } from '@/utils/byte-size'
 import { ApiInternalServerException } from '@/utils/exception'
 import { SingleFlight } from '@/utils/single-flight'
+import type { OmitProperties } from '@/utils/types'
 
 import { version } from '../../../package.json'
 import type { IHealthAdapter, IHealthCacheAdapter } from './interfaces'
@@ -53,17 +53,16 @@ const DEPENDENCIES_CACHE_TTL_SECONDS = 2
 const METRICS_CACHE_TTL_SECONDS = 5
 
 export type HealthServiceArgs = {
+  readonly mongo: Connection
+  readonly postgres: DataSource
+  readonly redis: ICacheAdapter
   readonly logger: ILoggerAdapter
   readonly secrets: ISecretsAdapter
+  readonly cache: IHealthCacheAdapter
 }
 
 export class HealthService implements IHealthAdapter, OnModuleDestroy {
   private readonly args: HealthServiceArgs
-
-  postgres!: DataSource
-  mongo!: Connection
-  redis!: ICacheAdapter<Redis>
-  cache!: IHealthCacheAdapter
 
   private readonly singleFlight = new SingleFlight()
 
@@ -119,22 +118,25 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     return this.runCheck('checkMongo', async () => {
       const db = this.connectedMongoDb()
 
-      if (!db) return false
+      if (!db) {
+        this.logWarn({ message: `mongo is not connected` })
+        return false
+      }
 
-      await db.command({ ping: 1 }, { timeoutMS: CHECK_TIMEOUT_MS })
+      await db.command({ ping: 1, maxTimeMS: CHECK_TIMEOUT_MS })
       return true
     })
   }
 
   checkPostgres(): Promise<DependencyCheck> {
     return this.runCheck('checkPostgres', async () => {
-      const result = await this.postgres.query('SELECT 1')
+      const result = await this.queryPostgres('SELECT 1')
       return result.length > 0
     })
   }
 
   checkRedis(): Promise<DependencyCheck> {
-    return this.runCheck('checkRedis', async () => (await this.redis.ping()) === 'PONG')
+    return this.runCheck('checkRedis', async () => (await this.args.redis.ping()) === 'PONG')
   }
 
   getMemory(): MemoryOutput {
@@ -242,9 +244,8 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     return new Promise((resolve) => {
       server.getConnections((error, count) => {
         if (error) {
-          this.args.logger.warn({
-            message: 'Unable to collect HTTP connection count',
-            metadata: { operation: this.constructor.name, error: error.message }
+          this.logWarn({
+            message: `Unable to collect HTTP connection count: ${error.message}`
           })
           resolve(null)
           return
@@ -262,7 +263,10 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     }
 
     try {
-      const status = await this.withTimeout(db.command({ serverStatus: 1 }), 'Mongo serverStatus')
+      const status = await this.withTimeout(
+        db.command({ serverStatus: 1, maxTimeMS: CHECK_TIMEOUT_MS }),
+        'Mongo serverStatus'
+      )
       return this.toMongoServerStatus(status)
     } catch (error) {
       this.logError(error, `getMongoServerStatus`)
@@ -273,7 +277,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
   async getPostgresConnections(): Promise<PostgresConnectionOutput | null> {
     try {
       const [connections] = await this.withTimeout(
-        this.postgres.query(`
+        this.queryPostgres(`
           SELECT
             COUNT(*) FILTER (
               WHERE backend_type = 'client backend' AND datname = current_database()
@@ -306,7 +310,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
   async getPostgresDatabaseSize(): Promise<string | null> {
     try {
       const [result] = await this.withTimeout(
-        this.postgres.query(`SELECT pg_database_size(current_database())::text AS "databaseSizeBytes"`),
+        this.queryPostgres(`SELECT pg_database_size(current_database())::text AS "databaseSizeBytes"`),
         'Postgres database size'
       )
       return String(result.databaseSizeBytes)
@@ -318,7 +322,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
   async getRedisInfo(): Promise<RedisInfoOutput | null> {
     try {
-      const raw = await this.withTimeout(this.redis.client.info(), 'Redis INFO')
+      const raw = await this.withTimeout(this.args.redis.client.info(), 'Redis INFO')
       const info = new Map(
         raw
           .split(/\r?\n/)
@@ -343,9 +347,18 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     }
   }
 
+  // SET LOCAL only lasts for this transaction: Postgres cancels a slow health query
+  // without changing the timeout of the rest of the application.
+  private queryPostgres(sql: string) {
+    return this.args.postgres.transaction(async (manager) => {
+      await manager.query(`SET LOCAL statement_timeout = ${CHECK_TIMEOUT_MS}`)
+      return manager.query(sql)
+    })
+  }
+
   private connectedMongoDb(): mongo.Db | undefined {
-    const connected = this.mongo.readyState === ConnectionStates.connected
-    return connected ? this.mongo.db : undefined
+    const connected = this.args.mongo.readyState === ConnectionStates.connected
+    return connected ? this.args.mongo.db : undefined
   }
 
   private toMongoServerStatus(status: mongo.Document): MongoServerStatusOutput {
@@ -371,9 +384,8 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
   private warnMissingWiredTigerCache(): void {
     if (this.args.secrets.IS_DOCUMENTDB) return
 
-    this.args.logger.warn({
-      message: 'WiredTiger cache not available - check MongoDB version/config',
-      metadata: { operation: this.constructor.name }
+    this.logWarn({
+      message: 'WiredTiger cache not available - check MongoDB version/config'
     })
   }
 
@@ -387,9 +399,8 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     const status = thresholds.find((t) => percentage < t.limit)?.status ?? 'overloaded 🔴'
 
     if (status !== 'healthy 🟢') {
-      this.args.logger.warn({
-        message: `Host CPU ${status} - Load: ${load.toFixed(2)}, CPUs: ${cpus}, Usage: ${percentage.toFixed(1)}%`,
-        metadata: { operation: this.constructor.name }
+      this.logWarn({
+        message: `Host CPU ${status} - Load: ${load.toFixed(2)}, CPUs: ${cpus}, Usage: ${percentage.toFixed(1)}%`
       })
     }
 
@@ -467,22 +478,31 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
   // Cache hit: answer from memory. Miss: concurrent callers share one operation, then the result is stored.
   // Stored as JSON, so every caller gets its own copy and cannot mutate what others receive.
+  // The cache is optional: if it fails, the data is still collected.
   private async cached<T>({ key, ttlSeconds, operation }: HealthCachedInput<T>): Promise<T> {
-    const hit = await this.cache.get(key)
+    try {
+      const hit = await this.args.cache.get(key)
 
-    if (hit) {
-      return JSON.parse(hit) as T
+      if (hit) {
+        return JSON.parse(hit) as T
+      }
+    } catch (error) {
+      this.logError(error, `cached.get`)
     }
 
     return this.singleFlight.run({
       key,
       operation: async () => {
         const value = await operation()
-        await this.cache.set({
-          key,
-          value: JSON.stringify(value),
-          config: { ttlSeconds }
-        })
+        try {
+          await this.args.cache.set({
+            key,
+            value: JSON.stringify(value),
+            config: { ttlSeconds }
+          })
+        } catch (error) {
+          this.logError(error, `cached.set`)
+        }
         return value
       }
     })
@@ -498,6 +518,13 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     )
   }
 
+  private logWarn(log: OmitProperties<LogMessageOptions, `metadata`>): void {
+    this.args.logger.warn({
+      message: log.message,
+      metadata: { operation: this.constructor.name }
+    })
+  }
+
   private static emptyGc(): GcOutput {
     return { count: 0, minor: 0, major: 0, totalPauseMs: 0, maxPauseMs: 0 }
   }
@@ -507,9 +534,8 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
     if (!isHigh) return
 
-    this.args.logger.warn({
-      message: `⚠️ High memory usage - heap: ${heapPercent}%, container: ${rssPercent ?? 'n/a'}%`,
-      metadata: { operation: this.constructor.name }
+    this.logWarn({
+      message: `⚠️ High memory usage - heap: ${heapPercent}%, container: ${rssPercent ?? 'n/a'}%`
     })
   }
 }

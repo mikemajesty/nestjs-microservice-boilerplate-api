@@ -15,7 +15,7 @@ async createCat(@Req() { body }: ApiRequest) {
 }
 
 // ❌ RISKY: Role-only authorization (too broad)
-@Roles('admin', 'user') 
+@Roles('admin', 'user')
 @Post('cats')
 async createCat(@Req() { body }: ApiRequest) {
   // All users can create cats - no granular control
@@ -75,7 +75,7 @@ From migrations, the system defines these permissions:
 // User permissions
 const userPermissions = [
   'cat:create',
-  'cat:update', 
+  'cat:update',
   'cat:getbyid',
   'cat:list',
   'cat:delete',
@@ -88,12 +88,13 @@ const userPermissions = [
   'user:delete'
 ]
 
-// Backoffice permissions  
+// Backoffice permissions
 const backofficePermissions = [
   'permission:create',
   'permission:update',
   'permission:getbyid',
-  'permission:list', 
+  'permission:list',
+  `health:metrics`,
   'permission:delete',
   'role:create',
   'role:update',
@@ -147,6 +148,7 @@ export class CatController {
 ### **1. Permission Guard Implementation**
 
 The decorator requires a **PermissionGuard** that:
+
 - Extracts user permissions from JWT/session
 - Compares required permission with user permissions
 - Allows/denies access based on permission match
@@ -154,8 +156,9 @@ The decorator requires a **PermissionGuard** that:
 ### **2. Database Schema Setup**
 
 Required tables from migrations:
+
 - **permissions** table with predefined permissions
-- **roles** table defining available roles  
+- **roles** table defining available roles
 - **users_roles** junction table for user-role mapping
 - **permissions_roles** junction table for role-permission mapping
 
@@ -176,11 +179,13 @@ The permission system works through roles: **User → Role → Permission**
 ```
 
 **TypeORM Relationships:**
+
 - `UserSchema.roles` → `@ManyToMany(() => RoleSchema)` via `users_roles` table
-- `RoleSchema.permissions` → `@ManyToMany(() => PermissionSchema)` via `permissions_roles` table  
+- `RoleSchema.permissions` → `@ManyToMany(() => PermissionSchema)` via `permissions_roles` table
 - Both relationships use `eager: true` for automatic loading
 
 **Authorization Flow:**
+
 1. Request arrives with `@Permission('cat:create')`
 2. Extract user from JWT token
 3. Get user's roles via `users_roles` junction (eager loaded)
@@ -191,6 +196,7 @@ The permission system works through roles: **User → Role → Permission**
 ### **3. Authentication Prerequisites**
 
 User must be authenticated with:
+
 - Valid JWT token containing user ID
 - User roles loaded and available in request context
 - Role-to-permission resolution to determine user permissions
@@ -198,21 +204,25 @@ User must be authenticated with:
 ## Security Benefits
 
 ### **🔒 Granular Access Control**
+
 - **Resource-specific permissions** instead of broad roles
 - **Action-level security** (create vs read vs delete)
 - **Principle of least privilege** enforcement
 
 ### **🛡️ Standardized Permission Format**
+
 - **Consistent naming convention** across entire application
 - **Auto-validation** prevents malformed permissions
 - **Case-insensitive** handling reduces errors
 
 ### **⚡ Performance Optimized**
+
 - **Metadata-based** implementation using NestJS SetMetadata
 - **Guard-level checking** prevents unnecessary route execution
 - **Cached permission resolution** for authenticated users
 
 ### **🔧 Maintainable Security**
+
 - **Centralized permission definitions** in migrations
 - **Clear permission hierarchy** with resource:action pattern
 - **Easy permission auditing** and management

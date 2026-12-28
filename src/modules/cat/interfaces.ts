@@ -6,7 +6,7 @@ import type { CatDeleteInput, CatDeleteOutput } from '@/core/cat/use-cases/cat-d
 import type { CatGetByIdInput, CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
 import type { CatListInput, CatListOutput } from '@/core/cat/use-cases/cat-list'
 import type { CatUpdateInput, CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
-import type { IUsecase } from '@/utils/usecase'
+import type { IUsecase } from '@/utils/domain/usecase'
 
 export abstract class ICatCreate implements IUsecase {
   abstract execute(input: CatCreateInput): Promise<CatCreateOutput>

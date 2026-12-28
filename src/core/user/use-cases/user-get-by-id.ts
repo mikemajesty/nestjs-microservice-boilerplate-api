@@ -2,8 +2,8 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { UserEntity, UserEntitySchema, UserNotFoundException } from '../entity/user'
 import { IUserRepository } from '../repository/user'

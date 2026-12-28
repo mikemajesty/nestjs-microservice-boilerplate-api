@@ -2,11 +2,11 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { PaginationInput, PaginationOutput, PaginationSchema } from '@/utils/pagination'
 import { Schema } from '@/utils/schema'
 import { SearchSchema } from '@/utils/search'
 import { SortSchema } from '@/utils/sort'
-import { IUsecase } from '@/utils/usecase'
 
 import { UserEntity } from '../entity/user'
 import { IUserRepository } from '../repository/user'

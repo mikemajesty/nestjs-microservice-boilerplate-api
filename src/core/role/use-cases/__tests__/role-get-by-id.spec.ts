@@ -39,12 +39,7 @@ describe(RoleGetByIdUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleGetByIdInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<RoleGetByIdInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(RoleGetByIdSchema)
       }
     )
   })

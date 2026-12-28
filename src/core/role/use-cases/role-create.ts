@@ -4,8 +4,8 @@
 import { ILoggerAdapter } from '@/infra/logger'
 import { CreatedModel } from '@/infra/repository'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { IRoleRepository } from '../repository/role'

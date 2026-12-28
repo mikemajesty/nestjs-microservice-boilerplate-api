@@ -6,7 +6,7 @@
       "import { InferSchema } from '@/utils/schema';",
       "$1",
       "import { ValidateSchema } from '@/utils/decorators';",
-      "import { IUsecase } from '@/utils/usecase';",
+      "import { IUsecase } from '@/utils/domain/usecase';",
       "$2",
       "import { ${TM_FILENAME/(^.*?(?=-))(.*)/${1:/capitalize}${1:+EntitySchema}/g} } from '../entity/${TM_FILENAME/((?=-).*)//}';",
       "$2",

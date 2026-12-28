@@ -18,9 +18,9 @@ describe(DistributedLockService.name, () => {
     overrides: { key: 'job:1', ttlSeconds: 30 }
   })
 
-  let service: IDistributedLockAdapter
-
   let args: DistributedLockServiceArgs
+
+  let service: IDistributedLockAdapter
 
   const getAcquireCall = () => TestUtils.getMockCalls(args.cache.client, `eval`).first()
 
@@ -42,16 +42,7 @@ describe(DistributedLockService.name, () => {
     await TestUtils.expectZodError(
       () => service.tryAcquireLock({} as DistributedLockTryAcquireLockInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<DistributedLockTryAcquireLockInput>('key')
-          },
-          {
-            message: 'Invalid input: expected number, received undefined',
-            path: TestUtils.nameOf<DistributedLockTryAcquireLockInput>('ttlSeconds')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(DistributedLockTryAcquireLockSchema)
       }
     )
   })

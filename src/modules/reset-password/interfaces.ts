@@ -9,7 +9,7 @@ import type {
   ResetPasswordSendEmailInput,
   ResetPasswordSendEmailOutput
 } from '@/core/reset-password/use-cases/reset-password-send-email'
-import type { IUsecase } from '@/utils/usecase'
+import type { IUsecase } from '@/utils/domain/usecase'
 
 export abstract class ISendEmailResetPassword implements IUsecase {
   abstract execute(input: ResetPasswordSendEmailInput): Promise<ResetPasswordSendEmailOutput>

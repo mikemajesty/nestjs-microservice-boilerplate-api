@@ -4,8 +4,10 @@
  */
 import type { AnyType } from '@/utils/types'
 
+import { Redis } from 'ioredis'
 import type { CacheRedisKeyArgument } from './redis/types'
 import type {
+  CacheClient,
   CacheConnectConfigInput,
   CacheEvalInput,
   CacheKeyArgument,
@@ -16,7 +18,7 @@ import type {
   CacheValueArgument
 } from './types'
 
-export abstract class ICacheAdapter<T = AnyType> {
+export abstract class ICacheAdapter<T extends CacheClient = Redis> {
   client!: T
 
   /** Checks provider health and returns its status. */

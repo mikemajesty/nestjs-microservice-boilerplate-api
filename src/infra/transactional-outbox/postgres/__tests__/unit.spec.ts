@@ -85,16 +85,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     await TestUtils.expectZodError(
       () => repository.claimPending({} as OutboxClaimInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected number, received undefined',
-            path: TestUtils.nameOf<OutboxClaimInput>('limit')
-          },
-          {
-            message: 'Invalid input: expected number, received undefined',
-            path: TestUtils.nameOf<OutboxClaimInput>('leaseSeconds')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(OutboxClaimSchema)
       }
     )
     expect(sql).not.toHaveBeenCalled()

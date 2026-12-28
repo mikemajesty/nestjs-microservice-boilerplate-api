@@ -8,12 +8,13 @@ import { ApiBadRequestException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
+import NodeCache from 'node-cache'
 import type { ICacheAdapter } from '../../adapter'
 import { CacheMemoryService } from '../service'
 import { CacheMemoryConnectConfigSchema, CacheMemorySetConfigSchema, CacheMemorySetSchema } from '../types'
 
 describe(CacheMemoryService.name, () => {
-  let service: ICacheAdapter
+  let service: ICacheAdapter<NodeCache>
 
   beforeEach(() => {
     service = new CacheMemoryService(MockUtils.MockArgs(CacheMemoryService))

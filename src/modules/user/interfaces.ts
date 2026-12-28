@@ -7,8 +7,8 @@ import type { UserDeleteInput, UserDeleteOutput } from '@/core/user/use-cases/us
 import type { UserGetByIdInput, UserGetByIdOutput } from '@/core/user/use-cases/user-get-by-id'
 import type { UserListInput, UserListOutput } from '@/core/user/use-cases/user-list'
 import type { UserUpdateInput, UserUpdateOutput } from '@/core/user/use-cases/user-update'
+import type { IUsecase } from '@/utils/domain/usecase'
 import type { ApiTracingInput } from '@/utils/request'
-import type { IUsecase } from '@/utils/usecase'
 
 export abstract class IUserCreate implements IUsecase {
   abstract execute(input: UserCreateInput, trace: ApiTracingInput): Promise<UserCreateOutput>

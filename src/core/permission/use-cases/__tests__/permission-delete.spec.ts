@@ -40,12 +40,7 @@ describe(PermissionDeleteUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionDeleteInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<PermissionDeleteInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(PermissionDeleteSchema)
       }
     )
   })

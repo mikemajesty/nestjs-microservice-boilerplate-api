@@ -23,7 +23,7 @@ import { PasswordFixture } from '@/utils/test/e2e'
 import { ResetPasswordEntity } from '../../entity/reset-password'
 import { IResetPasswordRepository } from '../../repository/reset-password'
 import type { ResetPasswordConfirmInput, ResetPasswordConfirmVerify } from '../reset-password-confirm'
-import { ResetPasswordConfirmUsecase } from '../reset-password-confirm'
+import { ResetPasswordConfirmSchema, ResetPasswordConfirmUsecase } from '../reset-password-confirm'
 import { RESET_PASSWORD_TOKEN_PURPOSE } from '../reset-password-send-email'
 
 describe(ResetPasswordConfirmUsecase.name, () => {
@@ -88,20 +88,7 @@ describe(ResetPasswordConfirmUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as ResetPasswordConfirmInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<ResetPasswordConfirmInput>('token')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<ResetPasswordConfirmInput>('password')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<ResetPasswordConfirmInput>('confirmPassword')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(ResetPasswordConfirmSchema)
       }
     )
   })

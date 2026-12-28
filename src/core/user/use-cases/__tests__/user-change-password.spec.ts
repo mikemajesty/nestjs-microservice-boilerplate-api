@@ -49,24 +49,7 @@ describe(UserChangePasswordUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as UserChangePasswordInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserChangePasswordInput>('id')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserChangePasswordInput>('password')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserChangePasswordInput>('newPassword')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserChangePasswordInput>('confirmPassword')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(UserChangePasswordSchema)
       }
     )
   })

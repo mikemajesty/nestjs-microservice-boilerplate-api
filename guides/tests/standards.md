@@ -491,7 +491,7 @@ crosses the service boundary is replaced.
 ```typescript
 describe(UserController.name, () => {
   let app: INestApplication
-  let redisService: ICacheAdapter<Redis>
+  let redisService: ICacheAdapter
   let userRepository: IUserRepository
 
   const redisContainer = new TestRedisContainer()

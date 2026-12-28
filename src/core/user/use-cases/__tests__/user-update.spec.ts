@@ -56,12 +56,7 @@ describe(UserUpdateUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as UserUpdateInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserUpdateInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(UserUpdateSchema)
       }
     )
   })

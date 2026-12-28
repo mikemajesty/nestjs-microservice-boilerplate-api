@@ -16,7 +16,7 @@ import { UserEntity, UserEntitySchema, UserNotFoundException } from '../../entit
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
 import type { RefreshTokenInput, RefreshTokenOutput } from '../user-refresh-token'
-import { RefreshTokenUsecase } from '../user-refresh-token'
+import { RefreshTokenSchema, RefreshTokenUsecase } from '../user-refresh-token'
 
 describe(RefreshTokenUsecase.name, () => {
   let usecase: IRefreshToken
@@ -54,12 +54,7 @@ describe(RefreshTokenUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RefreshTokenInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<RefreshTokenInput>('refreshToken')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(RefreshTokenSchema)
       }
     )
   })

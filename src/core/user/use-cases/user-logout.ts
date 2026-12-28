@@ -2,8 +2,8 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import type { ISessionAdapter } from '@/libs/session'
+import type { IUsecase } from '@/utils/domain/usecase'
 import type { UserRequest } from '@/utils/request'
-import type { IUsecase } from '@/utils/usecase'
 
 export type LogoutUsecaseArgs = {
   readonly session: ISessionAdapter

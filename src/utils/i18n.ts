@@ -1,8 +1,5 @@
-import { blue, gray, green } from 'colorette'
 import { z } from 'zod'
 
-import { name } from '../../package.json'
-import { DateUtils } from './date'
 import type { SupportedLocale } from './locale'
 import { Locale } from './locale'
 
@@ -16,11 +13,8 @@ const requestLocaleError: z.core.$ZodErrorMap = (issue) => {
   return zodLocaleErrors[Locale.getCurrent()](issue)
 }
 
-export const initI18n = (defaultLocale: SupportedLocale = 'en-US') => {
+export const initI18n = (defaultLocale: SupportedLocale = 'en-US'): { locale: string } => {
   Locale.setDefault(defaultLocale)
   z.config({ localeError: requestLocaleError })
-  // eslint-disable-next-line no-console
-  console.log(
-    `${gray('TRACE')} [${DateUtils.currentDate().toISOString()}]: [${blue(name)}] ${green(`i18n initialized with ${defaultLocale}`)}`
-  )
+  return { locale: defaultLocale }
 }

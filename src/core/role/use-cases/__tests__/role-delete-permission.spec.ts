@@ -53,16 +53,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleDeletePermissionInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<RoleDeletePermissionInput>('id')
-          },
-          {
-            message: 'Invalid input: expected array, received undefined',
-            path: TestUtils.nameOf<RoleDeletePermissionInput>('permissions')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(RoleDeletePermissionSchema)
       }
     )
   })

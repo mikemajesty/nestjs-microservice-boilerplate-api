@@ -1,3 +1,4 @@
+export * from './auth'
 export * from './containers'
 export * from './fixtures/adpater'
 export * from './fixtures/database-fixture'
@@ -8,4 +9,3 @@ export * from './fixtures/role'
 export * from './fixtures/user'
 export * from './fixtures/utils'
 export * from './utils'
-

@@ -3,21 +3,16 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import type { INestApplication } from '@nestjs/common'
 import { getConnectionToken } from '@nestjs/mongoose'
-import { Test } from '@nestjs/testing'
-import request from 'supertest'
 
 import { ICacheAdapter } from '@/infra/cache'
-import type { CacheMemoryService } from '@/infra/cache/memory/service'
 import { MongoConnectionName } from '@/infra/database'
 import { MongoDatabaseModule } from '@/infra/database/mongo'
 import { ILoggerAdapter } from '@/infra/logger'
-import { ISecretsAdapter } from '@/infra/secrets'
 import { EnvEnum } from '@/infra/secrets/types'
-import { GuardsModule } from '@/middlewares/guards/module'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
-import { TestEnd2EndUtils, TestMongoContainer, TestPostgresContainer, TestRedisContainer } from '@/utils/test/e2e'
+import type { AuthTestApp } from '@/utils/test/e2e'
+import { AuthTestContext, TestMongoContainer } from '@/utils/test/e2e'
 
 import { HealthController } from '../controller'
 import { IHealthAdapter, IHealthCacheAdapter } from '../interfaces'
@@ -26,91 +21,134 @@ import type { HealthService } from '../service'
 import { HealthStatus } from '../types'
 
 describe(HealthController.name, () => {
-  let app: INestApplication
-  let service: HealthService
-  let healthCache: CacheMemoryService
+  let context: AuthTestApp
 
+  let cache: IHealthCacheAdapter
+  let redis: ICacheAdapter
+
+  const auth = new AuthTestContext()
   const mongoContainer = new TestMongoContainer()
-  const postgresContainer = new TestPostgresContainer()
-  const redisContainer = new TestRedisContainer()
 
   beforeAll(async () => {
-    await Promise.all([mongoContainer.start(), redisContainer.start(), postgresContainer.start()])
+    await Promise.all([auth.start(), mongoContainer.start()])
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [HealthModule, MongoDatabaseModule, GuardsModule]
+    context = await auth.createApp({
+      imports: [HealthModule, MongoDatabaseModule],
+      configure: (builder) =>
+        builder
+          .overrideProvider(getConnectionToken(MongoConnectionName.PRIMARY))
+          .useValue(mongoContainer.getConnection())
+          .overrideProvider(ILoggerAdapter)
+          .useValue(MockInfraUtils.Logger()),
+      excludeDefaultOverrides: []
     })
-      .overrideProvider(getConnectionToken(MongoConnectionName.PRIMARY))
-      .useValue(mongoContainer.getConnection())
-      .overrideProvider(ICacheAdapter)
-      .useValue(redisContainer.getCache())
-      .overrideProvider(ISecretsAdapter)
-      .useValue({
-        ENV: EnvEnum.TEST,
-        IS_DOCUMENTDB: false,
-        IS_LOCAL: false,
-        IS_PRODUCTION: false,
-        MONGO: { MONGO_URL: mongoContainer.getContainer().getConnectionString() },
-        POSTGRES: { POSTGRES_URL: postgresContainer.getContainer().getConnectionUri() },
-        REDIS_URL: redisContainer.getContainer().getConnectionUrl()
-      })
-      .overrideProvider(ILoggerAdapter)
-      .useValue(MockInfraUtils.Logger())
-      .compile()
-
-    app = await TestEnd2EndUtils.createApp(moduleRef)
-    service = moduleRef.get(IHealthAdapter) as HealthService
-    healthCache = moduleRef.get(IHealthCacheAdapter) as CacheMemoryService
+    redis = context.module.get(ICacheAdapter)
+    cache = context.module.get(IHealthCacheAdapter)
   })
 
-  beforeEach(() => {
-    healthCache.client.flushAll()
+  beforeEach(async () => {
+    await auth.up(context.module)
+    cache.client.flushAll()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     TestUtils.restoreMocks()
+    await auth.down()
   })
 
   afterAll(async () => {
-    await app?.close()
+    await context?.app?.close()
     await mongoContainer.close()
-    await redisContainer.close()
-    await postgresContainer.close()
+    await auth.close()
+  })
+
+  describe('failures', () => {
+    const fail = () => {
+      throw TestUtils.thirdPartyError('cache unavailable')
+    }
+
+    it('/GET /health/ready when redis is down, should answer 503', async () => {
+      TestUtils.spyOn(redis, 'ping').mockRejectedValue(TestUtils.thirdPartyError('redis unavailable'))
+
+      await context.request.public(`get`, '/health/ready').expect(503)
+    })
+
+    it('/GET /health/ready when the health cache fails, should still check the dependencies', async () => {
+      const get = TestUtils.spyOn(cache, 'get').mockImplementation(fail)
+      const set = TestUtils.spyOn(cache, 'set').mockImplementation(fail)
+
+      const response = await context.request.public(`get`, '/health/ready').expect(200)
+
+      expect(response.body.status).toBe(HealthStatus.UP)
+      expect(get).toHaveBeenCalled()
+      expect(set).toHaveBeenCalled()
+    })
+
+    it('when redis ping rejects, should report only redis as DOWN', async () => {
+      const healthService = context.module.get(IHealthAdapter)
+      TestUtils.spyOn(redis, 'ping').mockRejectedValue(TestUtils.thirdPartyError('redis unavailable'))
+
+      const { dependencies } = await healthService.checkDependencies()
+
+      expect(dependencies.redis.status).toBe(HealthStatus.DOWN)
+      expect(dependencies.postgres.status).toBe(HealthStatus.UP)
+      expect(dependencies.mongo.status).toBe(HealthStatus.UP)
+    })
+
+    it('when redis ping never answers, should report it as DOWN after the check timeout', async () => {
+      const healthService: HealthService = context.module.get(IHealthAdapter)
+      TestUtils.spyOn(redis, 'ping').mockImplementation(() => new Promise<never>(() => undefined))
+
+      const { dependencies } = await healthService.checkDependencies()
+
+      expect(dependencies.redis.status).toBe(HealthStatus.DOWN)
+      expect(dependencies.redis.latencyMs).toBeGreaterThanOrEqual(1_900)
+    })
+
+    it('when a health query is too slow, postgres should cancel it', async () => {
+      const healthService: HealthService = context.module.get(IHealthAdapter)
+      await expect(healthService['queryPostgres']('SELECT pg_sleep(3)')).rejects.toThrow('statement timeout')
+    })
   })
 
   describe('micro-cache', () => {
-    const http = () => request(app.getHttpServer())
-
     it('/GET /health/metrics twice within the TTL should reuse the same collection', async () => {
-      const first = await http().get('/health/metrics').expect(200)
-      const second = await http().get('/health/metrics').expect(200)
+      const first = await context.request.authenticated('get', '/health/metrics').expect(200)
+      const second = await context.request.authenticated('get', '/health/metrics').expect(200)
 
       expect(second.body.timestamp).toBe(first.body.timestamp)
       expect(second.body.window).toEqual(first.body.window)
     })
 
     it('/GET /health/metrics called concurrently should collect once (single flight)', async () => {
-      const collections = TestUtils.spyOn(service, 'getRuntimeWindow')
+      const healthService: HealthService = context.module.get(IHealthAdapter)
+      const collections = TestUtils.spyOn(healthService, 'getRuntimeWindow')
 
-      const responses = await Promise.all(Array.from({ length: 10 }, () => http().get('/health/metrics').expect(200)))
+      const responses = await Promise.all(
+        Array.from({ length: 10 }, () => context.request.authenticated('get', '/health/metrics').expect(200))
+      )
 
       expect(collections).toHaveBeenCalledTimes(1)
       expect(new Set(responses.map((response) => response.body.timestamp)).size).toBe(1)
     })
 
     it('/GET /health/ready and /health/startup should share the same dependency checks', async () => {
-      const mongoChecks = TestUtils.spyOn(service, 'checkMongo')
+      const healthService: HealthService = context.module.get(IHealthAdapter)
+      const mongoChecks = TestUtils.spyOn(healthService, 'checkMongo')
 
-      await Promise.all([http().get('/health/ready').expect(200), http().get('/health/startup').expect(200)])
-      await http().get('/health/ready').expect(200)
+      await Promise.all([
+        context.request.public(`get`, '/health/ready').expect(200),
+        context.request.public(`get`, '/health/startup').expect(200)
+      ])
+      await context.request.public(`get`, '/health/ready').expect(200)
 
       expect(mongoChecks).toHaveBeenCalledTimes(1)
     })
 
     it('/GET /health/ready within the TTL should keep checkedAt while timestamp follows each request', async () => {
-      const first = await http().get('/health/ready').expect(200)
+      const first = await context.request.public(`get`, '/health/ready').expect(200)
       await new Promise((resolve) => setTimeout(resolve, 20))
-      const second = await http().get('/health/ready').expect(200)
+      const second = await context.request.public(`get`, '/health/ready').expect(200)
 
       expect(second.body.checkedAt).toBe(first.body.checkedAt)
       expect(second.body.timestamp).not.toBe(first.body.timestamp)
@@ -118,23 +156,25 @@ describe(HealthController.name, () => {
     })
 
     it('/GET /health/ready after the TTL should check the dependencies again', async () => {
-      const mongoChecks = TestUtils.spyOn(service, 'checkMongo')
+      const healthService: HealthService = context.module.get(IHealthAdapter)
+      const mongoChecks = TestUtils.spyOn(healthService, 'checkMongo')
 
-      await http().get('/health/ready').expect(200)
-      await http().get('/health/ready').expect(200)
+      await context.request.public(`get`, '/health/ready').expect(200)
+      await context.request.public(`get`, '/health/ready').expect(200)
       expect(mongoChecks).toHaveBeenCalledTimes(1)
 
       await new Promise((resolve) => setTimeout(resolve, 2_100))
-      await http().get('/health/ready').expect(200)
+      await context.request.public(`get`, '/health/ready').expect(200)
 
       expect(mongoChecks).toHaveBeenCalledTimes(2)
     })
   })
 
   it('/GET /health/ready should report each dependency with its latency', async () => {
-    const response = await request(app.getHttpServer()).get('/health/ready').expect(200)
+    const response = await context.request.public(`get`, '/health/ready').expect(200)
 
     const check = { status: HealthStatus.UP, latencyMs: expect.any(Number) }
+
     expect(response.body).toEqual({
       status: HealthStatus.UP,
       version: expect.any(String),
@@ -146,7 +186,7 @@ describe(HealthController.name, () => {
 
   it('/GET /health/metrics should return process, runtime and dependency metrics', async () => {
     const mb = expect.stringMatching(/^\d+\.\d{2} MB$/)
-    const response = await request(app.getHttpServer()).get('/health/metrics').expect(200)
+    const response = await context.request.authenticated('get', '/health/metrics').expect(200)
     const body = response.body
 
     expect(body.window.seconds).toBeGreaterThan(0)
@@ -170,9 +210,11 @@ describe(HealthController.name, () => {
 
     expect(body.cpu.cpus).toEqual(expect.any(Number))
     expect(Array.isArray(body.cpu.cores)).toBe(true)
+
     for (const core of body.cpu.cores) {
       expect(core).toMatchObject({ core: expect.any(Number), load: expect.stringMatching(/^\d+\.\d{2}%$/) })
     }
+
     expect(body.network.connections).toEqual(expect.any(Number))
 
     expect(body.mongo.connection).toMatchObject({ active: expect.any(Number), current: expect.any(Number) })
@@ -187,7 +229,7 @@ describe(HealthController.name, () => {
   })
 
   it('/GET /health/dashboard should return the HTML panel with a nonce-based CSP', async () => {
-    const response = await request(app.getHttpServer()).get('/health/dashboard').expect(200)
+    const response = await context.request.public('get', '/health/dashboard').expect(200)
 
     expect(response.headers['content-type']).toMatch(/^text\/html/)
     const nonce = response.headers['content-security-policy']?.match(/'nonce-([^']+)'/)?.[1]
@@ -197,7 +239,7 @@ describe(HealthController.name, () => {
   })
 
   it('/GET /health/live should return liveness', async () => {
-    const response = await request(app.getHttpServer()).get('/health/live').expect(200)
+    const response = await context.request.public(`get`, '/health/live').expect(200)
 
     expect(response.body).toMatchObject({
       status: HealthStatus.UP,
@@ -207,7 +249,7 @@ describe(HealthController.name, () => {
   })
 
   it('/GET /health/startup should report all dependencies as connected', async () => {
-    const response = await request(app.getHttpServer()).get('/health/startup').expect(200)
+    const response = await context.request.public(`get`, '/health/startup').expect(200)
 
     expect(response.body).toMatchObject({
       status: HealthStatus.UP,

@@ -59,24 +59,7 @@ describe(UserCreateUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as UserCreateInput, MockUtils.Tracing()),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserCreateInput>('email')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserCreateInput>('name')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserCreateInput>('password')
-          },
-          {
-            message: 'Invalid input: expected array, received undefined',
-            path: TestUtils.nameOf<UserCreateInput>('roles')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(UserCreateSchema)
       }
     )
   })

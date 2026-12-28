@@ -44,16 +44,7 @@ describe(LoginUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as LoginInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<LoginInput>('email')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<LoginInput>('password')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(LoginSchema)
       }
     )
   })

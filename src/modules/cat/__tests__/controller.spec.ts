@@ -3,114 +3,54 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import type { INestApplication } from '@nestjs/common'
-import { Test } from '@nestjs/testing'
-import request from 'supertest'
-
 import { ICatRepository } from '@/core/cat/repository/cat'
 import type { CatCreateOutput } from '@/core/cat/use-cases/cat-create'
 import { CatCreateSchema } from '@/core/cat/use-cases/cat-create'
 import type { CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
 import type { CatListOutput } from '@/core/cat/use-cases/cat-list'
 import type { CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
-import { IPermissionRepository } from '@/core/permission/repository/permission'
-import { IRoleRepository } from '@/core/role/repository/role'
-import { IUserRepository } from '@/core/user/repository/user'
-import { ICacheAdapter } from '@/infra/cache'
 import { Cat } from '@/infra/database/mongo/schemas/cat'
-import { ISessionAdapter } from '@/libs/session'
-import { ITokenAdapter } from '@/libs/token'
-import { GuardsModule } from '@/middlewares/guards/module'
-import type { UserRequest } from '@/utils/request'
 import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
-import {
-  FixtureUtils,
-  PermissionFixture,
-  RoleFixture,
-  TestEnd2EndUtils,
-  TestMongoContainer,
-  TestPostgresContainer,
-  TestRedisContainer,
-  UserFixture
-} from '@/utils/test/e2e'
+import type { AuthTestApp} from '@/utils/test/e2e';
+import { AuthTestContext, TestMongoContainer } from '@/utils/test/e2e'
 
 import { CatController } from '../controller'
 import { CatModule } from '../module'
 import { CatRepository } from '../repository'
 
 describe(CatController.name, () => {
-  let app: INestApplication
+  let context: AuthTestApp
 
-  let roleRepository: IRoleRepository
-  let permissionRepository: IPermissionRepository
-  let userRepository: IUserRepository
-
-  const redisContainer = new TestRedisContainer()
-  const postgresContainer = new TestPostgresContainer()
+  const auth = new AuthTestContext()
   const mongoContainer = new TestMongoContainer()
 
-  const userFixture = new UserFixture()
-  const sessionAdapter = TestEnd2EndUtils.sessionMock()
-  const roleFixture = new RoleFixture()
-  const permissionFixture = new PermissionFixture()
-
   beforeAll(async () => {
-    await Promise.all([postgresContainer.start(), redisContainer.start(), mongoContainer.start()])
+    await Promise.all([auth.start(), mongoContainer.start()])
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        CatModule,
-        GuardsModule,
-        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
-      ]
+    context = await auth.createApp({
+      imports: [CatModule],
+      configure: (builder) =>
+        builder
+          .overrideProvider(ICatRepository)
+          .useValue(new CatRepository({ repository: new Cat().repository(mongoContainer.getConnection()) })),
+      excludeDefaultOverrides: []
     })
-      .overrideProvider(ICatRepository)
-      .useValue(new CatRepository({ repository: new Cat().repository(mongoContainer.getConnection()) }))
-      .overrideProvider(ITokenAdapter)
-      .useValue({
-        verify: TestUtils.mockResolvedValue<UserRequest>({
-          name: userFixture.entity.name,
-          email: userFixture.entity.email,
-          id: userFixture.entity.id,
-          sid: TestEnd2EndUtils.SESSION_ID
-        })
-      })
-      .overrideProvider(ISessionAdapter)
-      .useValue(sessionAdapter)
-      .overrideProvider(ICacheAdapter)
-      .useValue(redisContainer.getCache())
-      .compile()
-
-    app = await TestEnd2EndUtils.createApp(moduleRef)
-    permissionRepository = moduleRef.get<IPermissionRepository>(IPermissionRepository)
-    roleRepository = moduleRef.get<IRoleRepository>(IRoleRepository)
-    userRepository = moduleRef.get<IUserRepository>(IUserRepository)
-
-    await userFixture.down(userRepository)
-    await roleFixture.down(roleRepository)
-    await permissionFixture.down(permissionRepository)
-
-    FixtureUtils.addBaseSeeds(permissionFixture, roleFixture, userFixture)
   })
 
-  afterEach(async () => {
-    await userFixture.down(userRepository)
-    await roleFixture.down(roleRepository)
-    await permissionFixture.down(permissionRepository)
+  beforeEach(() => auth.up(context.module))
+
+  afterEach(() => auth.down())
+
+  afterAll(async () => {
+    await context?.app?.close()
+    await mongoContainer.close()
+    await auth.close()
   })
 
-  beforeEach(async () => {
-    await permissionFixture.up(permissionRepository)
-    await roleFixture.up(roleRepository)
-    await userFixture.up(userRepository)
-  })
+  it('/GET /cats', async () => {
+    const response = await context.request.authenticated('get', '/cats').expect(200)
 
-  it(`/GET /v1/cats`, async () => {
-    const response = await request(app.getHttpServer())
-      .get('/cats')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(200)
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatListOutput>('docs'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatListOutput>('limit'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatListOutput>('page'))
@@ -119,28 +59,19 @@ describe(CatController.name, () => {
 
   it('/POST /cats should create a cat', async () => {
     const input = Schema.mock(CatCreateSchema).generate()
-    const response = await request(app.getHttpServer())
-      .post('/cats')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(input)
-      .expect(201)
+    const response = await context.request.authenticated('post', '/cats').send(input).expect(201)
+
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatCreateOutput>('id'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatCreateOutput>('created'), true)
   })
 
   it('/GET /cats/:id should get by id', async () => {
     const input = Schema.mock(CatCreateSchema).generate()
-    const createRes = await request(app.getHttpServer())
-      .post('/cats')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(input)
-      .expect(201)
+    const createRes = await context.request.authenticated('post', '/cats').send(input).expect(201)
     const id = createRes.body.id
 
-    const response = await request(app.getHttpServer())
-      .get(`/cats/${id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(200)
+    const response = await context.request.authenticated('get', `/cats/${id}`).expect(200)
+
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('id'), id)
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('name'), input.name)
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatGetByIdOutput>('breed'), input.breed)
@@ -149,12 +80,7 @@ describe(CatController.name, () => {
 
   it('/PUT /cats/:id should update cat', async () => {
     const input = Schema.mock(CatCreateSchema).generate()
-    const createRes = await request(app.getHttpServer())
-      .post('/cats')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(input)
-      .expect(201)
-
+    const createRes = await context.request.authenticated('post', '/cats').send(input).expect(201)
     const id = createRes.body.id
 
     const update = {
@@ -163,11 +89,8 @@ describe(CatController.name, () => {
       age: MockUtils.faker.number.int({ min: 1, max: 20 })
     }
 
-    const response = await request(app.getHttpServer())
-      .put(`/cats/${id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(update)
-      .expect(200)
+    const response = await context.request.authenticated('put', `/cats/${id}`).send(update).expect(200)
+
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatUpdateOutput>('id'), id)
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatUpdateOutput>('name'), update.name)
     expect(response.body).toHaveProperty(TestUtils.nameOf<CatUpdateOutput>('breed'), update.breed)
@@ -176,23 +99,11 @@ describe(CatController.name, () => {
 
   it('/DELETE /cats/:id should delete cat', async () => {
     const entity = Schema.mock(CatCreateSchema).generate()
-    const createRes = await request(app.getHttpServer())
-      .post('/cats')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(entity)
-      .expect([200, 201])
+    const createRes = await context.request.authenticated('post', '/cats').send(entity).expect([201])
 
     const id = createRes.body.id
-    const response = await request(app.getHttpServer())
-      .delete(`/cats/${id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-    expect([200, 204]).toContain(response.status)
-  })
+    const response = await context.request.authenticated('delete', `/cats/${id}`)
 
-  afterAll(async () => {
-    await mongoContainer.close()
-    await redisContainer.close()
-    await postgresContainer.close()
-    await app?.close?.()
+    expect([200, 204]).toContain(response.status)
   })
 })

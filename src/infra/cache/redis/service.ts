@@ -32,7 +32,7 @@ import { CacheRedisKeyArgumentSchema, CacheRedisSetSchema, CacheRedisValueArgume
 
 @Injectable()
 @WithErrorOperation()
-export class CacheRedisService implements ICacheAdapter<Redis>, OnApplicationShutdown {
+export class CacheRedisService implements ICacheAdapter, OnApplicationShutdown {
   private readonly args: OmitProperties<CacheServiceArgs<Redis>, `client`>
   client!: Redis
 

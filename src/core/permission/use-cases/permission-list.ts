@@ -3,11 +3,11 @@
  */
 import { PermissionEntity } from '@/core/permission/entity/permission'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { PaginationInput, PaginationOutput, PaginationSchema } from '@/utils/pagination'
 import { Schema } from '@/utils/schema'
 import { SearchSchema } from '@/utils/search'
 import { SortSchema } from '@/utils/sort'
-import { IUsecase } from '@/utils/usecase'
 
 import { IPermissionRepository } from '../repository/permission'
 

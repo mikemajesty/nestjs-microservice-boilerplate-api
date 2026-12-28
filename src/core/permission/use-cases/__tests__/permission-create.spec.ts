@@ -44,12 +44,7 @@ describe(PermissionCreateUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionCreateInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<PermissionCreateInput>('name')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(PermissionCreateSchema)
       }
     )
   })

@@ -3,132 +3,68 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/containers.md
  */
-import type { INestApplication } from '@nestjs/common'
-import { Test } from '@nestjs/testing'
-import request from 'supertest'
-
-import { IPermissionRepository } from '@/core/permission/repository/permission'
 import type { RoleEnum } from '@/core/role/entity/role'
-import { IRoleRepository } from '@/core/role/repository/role'
-import { IUserRepository } from '@/core/user/repository/user'
 import type { UserChangePasswordInput } from '@/core/user/use-cases/user-change-password'
 import { type UserCreateOutput, UserCreateSchema } from '@/core/user/use-cases/user-create'
 import type { UserGetByIdOutput } from '@/core/user/use-cases/user-get-by-id'
 import type { UserListOutput } from '@/core/user/use-cases/user-list'
 import { type UserUpdateOutput, UserUpdateSchema } from '@/core/user/use-cases/user-update'
-import { ICacheAdapter } from '@/infra/cache'
 import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter } from '@/libs/session'
-import { ITokenAdapter } from '@/libs/token/adapter'
-import { GuardsModule } from '@/middlewares/guards/module'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
-import { Namespaces } from '@/utils/namespaces'
 import type { UserRequest } from '@/utils/request'
 import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
-import {
-  FixtureUtils,
-  PermissionFixture,
-  RoleFixture,
-  TestEnd2EndUtils,
-  TestPostgresContainer,
-  TestRedisContainer,
-  UserFixture
-} from '@/utils/test/e2e'
+import { type AuthTestApp, AuthTestContext, TestEnd2EndUtils } from '@/utils/test/e2e'
 
 import { UserController } from '../controller'
 import { UserModule } from '../module'
 
 describe(UserController.name, () => {
-  let app: INestApplication
-  let userRepository: IUserRepository
-  let permissionRepository: IPermissionRepository
-  let roleRepository: IRoleRepository
+  let context: AuthTestApp
 
-  const redisContainer = new TestRedisContainer()
-  const postgresContainer = new TestPostgresContainer()
-
-  const userFixture = new UserFixture()
+  const auth = new AuthTestContext()
   const sessionAdapter = TestEnd2EndUtils.sessionMock()
-  const permissionFixture = new PermissionFixture()
-  const roleFixture = new RoleFixture()
+
+  const user = auth.fixtures.user.entity
 
   beforeAll(async () => {
-    await Promise.all([postgresContainer.start(), redisContainer.start()])
+    await auth.start()
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        UserModule,
-        GuardsModule,
-        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
-      ]
+    context = await auth.createApp({
+      imports: [UserModule],
+      configure: (builder) =>
+        builder
+          .overrideProvider(ISessionAdapter)
+          .useValue(sessionAdapter)
+          .overrideProvider(ILoggerAdapter)
+          .useValue(MockInfraUtils.Logger()),
+      excludeDefaultOverrides: [ISessionAdapter]
     })
-      .overrideProvider(ITokenAdapter)
-      .useValue({
-        verify: TestUtils.mockResolvedValue<UserRequest>({
-          name: userFixture.entity.name,
-          email: userFixture.entity.email,
-          id: userFixture.entity.id,
-          sid: TestEnd2EndUtils.SESSION_ID
-        })
-      })
-      .overrideProvider(ISessionAdapter)
-      .useValue(sessionAdapter)
-      .overrideProvider(ICacheAdapter)
-      .useValue(redisContainer.getCache())
-      .overrideProvider(ILoggerAdapter)
-      .useValue(MockInfraUtils.Logger())
-      .compile()
-
-    app = await TestEnd2EndUtils.createApp(moduleRef)
-
-    userRepository = moduleRef.get(IUserRepository)
-    permissionRepository = moduleRef.get(IPermissionRepository)
-    roleRepository = moduleRef.get(IRoleRepository)
-
-    await userFixture.down(userRepository)
-    await permissionFixture.down(permissionRepository)
-    await roleFixture.down(roleRepository)
-
-    FixtureUtils.addBaseSeeds(permissionFixture, roleFixture, userFixture)
-  })
-
-  afterEach(async () => {
-    await userFixture.down(userRepository)
-    await permissionFixture.down(permissionRepository)
-    await roleFixture.down(roleRepository)
-    await redisContainer.getCache().del(Namespaces.userById(userFixture.entity.id))
   })
 
   beforeEach(async () => {
-    await permissionFixture.up(permissionRepository)
-    await roleFixture.up(roleRepository)
-    await userFixture.up(userRepository)
+    await auth.up(context.module)
+  })
+
+  afterEach(async () => {
+    await auth.down()
   })
 
   afterAll(async () => {
-    await userFixture.down(userRepository)
-    await permissionFixture.down(permissionRepository)
-    await roleFixture.down(roleRepository)
-    await redisContainer.getCache().client.flushall()
-    await postgresContainer.close()
-    await redisContainer.close()
-    await app.close()
+    await context.app.close()
+    await auth.close()
   })
 
-  it(`/GET /v1/users with admin user returns response`, async () => {
-    const response = await request(app.getHttpServer())
-      .get('/users')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(200)
+  it('/GET /v1/users with admin user returns response', async () => {
+    const response = await context.request.authenticated('get', '/users').expect(200)
+
     return response
   })
 
-  it(`/GET /v1/users with admin user returns correct properties`, async () => {
-    const response = await request(app.getHttpServer())
-      .get('/users')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(200)
+  it('/GET /v1/users with admin user returns correct properties', async () => {
+    const response = await context.request.authenticated('get', '/users').expect(200)
+
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserListOutput>('docs'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserListOutput>('limit'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserListOutput>('page'))
@@ -136,139 +72,103 @@ describe(UserController.name, () => {
     expect(response.body.docs).toHaveLength(1)
   })
 
-  it(`/GET /v1/users without token should fail`, async () => {
-    await request(app.getHttpServer()).get('/users').expect(ApiUnauthorizedException.STATUS)
+  it('/GET /v1/users without token should fail', async () => {
+    await context.request.public('get', '/users').expect(ApiUnauthorizedException.STATUS)
   })
 
-  it(`/GET /v1/users/me`, async () => {
-    const response = await request(app.getHttpServer())
-      .get('/users/me')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(200)
+  it('/GET /v1/users/me', async () => {
+    const response = await context.request.authenticated('get', '/users/me').expect(200)
+
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserRequest>('email'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserRequest>('id'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserRequest>('name'))
   })
 
-  it(`/GET /v1/users/:id`, async () => {
-    const user = userFixture.entity
-    const response = await request(app.getHttpServer())
-      .get(`/users/${user.id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(200)
+  it('/GET /v1/users/:id', async () => {
+    const response = await context.request.authenticated('get', `/users/${user.id}`).expect(200)
+
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserGetByIdOutput>('id'), user.id)
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserGetByIdOutput>('email'), user.email)
   })
 
-  it(`/GET /v1/users/:id not found`, async () => {
-    await request(app.getHttpServer())
-      .get(`/users/${MockUtils.UUID()}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(ApiNotFoundException.STATUS)
+  it('/GET /v1/users/:id not found', async () => {
+    await context.request.authenticated('get', `/users/${MockUtils.UUID()}`).expect(ApiNotFoundException.STATUS)
   })
 
-  it(`/POST /v1/users`, async () => {
+  it('/POST /v1/users', async () => {
     const input = Schema.mock(UserCreateSchema).generate({
       overrides: {
-        roles: userFixture.entity.roles.map((r) => r.name) as RoleEnum[]
+        roles: user.roles.map((role) => role.name) as RoleEnum[]
       }
     })
 
-    const response = await request(app.getHttpServer())
-      .post('/users')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(input)
-      .expect(201)
+    const response = await context.request.authenticated('post', '/users').send(input).expect(201)
+
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserCreateOutput>('id'))
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserCreateOutput>('created'), true)
   })
 
-  it(`/POST /v1/users with an ended session (logout) should return 401`, async () => {
+  it('/POST /v1/users with an ended session (logout) should return 401', async () => {
     sessionAdapter.isActive.mockResolvedValueOnce(false)
 
-    await request(app.getHttpServer())
-      .post('/users')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send({})
-      .expect(ApiUnauthorizedException.STATUS)
+    await context.request.authenticated('post', '/users').send({}).expect(ApiUnauthorizedException.STATUS)
 
     TestUtils.expectToHaveBeenCalledWith(sessionAdapter.isActive, {
-      userId: userFixture.entity.id,
+      userId: user.id,
       sessionId: TestEnd2EndUtils.SESSION_ID
     })
   })
 
-  it(`/POST /v1/users with missing fields`, async () => {
-    await request(app.getHttpServer())
-      .post('/users')
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send()
-      .expect(ApiBadRequestException.STATUS)
+  it('/POST /v1/users with missing fields', async () => {
+    await context.request.authenticated('post', '/users').send().expect(ApiBadRequestException.STATUS)
   })
 
-  it(`/PUT /v1/users/:id`, async () => {
+  it('/PUT /v1/users/:id', async () => {
     const input = Schema.mock(UserUpdateSchema).generate()
-    const user = userFixture.entity
-    const response = await request(app.getHttpServer())
-      .put(`/users/${user.id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .send(input)
-      .expect(200)
+
+    const response = await context.request.authenticated('put', `/users/${user.id}`).send(input).expect(200)
+
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserUpdateOutput>('id'), user.id)
     expect(response.body).toHaveProperty(TestUtils.nameOf<UserUpdateOutput>('name'), input.name)
   })
 
-  it(`/PUT /v1/users/:id not found`, async () => {
-    await request(app.getHttpServer())
-      .put(`/users/${MockUtils.UUID()}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
+  it('/PUT /v1/users/:id not found', async () => {
+    await context.request
+      .authenticated('put', `/users/${MockUtils.UUID()}`)
       .send({ name: 'Updated Name' })
       .expect(ApiNotFoundException.STATUS)
   })
 
-  it(`/PUT /v1/users/change-password/:id`, async () => {
-    const user = userFixture.entity
-    await request(app.getHttpServer())
-      .put(`/users/change-password/${user.id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
+  it('/PUT /v1/users/change-password/:id', async () => {
+    await context.request
+      .authenticated('put', `/users/change-password/${user.id}`)
       .send({
-        password: `admin`,
+        password: 'admin',
         newPassword: '654321',
         confirmPassword: '654321'
       } as UserChangePasswordInput)
       .expect(200)
   })
 
-  it(`/PUT /v1/users/change-password/:id with wrong password`, async () => {
-    const user = userFixture.entity
-    await request(app.getHttpServer())
-      .put(`/users/change-password/${user.id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
+  it('/PUT /v1/users/change-password/:id with wrong password', async () => {
+    await context.request
+      .authenticated('put', `/users/change-password/${user.id}`)
       .send({ password: '123456', newPassword: '654321', confirmPassword: 'wrong' })
       .expect(ApiBadRequestException.STATUS)
   })
 
-  it(`/PUT /v1/users/change-password/:id with wrong confirm`, async () => {
-    const user = userFixture.entity
-    await request(app.getHttpServer())
-      .put(`/users/change-password/${user.id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
+  it('/PUT /v1/users/change-password/:id with wrong confirm', async () => {
+    await context.request
+      .authenticated('put', `/users/change-password/${user.id}`)
       .send({ password: 'admin', newPassword: '654321', confirmPassword: 'wrong' })
       .expect(ApiBadRequestException.STATUS)
   })
 
-  it(`/DELETE /v1/users/:id`, async () => {
-    const user = userFixture.entity
-    await request(app.getHttpServer())
-      .delete(`/users/${user.id}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(200)
+  it('/DELETE /v1/users/:id', async () => {
+    await context.request.authenticated('delete', `/users/${user.id}`).expect(200)
   })
 
-  it(`/DELETE /v1/users/:id not found`, async () => {
-    await request(app.getHttpServer())
-      .delete(`/users/${MockUtils.UUID()}`)
-      .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-      .expect(ApiNotFoundException.STATUS)
+  it('/DELETE /v1/users/:id not found', async () => {
+    await context.request.authenticated('delete', `/users/${MockUtils.UUID()}`).expect(ApiNotFoundException.STATUS)
   })
 })

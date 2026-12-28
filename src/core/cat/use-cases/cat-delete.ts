@@ -3,8 +3,8 @@
  */
 import { ICatRepository } from '@/core/cat/repository/cat'
 import { ValidateSchema } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../entity/cat'
 
