@@ -6,19 +6,10 @@ import type { DeepMockProxy } from 'jest-mock-extended'
 import { mockDeep } from 'jest-mock-extended'
 import type * as PinoHttp from 'pino-http'
 
-import type { ICacheAdapter } from '@/infra/cache'
-import type { ICacheAsideAdapter } from '@/infra/cache/aside'
-import type { IDatabaseAdapter } from '@/infra/database'
-import type { IDistributedLockAdapter } from '@/infra/distributed-lock'
-import type { IEmailAdapter } from '@/infra/email'
-import type { IHttpAdapter, IHttpBuilder } from '@/infra/http'
-import type { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '@/infra/idempotency/adapter'
 import type { AppHttpLogger, ILoggerAdapter } from '@/infra/logger'
-import type { IRepository } from '@/infra/repository'
 import type { ISecretsAdapter } from '@/infra/secrets'
 import { EnvEnum } from '@/infra/secrets/types'
 
-import type { IEntity } from '../domain'
 import type { ApiTracingInput, TracingType, UserRequest } from '../request'
 import type { AnyType } from '../types'
 
@@ -80,48 +71,11 @@ export class MockInfraUtils {
     })
   }
 
-  static Repository = <R extends IRepository<IEntity>>(input?: Partial<R>): DeepMockProxy<R> => {
-    return MockUtils.Mock<R>(input)
-  }
-
   static Secret = (input?: Partial<ISecretsAdapter>): DeepMockProxy<ISecretsAdapter> => {
     return MockUtils.Mock<ISecretsAdapter>({
       ENV: EnvEnum.TEST,
       ...input
     })
-  }
-
-  static Idempotency = <I extends IIdempotencyAdapter | IIdempotencyTransactionalAdapter>(
-    input?: Partial<I>
-  ): DeepMockProxy<I> => {
-    return MockUtils.Mock<I>(input)
-  }
-
-  static Http = (input?: Partial<IHttpAdapter>): DeepMockProxy<IHttpAdapter> => {
-    return MockUtils.Mock<IHttpAdapter>({
-      request: () => MockUtils.Mock<IHttpBuilder<unknown>>(),
-      ...input
-    })
-  }
-
-  static DistributedLock = (input?: Partial<IDistributedLockAdapter>): DeepMockProxy<IDistributedLockAdapter> => {
-    return MockUtils.Mock<IDistributedLockAdapter>(input)
-  }
-
-  static Email = (input?: Partial<IEmailAdapter>): DeepMockProxy<IEmailAdapter> => {
-    return MockUtils.Mock<IEmailAdapter>(input)
-  }
-
-  static Database = (input?: Partial<IDatabaseAdapter>): DeepMockProxy<IDatabaseAdapter> => {
-    return MockUtils.Mock<IDatabaseAdapter>(input)
-  }
-
-  static Cache = (input?: Partial<ICacheAdapter>): DeepMockProxy<ICacheAdapter> => {
-    return MockUtils.Mock<ICacheAdapter>(input)
-  }
-
-  static CacheAside = (input?: Partial<ICacheAsideAdapter>): DeepMockProxy<ICacheAsideAdapter> => {
-    return MockUtils.Mock<ICacheAsideAdapter>(input)
   }
 }
 

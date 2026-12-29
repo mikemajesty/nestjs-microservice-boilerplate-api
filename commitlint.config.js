@@ -37,7 +37,6 @@ scopes.add(
   'utils',
   'deps',
   'modules',
-  'test',
   'migration',
   'core',
   'swagger',

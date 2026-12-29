@@ -65,7 +65,7 @@ FencingResourceSchema.plugin(paginate)
 type CatData = InferSchema<typeof CatEntitySchema>
 
 describe(MongoRepository.name, () => {
-  const container = new TestMongoContainer('repository_integration')
+  const mongoContainer = new TestMongoContainer('repository_integration')
 
   let repository: ICatRepository
   let fencingModel: PaginateModel<FencingResourceDocument>
@@ -78,17 +78,17 @@ describe(MongoRepository.name, () => {
   }
 
   beforeAll(async () => {
-    await container.start()
-    repository = new CatRepository({ repository: new Cat().repository(container.getConnection()) })
-    fencingModel = container
-      .getConnection()
-      .model<FencingResourceDocument, PaginateModel<FencingResourceDocument>>('FencingResource', FencingResourceSchema)
+    await mongoContainer.start()
+    repository = new CatRepository({ repository: new Cat().repository(mongoContainer.getConnection()) })
+
+    fencingModel = mongoContainer.getNativeRepository(FencingResourceSchema, FencingResourceEntity.name)
+
     fencingRepository = new MongoRepository<FencingResourceDocument, FencingResourceEntity>({
       repository: fencingModel,
       entity: FencingResourceEntity
     })
 
-    const db = container.getConnection().db
+    const db = mongoContainer.getConnection().db
     if (!db) throw TestUtils.thirdPartyError('Expected the MongoDB test database to be available')
     await new CreateFencingTokenSequence().up(db)
   })
@@ -105,7 +105,7 @@ describe(MongoRepository.name, () => {
   })
 
   afterAll(async () => {
-    await container.close()
+    await mongoContainer.close()
   })
 
   test('when searching by alternative fields, should return active matches only', async () => {

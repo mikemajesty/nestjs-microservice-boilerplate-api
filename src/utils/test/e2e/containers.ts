@@ -10,6 +10,7 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import type { StartedRedisContainer } from '@testcontainers/redis'
 import { RedisContainer } from '@testcontainers/redis'
 import { Redis } from 'ioredis'
+import type { PaginateModel } from 'mongoose';
 import mongoose from 'mongoose'
 import path from 'path'
 import type { BaseEntity, DataSourceOptions, EntityTarget } from 'typeorm'
@@ -191,6 +192,13 @@ export class TestMongoContainer {
 
   async start(): Promise<void> {
     await this.connectionPending
+  }
+
+  getNativeRepository<TDocument extends mongoose.Document>(
+    schema: mongoose.Schema,
+    name: string
+  ): PaginateModel<TDocument> {
+    return this.getConnection().model<TDocument, PaginateModel<TDocument>>(name, schema)
   }
 
   getContainer(): StartedMongoDBContainer {

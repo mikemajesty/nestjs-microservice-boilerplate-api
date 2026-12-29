@@ -68,7 +68,7 @@ This project combines ideas from Clean Architecture, Onion Architecture, Domain-
 
 The architecture is built around one fundamental principle: **protect your business logic**. Your domain rules should never depend on frameworks, databases, or external services. If you decide to switch from PostgreSQL to MongoDB, or from Redis to Memcached, your core business logic remains untouched.
 
-![Architecture Diagram](OnionGraph.jpg)
+![Architecture Diagram](.img/OnionGraph.jpg)
 
 ---
 
@@ -1619,7 +1619,8 @@ Open Swagger documentation: `http://localhost:5000/api-docs`
 
 The following diagram illustrates how a request flows through the system:
 
-![User Flow Diagram](diagram.png)
+![User Postgres Flow Diagram](.img/postgres-diagram.png)
+![User Mongo Flow Diagram](.img/mongo-diagram.png)
 
 **Flow explanation:**
 

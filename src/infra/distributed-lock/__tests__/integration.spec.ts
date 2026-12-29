@@ -72,7 +72,7 @@ class PostgresLockProtectedResourceEntity extends TypeOrmBaseEntity implements I
 }
 
 const PostgresLockProtectedResourceSchema = new EntitySchema<PostgresLockProtectedResourceEntity>({
-  name: 'PostgresLockProtectedResourceEntity',
+  name: PostgresLockProtectedResourceEntity.name,
   target: PostgresLockProtectedResourceEntity,
   tableName: 'distributed_lock_protected_resource_test',
   columns: {
@@ -113,15 +113,15 @@ describe(DistributedLockService.name, () => {
   beforeAll(async () => {
     await Promise.all([redisContainer.start(), mongoContainer.start(), postgresContainer.start()])
     service = new DistributedLockService({ cache: redisContainer.getCache(), logger: MockInfraUtils.Logger() })
-    resourceModel = mongoContainer
-      .getConnection()
-      .model<LockProtectedResourceDocument, PaginateModel<LockProtectedResourceDocument>>(
-        PostgresLockProtectedResourceEntity.name,
-        LockProtectedResourceSchema
-      )
+
+    resourceModel = mongoContainer.getNativeRepository(
+      LockProtectedResourceSchema,
+      PostgresLockProtectedResourceEntity.name
+    )
+
     resourceRepository = new MongoRepository({ repository: resourceModel, entity: LockProtectedResourceEntity })
     postgresRepository = postgresContainer.getDomainRepository(
-      PostgresLockProtectedResourceEntity,
+      PostgresLockProtectedResourceSchema,
       PostgresLockProtectedResourceEntity,
       PostgresRepository
     )
