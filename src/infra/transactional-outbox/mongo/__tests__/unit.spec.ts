@@ -377,9 +377,9 @@ describe(TransactionalOutboxMongoModule.name, () => {
   test('when called without options, should register common providers and omit optional sweeper wiring', () => {
     const module = TransactionalOutboxMongoModule.forRoot()
 
-    expect(providerFor(module, ITransactionalOutboxEnqueuerAdapter).inject).toEqual([expect.any(String)])
+    expect(providerFor(module, ITransactionalOutboxEnqueuerAdapter).inject).toEqual([expect.any(Function)])
     expect(providerFor(module, ITransactionalOutboxRepository).inject).toEqual(
-      expect.arrayContaining([expect.any(String)])
+      expect.arrayContaining([expect.any(Function)])
     )
     expect(module.exports).toEqual([ITransactionalOutboxEnqueuerAdapter, ITransactionalOutboxRepository])
     expect(module.providers).not.toContainEqual(
@@ -429,7 +429,7 @@ describe(TransactionalOutboxMongoModule.name, () => {
       createModelMock().repository
     ) as TransactionalOutboxSweeperService
 
-    expect(sweeperProvider.inject).toEqual(expect.arrayContaining([expect.any(String)]))
+    expect(sweeperProvider.inject).toEqual(expect.arrayContaining([expect.any(Function)]))
     expect(sweeper.batchSize).toBe(17)
     expect(sweeper['maxAttempts']).toBe(6)
     expect(service['intervalMs']).toBe(12_000)

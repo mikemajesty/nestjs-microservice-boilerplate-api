@@ -10,7 +10,7 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import type { StartedRedisContainer } from '@testcontainers/redis'
 import { RedisContainer } from '@testcontainers/redis'
 import { Redis } from 'ioredis'
-import type { PaginateModel } from 'mongoose';
+import type { PaginateModel } from 'mongoose'
 import mongoose from 'mongoose'
 import path from 'path'
 import type { BaseEntity, DataSourceOptions, EntityTarget } from 'typeorm'
@@ -21,9 +21,11 @@ import { CacheRedisService } from '@/infra/cache/redis/service'
 import { MongoConnectionName } from '@/infra/database'
 import { PostgresService } from '@/infra/database/postgres/service'
 import type { EntityConstructor } from '@/infra/repository'
+import type { MongoRepositoryArgs } from '@/infra/repository/mongo/repository'
 import type { PostgresRepositoryArgs } from '@/infra/repository/postgres/repository'
 import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import type { IEntity } from '@/utils/domain'
+import type { MongoRepositoryModelSessionType } from '@/utils/mongoose'
 import type { OmitProperties } from '@/utils/types'
 
 import { ApiInternalServerException, ApiUnprocessableEntityException } from '../../exception'
@@ -199,6 +201,17 @@ export class TestMongoContainer {
     name: string
   ): PaginateModel<TDocument> {
     return this.getConnection().model<TDocument, PaginateModel<TDocument>>(name, schema)
+  }
+
+  getDomainRepository<M extends mongoose.Document, E extends IEntity, R>(
+    model: TestMongoModelClass<M>,
+    mapper: EntityConstructor<E>,
+    repository: TestMongoRepositoryConstructor<M, E, R>
+  ): R {
+    return new repository({
+      repository: new model().repository(this.getConnection()),
+      entity: mapper
+    })
   }
 
   getContainer(): StartedMongoDBContainer {
@@ -378,6 +391,13 @@ export class TestRedisContainer {
     return this.client
   }
 }
+
+type TestMongoModelClass<M extends mongoose.Document> = new () => {
+  repository(connection: mongoose.Connection): MongoRepositoryModelSessionType<PaginateModel<M>>
+}
+type TestMongoRepositoryConstructor<M extends mongoose.Document, E extends IEntity, R> = new (
+  args: MongoRepositoryArgs<M, E>
+) => R
 
 export class TestContainerEnvironmentException extends ApiUnprocessableEntityException {
   static readonly code = 'TEST_CONTAINER_ENVIRONMENT_MISSING'

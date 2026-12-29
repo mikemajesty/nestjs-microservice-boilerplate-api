@@ -11,7 +11,7 @@ import type {
   TransactionalOutboxPostgresModel,
   TransactionalOutboxPostgresModelRepository
 } from '@/infra/database/postgres/schemas/transactional-outbox'
-import { TransactionalOutboxSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
+import { TransactionalOutboxPostgresSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
 import type { ILoggerAdapter } from '@/infra/logger'
 import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
@@ -68,7 +68,7 @@ const OutboxTestAggregateSchema = new EntitySchema<OutboxTestAggregate>({
 const postgres = new TestPostgresContainer((container) => ({
   type: 'postgres',
   url: container.getConnectionUri(),
-  entities: [TransactionalOutboxSchema, OutboxTestAggregateSchema],
+  entities: [TransactionalOutboxPostgresSchema, OutboxTestAggregateSchema],
   synchronize: true,
   logging: false,
   namingStrategy: new SnakeNamingStrategy()
@@ -104,7 +104,7 @@ let nativeRepository: TransactionalOutboxPostgresModelRepository
 
 const past = (): Date => new Date(Date.now() - 60_000)
 const future = (): Date => new Date(Date.now() + 60_000)
-const outboxTable = () => postgres.getNativeRepository(TransactionalOutboxSchema)
+const outboxTable = () => postgres.getNativeRepository(TransactionalOutboxPostgresSchema)
 const aggregateTable = () => postgres.getNativeRepository(OutboxTestAggregateSchema)
 
 const createEnqueueInput = (overrides: Partial<OutboxEnqueueInput> = {}): OutboxEnqueueInput =>
@@ -573,7 +573,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       await postgres
         .getDataSource()
         .query(
-          `UPDATE ${TransactionalOutboxSchema.TABLE_NAME} SET next_attempt_at = now(), lease_until = now() WHERE id = $1`,
+          `UPDATE ${TransactionalOutboxPostgresSchema.TABLE_NAME} SET next_attempt_at = now(), lease_until = now() WHERE id = $1`,
           [row.id]
         )
 
@@ -706,9 +706,10 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       await queryRunner.startTransaction()
 
       try {
-        await queryRunner.query(`SELECT id FROM ${TransactionalOutboxSchema.TABLE_NAME} WHERE id = $1 FOR UPDATE`, [
-          first.id
-        ])
+        await queryRunner.query(
+          `SELECT id FROM ${TransactionalOutboxPostgresSchema.TABLE_NAME} WHERE id = $1 FOR UPDATE`,
+          [first.id]
+        )
         const skipped = await repository.claimPending(claimInput({ limit: 1 }))
         expect(skipped.events.map(({ eventId }) => eventId)).toEqual([second.eventId])
       } finally {
@@ -1071,7 +1072,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
   })
 })
 
-describe(TransactionalOutboxSchema.name, () => {
+describe(TransactionalOutboxPostgresSchema.name, () => {
   test.each([
     ['negative attempts', { attempts: -1 }],
     ['aggregate pair mismatch', { aggregateType: 'order' }],

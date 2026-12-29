@@ -4,9 +4,11 @@
  */
 import { Prop, Schema as MongoSchema, SchemaFactory } from '@nestjs/mongoose'
 import mongoose, { Document, PaginateModel,Schema as MongooseSchema } from 'mongoose'
+import paginate from 'mongoose-paginate-v2'
 
 import { MongoRepositoryModelSessionType } from '@/utils/mongoose'
-import { IMongoSchema } from '@/utils/types'
+
+import { IMongoSchema, MongoConnectionName } from '../../types'
 
 const COLLECTION_NAME = `fencing_counters`
 
@@ -17,11 +19,11 @@ const COLLECTION_NAME = `fencing_counters`
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class FencingCounter implements IMongoSchema<FencingCounterMongoModel> {
+export class FencingCounterMongo implements IMongoSchema<FencingCounterMongoModel> {
   static readonly COUNTER_ID = 'global'
   static readonly COLLECTION_NAME = COLLECTION_NAME
 
-  @Prop({ type: String, default: FencingCounter.COUNTER_ID })
+  @Prop({ type: String, default: FencingCounterMongo.COUNTER_ID })
   _id!: string
 
   @Prop({ required: true, type: mongoose.Schema.Types.BigInt })
@@ -30,24 +32,28 @@ export class FencingCounter implements IMongoSchema<FencingCounterMongoModel> {
   repository(connection: mongoose.Connection): FencingCounterMongoModelRepository {
     return connection.model<FencingCounterMongoModel, PaginateModel<FencingCounterMongoModel>>(
       this.constructor.name,
-      FencingCounterSchema as MongooseSchema
+      FencingCounterMongoSchema as MongooseSchema
     )
   }
+
+  connectionName = MongoConnectionName.PRIMARY
 }
 
-const FencingCounterSchema = SchemaFactory.createForClass(FencingCounter)
+const FencingCounterMongoSchema = SchemaFactory.createForClass(FencingCounterMongo)
 
-FencingCounterSchema.index({ deletedAt: 1 })
-FencingCounterSchema.index({ deletedAt: 1, createdAt: -1 })
-FencingCounterSchema.index({ deletedAt: 1, updatedAt: -1 })
-FencingCounterSchema.index({ deletedAt: 1, createdAt: -1, _id: 1 })
-FencingCounterSchema.virtual('id').get(function () {
+FencingCounterMongoSchema.index({ deletedAt: 1 })
+FencingCounterMongoSchema.index({ deletedAt: 1, createdAt: -1 })
+FencingCounterMongoSchema.index({ deletedAt: 1, updatedAt: -1 })
+FencingCounterMongoSchema.index({ deletedAt: 1, createdAt: -1, _id: 1 })
+FencingCounterMongoSchema.virtual('id').get(function () {
   return this._id
 })
 
-export { FencingCounterSchema }
+FencingCounterMongoSchema.plugin(paginate)
 
-export type FencingCounterMongoModel = Document<string> & FencingCounter
+export { FencingCounterMongoSchema }
+
+export type FencingCounterMongoModel = Document<string> & FencingCounterMongo
 export type FencingCounterMongoModelRepository = MongoRepositoryModelSessionType<
   PaginateModel<FencingCounterMongoModel>
 >

@@ -2,6 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/module.md
  */
 import { Module } from '@nestjs/common'
+import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
@@ -12,7 +13,7 @@ import { UserGetByIdUsecase } from '@/core/user/use-cases/user-get-by-id'
 import { UserListUsecase } from '@/core/user/use-cases/user-list'
 import { UserUpdateUsecase } from '@/core/user/use-cases/user-update'
 import { CacheAsideModule, ICacheAsideAdapter } from '@/infra/cache/aside'
-import { TypeOrmUserModule, UserPostgresModelRepository, UserSchema } from '@/infra/database/postgres/schemas/user'
+import { UserPostgresModelRepository, UserPostgresSchema } from '@/infra/database/postgres/schemas/user'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { IInProcessEventEmitterAdapter, InProcessEventEmitterLibModule } from '@/libs/event-emitter'
 import { ISessionAdapter, SessionLibModule } from '@/libs/session'
@@ -22,11 +23,12 @@ import { UserController } from './controller'
 import { IUserChangePassword, IUserCreate, IUserDelete, IUserGetById, IUserList, IUserUpdate } from './interfaces'
 import { UserRepository } from './repository'
 
+const schema = new UserPostgresSchema()
 @Module({
   imports: [
     LoggerModule,
     InProcessEventEmitterLibModule,
-    TypeOrmUserModule,
+    TypeOrmModule.forFeature([UserPostgresSchema], schema.connectionName),
     RoleModule,
     CacheAsideModule,
     SessionLibModule
@@ -38,7 +40,7 @@ import { UserRepository } from './repository'
       useFactory: (repository: UserPostgresModelRepository) => {
         return new UserRepository({ repository })
       },
-      inject: [new UserSchema().repository()]
+      inject: [schema.repository()]
     },
     {
       provide: IUserCreate,

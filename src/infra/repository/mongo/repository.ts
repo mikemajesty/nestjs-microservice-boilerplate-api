@@ -17,7 +17,7 @@ import {
   UpdateWithAggregationPipeline
 } from 'mongoose'
 
-import { FencingCounter } from '@/infra/database/mongo/schemas/fencing-token'
+import { FencingCounterMongo } from '@/infra/database/mongo/schemas/fencing-token'
 import { DateUtils } from '@/utils/date'
 import { NormalizeMongooseFilter } from '@/utils/decorators'
 import { IEntity } from '@/utils/domain'
@@ -37,6 +37,7 @@ import {
   EntityConstructor,
   JoinType,
   MakePartialFilter,
+  MongoDocument,
   MongoStartTransactionParams,
   RemovedModel,
   UpdatedModel,
@@ -45,14 +46,14 @@ import {
 } from '../types'
 import { validateFindByCommandsFilter, WithDatabaseErrorContext } from '../utils'
 
-export type MongoRepositoryArgs<Model extends Document, Entity extends IEntity> = {
+export type MongoRepositoryArgs<Model extends MongoDocument, Entity extends IEntity> = {
   readonly repository: MongoRepositoryModelSessionType<PaginateModel<Model>>
   readonly entity: EntityConstructor<Entity>
 }
 
 @WithDatabaseErrorContext
 export class MongoRepository<
-  TModel extends Document = Document,
+  TModel extends MongoDocument = Document,
   TEntity extends IEntity = TModel & IEntity
 > implements IRepository<TEntity> {
   private readonly deps: OmitProperties<MongoRepositoryArgs<TModel, TEntity>, `repository`>
@@ -149,8 +150,8 @@ export class MongoRepository<
       return this.runFencedUpdates(fencingProperty, fencingToken, fn)
     }
 
-    const counter = await new FencingCounter().repository(this.mongoRepository.db).findOneAndUpdate(
-      { _id: FencingCounter.COUNTER_ID },
+    const counter = await new FencingCounterMongo().repository(this.mongoRepository.db).findOneAndUpdate(
+      { _id: FencingCounterMongo.COUNTER_ID },
       { $inc: { value: 1n } },
       {
         upsert: true,

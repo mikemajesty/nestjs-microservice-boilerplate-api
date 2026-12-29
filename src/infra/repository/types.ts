@@ -2,6 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { Document, Types } from 'mongoose'
 import type { Brackets, FindOptionsWhere } from 'typeorm'
 
 import type { IEntity } from '@/utils/domain'
@@ -262,3 +263,5 @@ export class ApiOptimisticLockRejectedError extends ApiPreconditionFailedExcepti
     })
   }
 }
+
+export type MongoDocument = Document<string | Types.ObjectId>

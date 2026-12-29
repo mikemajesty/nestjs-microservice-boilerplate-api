@@ -8,7 +8,8 @@ import paginate from 'mongoose-paginate-v2'
 
 import { CatEntity } from '@/core/cat/entity/cat'
 import { MongoRepositoryModelSessionType } from '@/utils/mongoose'
-import { IMongoSchema } from '@/utils/types'
+
+import { IMongoSchema, MongoConnectionName } from '../../types'
 
 @Schema({
   collection: 'cats',
@@ -17,7 +18,7 @@ import { IMongoSchema } from '@/utils/types'
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class Cat implements IMongoSchema<CatMongoModel> {
+export class CatMongo implements IMongoSchema<CatMongoModel> {
   @Prop({ type: String })
   _id!: string
 
@@ -33,32 +34,34 @@ export class Cat implements IMongoSchema<CatMongoModel> {
   @Prop({ type: Date, default: null })
   deletedAt!: Date
 
-  repository(connection: mongoose.Connection): CatMongoModelRepository {
+  repository(connection: mongoose.Connection): MongoRepositoryModelSessionType<PaginateModel<CatMongoModel, {}, {}>> {
     return connection.model<CatMongoModel, PaginateModel<CatMongoModel>>(
       this.constructor.name,
-      CatSchema as MongooseSchema
+      CatMongoSchema as MongooseSchema
     )
   }
+
+  connectionName = MongoConnectionName.PRIMARY
 }
 
-const CatSchema = SchemaFactory.createForClass(Cat)
+const CatMongoSchema = SchemaFactory.createForClass(CatMongo)
 
-CatSchema.index({ name: 1 }, { partialFilterExpression: { deletedAt: { $eq: null } } })
+CatMongoSchema.index({ name: 1 }, { partialFilterExpression: { deletedAt: { $eq: null } } })
 
-CatSchema.index({ deletedAt: 1 })
+CatMongoSchema.index({ deletedAt: 1 })
 
-CatSchema.index({ deletedAt: 1, createdAt: -1 })
-CatSchema.index({ deletedAt: 1, updatedAt: -1 })
+CatMongoSchema.index({ deletedAt: 1, createdAt: -1 })
+CatMongoSchema.index({ deletedAt: 1, updatedAt: -1 })
 
-CatSchema.index({ deletedAt: 1, createdAt: -1, _id: 1 })
+CatMongoSchema.index({ deletedAt: 1, createdAt: -1, _id: 1 })
 
-CatSchema.plugin(paginate)
+CatMongoSchema.plugin(paginate)
 
-CatSchema.virtual('id').get(function () {
+CatMongoSchema.virtual('id').get(function () {
   return this._id
 })
 
-export { CatSchema }
+export { CatMongoSchema }
 
-export type CatMongoModel = Document & CatEntity
+export type CatMongoModel = Document<string> & CatEntity
 export type CatMongoModelRepository = MongoRepositoryModelSessionType<PaginateModel<CatMongoModel>>

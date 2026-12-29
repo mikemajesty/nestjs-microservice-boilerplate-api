@@ -92,4 +92,4 @@ import { MongoService } from './service'
     })
   ]
 })
-export class MongoDatabaseModule {}
+export class MongoDatabasePrimaryModule {}

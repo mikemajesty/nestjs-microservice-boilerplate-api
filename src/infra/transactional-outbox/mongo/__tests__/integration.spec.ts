@@ -12,7 +12,7 @@ import type {
   TransactionalOutboxMongoModel,
   TransactionalOutboxMongoModelRepository
 } from '@/infra/database/mongo/schemas/transactional-outbox'
-import { TransactionalOutboxMongoRecord } from '@/infra/database/mongo/schemas/transactional-outbox'
+import { TransactionalOutboxMongo } from '@/infra/database/mongo/schemas/transactional-outbox'
 import type { ILoggerAdapter } from '@/infra/logger'
 import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
 import type { ApiInternalServerException } from '@/utils/exception'
@@ -52,7 +52,7 @@ import { TransactionalOutboxMongoSweeperRepository } from '../sweeper'
 const MAX_ATTEMPTS = 3
 const SWEEP_BATCH_SIZE = 2
 
-type SeedOutboxRow = OmitProperties<TransactionalOutboxMongoRecord, 'repository'>
+type SeedOutboxRow = OmitProperties<TransactionalOutboxMongo, 'repository'>
 
 type LifecycleSignal = { event: string; payload: unknown }
 
@@ -84,6 +84,7 @@ const createEnqueueInput = (overrides: Partial<OutboxEnqueueInput> = {}): Outbox
 
 const createSeedRow = async (overrides: Partial<SeedOutboxRow> = {}): Promise<SeedOutboxRow> => {
   const row: SeedOutboxRow = {
+    connectionName: new TransactionalOutboxMongo().connectionName,
     id: MockUtils.UUID(),
     eventId: MockUtils.UUID(),
     eventType: 'orders.created',
@@ -153,7 +154,7 @@ beforeAll(async () => {
   await database.createCollection('transactional_outbox_test_aggregates')
   await new CreateTransactionalOutboxIndexes().up(database)
 
-  model = new TransactionalOutboxMongoRecord().repository(mongo.getConnection())
+  model = new TransactionalOutboxMongo().repository(mongo.getConnection())
   model.connection = mongo.getConnection()
 })
 

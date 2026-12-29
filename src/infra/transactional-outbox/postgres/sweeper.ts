@@ -6,7 +6,7 @@ import type {
   TransactionalOutboxPostgresModel,
   TransactionalOutboxPostgresModelRepository
 } from '@/infra/database/postgres/schemas/transactional-outbox'
-import { TransactionalOutboxSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
+import { TransactionalOutboxPostgresSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
 import { PostgresRepository } from '@/infra/repository/postgres/repository'
 import { WithErrorOperation } from '@/utils/decorators'
 import { OmitProperties } from '@/utils/types'
@@ -18,7 +18,7 @@ import { TransactionalOutboxSweeperConfigSchema, TransactionOutboxLifecycleEvent
 import { TransactionalOutboxUtils } from '../utils'
 
 /** Constant table name inserted as raw SQL by the `sql` tag (never user input). */
-const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
+const TABLE = () => TransactionalOutboxPostgresSchema.TABLE_NAME
 
 /**
  * Terminalizes events that reached `maxAttempts` but remained in

@@ -12,8 +12,7 @@ import { CatGetByIdUsecase } from '@/core/cat/use-cases/cat-get-by-id'
 import { CatListUsecase } from '@/core/cat/use-cases/cat-list'
 import { CatUpdateUsecase } from '@/core/cat/use-cases/cat-update'
 import { CacheRedisModule } from '@/infra/cache/redis'
-import { MongoConnectionName } from '@/infra/database'
-import { Cat, CatMongoModelRepository } from '@/infra/database/mongo/schemas/cat'
+import { CatMongo, CatMongoModelRepository } from '@/infra/database/mongo/schemas/cat'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { TokenLibModule } from '@/libs/token'
 
@@ -21,6 +20,7 @@ import { CatController } from './controller'
 import { ICatCreate, ICatDelete, ICatGetById, ICatList, ICatUpdate } from './interfaces'
 import { CatRepository } from './repository'
 
+const schema = new CatMongo()
 @Module({
   imports: [TokenLibModule, LoggerModule, CacheRedisModule],
   controllers: [CatController],
@@ -28,7 +28,7 @@ import { CatRepository } from './repository'
     {
       provide: ICatRepository,
       useFactory: async (connection: Connection) => {
-        const repository: CatMongoModelRepository = new Cat().repository(connection)
+        const repository: CatMongoModelRepository = schema.repository(connection)
 
         repository.connection = connection
 
@@ -37,7 +37,7 @@ import { CatRepository } from './repository'
 
         return new CatRepository({ repository })
       },
-      inject: [getConnectionToken(MongoConnectionName.PRIMARY)]
+      inject: [getConnectionToken(schema.connectionName)]
     },
     {
       provide: ICatCreate,

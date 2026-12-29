@@ -7,7 +7,7 @@ import { getConnectionToken } from '@nestjs/mongoose'
 
 import { ICacheAdapter } from '@/infra/cache'
 import { MongoConnectionName } from '@/infra/database'
-import { MongoDatabaseModule } from '@/infra/database/mongo'
+import { MongoDatabasePrimaryModule } from '@/infra/database/mongo'
 import { ILoggerAdapter } from '@/infra/logger'
 import { EnvEnum } from '@/infra/secrets/types'
 import { MockInfraUtils, TestUtils } from '@/utils/test'
@@ -30,10 +30,11 @@ describe(HealthController.name, () => {
   const mongoContainer = new TestMongoContainer()
 
   beforeAll(async () => {
-    await Promise.all([auth.start(), mongoContainer.start()])
+    await auth.start()
+    await mongoContainer.start()
 
     context = await auth.createApp({
-      imports: [HealthModule, MongoDatabaseModule],
+      imports: [HealthModule, MongoDatabasePrimaryModule],
       configure: (builder) =>
         builder
           .overrideProvider(getConnectionToken(MongoConnectionName.PRIMARY))

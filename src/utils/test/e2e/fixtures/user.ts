@@ -4,8 +4,8 @@ import { RoleEntity } from '@/core/role/entity/role'
 import { UserEntity } from '@/core/user/entity/user'
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
 import type { IUserRepository } from '@/core/user/repository/user'
-import type { UserPostgresModel} from '@/infra/database/postgres/schemas/user';
-import { UserSchema } from '@/infra/database/postgres/schemas/user'
+import type { UserPostgresModel } from '@/infra/database/postgres/schemas/user'
+import { UserPostgresSchema } from '@/infra/database/postgres/schemas/user'
 import type { IRepository } from '@/infra/repository'
 import { createRelations } from '@/infra/repository/utils'
 import type { DatabaseTransaction } from '@/utils/types'
@@ -16,7 +16,7 @@ import type { ITestFixture } from './adpater'
 import { DatabaseFixture } from './database-fixture'
 import { PasswordFixture } from './password'
 
-export class UserFixture extends DatabaseFixture<UserSchema> implements ITestFixture<UserEntity> {
+export class UserFixture extends DatabaseFixture<UserPostgresSchema> implements ITestFixture<UserEntity> {
   private password = new UserPasswordEntity({
     id: UUIDUtils.v4(),
     password: PasswordFixture.ADMIN.hash
@@ -31,7 +31,7 @@ export class UserFixture extends DatabaseFixture<UserSchema> implements ITestFix
   })
 
   constructor() {
-    super(UserSchema)
+    super(UserPostgresSchema)
   }
 
   override(overrides: Partial<UserEntity>): UserEntity {
@@ -41,7 +41,7 @@ export class UserFixture extends DatabaseFixture<UserSchema> implements ITestFix
   async removeRoles(userRepository: IUserRepository, role: RoleEntity): Promise<void> {
     await userRepository.runInTransaction(async (ctx: DatabaseTransaction) => {
       const context = ctx as EntityManager
-      const user = await context.findOne(UserSchema, {
+      const user = await context.findOne(UserPostgresSchema, {
         where: { id: this.entity.id },
         relations: createRelations<UserEntity>({ roles: true })
       })
@@ -51,7 +51,7 @@ export class UserFixture extends DatabaseFixture<UserSchema> implements ITestFix
           `roles`,
           user.roles.map((u) => new RoleEntity(u).toData()).filter((r) => r.id !== role.id)
         )
-        await context.save(UserSchema, userEntity.toData() as UserPostgresModel)
+        await context.save(UserPostgresSchema, userEntity.toData() as UserPostgresModel)
       }
     })
   }

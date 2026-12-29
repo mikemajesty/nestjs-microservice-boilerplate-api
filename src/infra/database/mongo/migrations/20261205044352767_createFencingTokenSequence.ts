@@ -4,7 +4,7 @@
  */
 import { IMongoMigration } from '@mikemajesty/mongo-migration'
 import { Db } from 'mongodb'
-import { FencingCounter } from '../schemas/fencing-token'
+import { FencingCounterMongo } from '../schemas/fencing-token'
 
 export class CreateFencingTokenSequence implements IMongoMigration {
   get version(): string {
@@ -13,7 +13,7 @@ export class CreateFencingTokenSequence implements IMongoMigration {
 
   async up(db: Db): Promise<void> {
     await db
-      .collection<FencingCounter>('fencing_counters')
+      .collection<FencingCounterMongo>('fencing_counters')
       .updateOne({ _id: 'global' }, { $setOnInsert: { value: 0n } }, { upsert: true })
   }
 

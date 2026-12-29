@@ -9,10 +9,10 @@ import { CatCreateSchema } from '@/core/cat/use-cases/cat-create'
 import type { CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
 import type { CatListOutput } from '@/core/cat/use-cases/cat-list'
 import type { CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
-import { Cat } from '@/infra/database/mongo/schemas/cat'
+import { CatMongo } from '@/infra/database/mongo/schemas/cat'
 import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
-import type { AuthTestApp} from '@/utils/test/e2e';
+import type { AuthTestApp } from '@/utils/test/e2e'
 import { AuthTestContext, TestMongoContainer } from '@/utils/test/e2e'
 
 import { CatController } from '../controller'
@@ -33,7 +33,7 @@ describe(CatController.name, () => {
       configure: (builder) =>
         builder
           .overrideProvider(ICatRepository)
-          .useValue(new CatRepository({ repository: new Cat().repository(mongoContainer.getConnection()) })),
+          .useValue(new CatRepository({ repository: new CatMongo().repository(mongoContainer.getConnection()) })),
       excludeDefaultOverrides: []
     })
   })

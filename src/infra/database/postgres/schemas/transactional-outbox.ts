@@ -3,8 +3,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
  */
-import { DynamicModule } from '@nestjs/common'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { getRepositoryToken } from '@nestjs/typeorm'
 import { BaseEntity, Check, Column, CreateDateColumn, Entity, Index, Repository, UpdateDateColumn } from 'typeorm'
 
 import {
@@ -13,9 +12,9 @@ import {
   TransactionOutboxStatusEnum
 } from '@/infra/transactional-outbox/entity'
 import { TransactionalOutboxUtils } from '@/infra/transactional-outbox/utils'
-import { AnyFunction, IPostgresSchema } from '@/utils/types'
+import { AnyFunction } from '@/utils/types'
 
-import { PostgresConnectionName } from '../../types'
+import { IPostgresSchema, PostgresConnectionName } from '../../types'
 
 const TABLE_NAME = TransactionalOutboxUtils.STORAGE_NAME
 
@@ -46,7 +45,7 @@ const TABLE_NAME = TransactionalOutboxUtils.STORAGE_NAME
     OR ("status" <> 'PUBLISHED' AND "published_at" IS NULL)`
 )
 @Check('ck_transactional_outbox_records_aggregate_pair', '("aggregate_type" IS NULL) = ("aggregate_id" IS NULL)')
-export class TransactionalOutboxSchema extends BaseEntity implements IPostgresSchema {
+export class TransactionalOutboxPostgresSchema extends BaseEntity implements IPostgresSchema {
   static readonly TABLE_NAME = TABLE_NAME
 
   @Column({ type: 'uuid', primary: true })
@@ -112,13 +111,11 @@ export class TransactionalOutboxSchema extends BaseEntity implements IPostgresSc
   publishedAt!: Date | null
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(TransactionalOutboxSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(TransactionalOutboxPostgresSchema, PostgresConnectionName.PRIMARY)
   }
+
+  connectionName = PostgresConnectionName.PRIMARY
 }
 
-export type TransactionalOutboxPostgresModel = TransactionalOutboxSchema & TransactionalOutboxEntity
+export type TransactionalOutboxPostgresModel = TransactionalOutboxPostgresSchema & TransactionalOutboxEntity
 export type TransactionalOutboxPostgresModelRepository = Repository<TransactionalOutboxPostgresModel>
-export const TypeOrmTransactionalOutboxModule: DynamicModule = TypeOrmModule.forFeature(
-  [TransactionalOutboxSchema],
-  PostgresConnectionName.PRIMARY
-)

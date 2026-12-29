@@ -72,8 +72,8 @@ import { Module } from '@nestjs/common'
 
 import { CacheMemoryModule } from './cache/memory'
 import { CacheRedisModule } from './cache/redis'
-import { MongoDatabaseModule } from './database/mongo'
-import { PostgresDatabaseModule } from './database/postgres/module'
+import { MongoDatabasePrimaryModule } from './database/mongo'
+import { PostgresDatabasePrimaryModule } from './database/postgres/module'
 import { EmailModule } from './email'
 import { HttpModule } from './http'
 import { LoggerModule } from './logger'
@@ -83,8 +83,8 @@ import { NewModule } from './new-module' // 👈 1. Import
 @Module({
   imports: [
     SecretsModule,
-    MongoDatabaseModule,
-    PostgresDatabaseModule,
+    MongoDatabasePrimaryModule,
+    PostgresDatabasePrimaryModule,
     LoggerModule,
     HttpModule,
     CacheRedisModule,
@@ -94,8 +94,8 @@ import { NewModule } from './new-module' // 👈 1. Import
   ],
   exports: [
     SecretsModule,
-    MongoDatabaseModule,
-    PostgresDatabaseModule,
+    MongoDatabasePrimaryModule,
+    PostgresDatabasePrimaryModule,
     LoggerModule,
     HttpModule,
     CacheRedisModule,

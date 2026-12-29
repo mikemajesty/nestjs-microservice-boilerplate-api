@@ -5,7 +5,7 @@
  */
 import { type EntityManager, QueryFailedError } from 'typeorm'
 
-import { IdempotencySchema } from '@/infra/database/postgres/schemas/idempotency'
+import { IdempotencyPostgresSchema } from '@/infra/database/postgres/schemas/idempotency'
 import { ApiInternalServerException } from '@/utils/exception'
 import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
@@ -109,7 +109,11 @@ describe(IdempotencyPostgresService.name, () => {
   beforeAll(async () => {
     await postgres.start()
     const adapter = new IdempotencyPostgresService({
-      repository: postgres.getDomainRepository(IdempotencySchema, IdempotencyEntity, IdempotencyPostgresRepository),
+      repository: postgres.getDomainRepository(
+        IdempotencyPostgresSchema,
+        IdempotencyEntity,
+        IdempotencyPostgresRepository
+      ),
       logger: MockInfraUtils.Logger()
     })
     service = adapter
@@ -117,7 +121,7 @@ describe(IdempotencyPostgresService.name, () => {
   })
 
   afterEach(async () => {
-    await postgres.getNativeRepository(IdempotencySchema).clear()
+    await postgres.getNativeRepository(IdempotencyPostgresSchema).clear()
   })
 
   afterAll(async () => {
@@ -187,7 +191,7 @@ describe(IdempotencyPostgresService.name, () => {
       response: responseWithoutBody
     })
 
-    const stored = await postgres.getNativeRepository(IdempotencySchema).findOneByOrFail({
+    const stored = await postgres.getNativeRepository(IdempotencyPostgresSchema).findOneByOrFail({
       scope: input.scope,
       namespace: input.namespace,
       key: input.key
@@ -229,7 +233,7 @@ describe(IdempotencyPostgresService.name, () => {
 
     await service.complete({ ...ownership(input, owner), ttlSeconds, response: { ...response, headers } })
 
-    const stored = await postgres.getNativeRepository(IdempotencySchema).findOneBy({
+    const stored = await postgres.getNativeRepository(IdempotencyPostgresSchema).findOneBy({
       scope: input.scope,
       namespace: input.namespace,
       key: input.key
@@ -286,7 +290,7 @@ describe(IdempotencyPostgresService.name, () => {
       (issues) => expect(issues.map(({ path }) => path)).toContain('error')
     )
 
-    expect(await postgres.getNativeRepository(IdempotencySchema).count()).toBe(1)
+    expect(await postgres.getNativeRepository(IdempotencyPostgresSchema).count()).toBe(1)
   })
 
   test('when a completed response is corrupted in PostgreSQL, should reject replay with an internal error', async () => {
@@ -294,7 +298,7 @@ describe(IdempotencyPostgresService.name, () => {
     const owner = await acquireOwner(input)
     await service.complete({ ...ownership(input, owner), ttlSeconds, response })
     await postgres
-      .getNativeRepository(IdempotencySchema)
+      .getNativeRepository(IdempotencyPostgresSchema)
       .update(
         { scope: input.scope, namespace: input.namespace, key: input.key },
         { responseBody: { v: 2, headers: {}, body: {} } }
@@ -513,7 +517,7 @@ describe(IdempotencyPostgresService.name, () => {
     await staleSnapshotTransaction.startTransaction('REPEATABLE READ')
 
     try {
-      await staleSnapshotTransaction.manager.getRepository(IdempotencySchema).count()
+      await staleSnapshotTransaction.manager.getRepository(IdempotencyPostgresSchema).count()
       const first = await transactionalService.acquire(input, ownerTransaction.manager)
       if (first.status !== IdempotencyAcquireStatusEnum.ACQUIRED) TestUtils.fail('expected first acquire')
       await ownerTransaction.commitTransaction()

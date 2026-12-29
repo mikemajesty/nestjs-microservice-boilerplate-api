@@ -59,4 +59,4 @@ const logger = new LoggerService()
     })
   ]
 })
-export class PostgresDatabaseModule {}
+export class PostgresDatabasePrimaryModule {}

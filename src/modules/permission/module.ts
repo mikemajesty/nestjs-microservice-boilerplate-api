@@ -3,6 +3,7 @@
  */
 import { Module } from '@nestjs/common'
 import { DiscoveryModule } from '@nestjs/core'
+import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { PermissionCreateUsecase } from '@/core/permission/use-cases/permission-create'
@@ -14,8 +15,7 @@ import { CacheAsideModule, ICacheAsideAdapter } from '@/infra/cache/aside'
 import { CacheRedisModule } from '@/infra/cache/redis'
 import {
   PermissionPostgresModelRepository,
-  PermissionSchema,
-  TypeOrmPermissionModule
+  PermissionPostgresSchema
 } from '@/infra/database/postgres/schemas/permission'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { TokenLibModule } from '@/libs/token'
@@ -31,8 +31,17 @@ import {
 import { PermissionRepository } from './repository'
 import { RoutesExplorer } from './routes'
 
+const schema = new PermissionPostgresSchema()
+
 @Module({
-  imports: [TokenLibModule, LoggerModule, CacheRedisModule, TypeOrmPermissionModule, DiscoveryModule, CacheAsideModule],
+  imports: [
+    TokenLibModule,
+    LoggerModule,
+    CacheRedisModule,
+    TypeOrmModule.forFeature([PermissionPostgresSchema], schema.connectionName),
+    DiscoveryModule,
+    CacheAsideModule
+  ],
   controllers: [PermissionController],
   providers: [
     RoutesExplorer,
@@ -41,7 +50,7 @@ import { RoutesExplorer } from './routes'
       useFactory: (repository: PermissionPostgresModelRepository) => {
         return new PermissionRepository({ repository })
       },
-      inject: [new PermissionSchema().repository()]
+      inject: [schema.repository()]
     },
     {
       provide: IPermissionCreate,

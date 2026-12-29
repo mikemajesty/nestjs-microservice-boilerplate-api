@@ -2,6 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/module.md
  */
 import { Module } from '@nestjs/common'
+import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { IResetPasswordRepository } from '@/core/reset-password/repository/reset-password'
 import { ResetPasswordConfirmUsecase } from '@/core/reset-password/use-cases/reset-password-confirm'
@@ -9,8 +10,7 @@ import { ResetPasswordSendEmailUsecase } from '@/core/reset-password/use-cases/r
 import { IUserRepository } from '@/core/user/repository/user'
 import {
   ResetPasswordPostgresModelRepository,
-  ResetPasswordSchema,
-  TypeOrmResetPasswordModule
+  ResetPasswordPostgresSchema
 } from '@/infra/database/postgres/schemas/reset-password'
 import { LoggerModule } from '@/infra/logger'
 import { ISecretsAdapter, SecretsModule } from '@/infra/secrets'
@@ -23,6 +23,7 @@ import { ResetPasswordController } from './controller'
 import { IConfirmResetPassword, ISendEmailResetPassword } from './interfaces'
 import { ResetPasswordRepository } from './repository'
 
+const schema = new ResetPasswordPostgresSchema()
 @Module({
   imports: [
     TokenLibModule,
@@ -31,7 +32,7 @@ import { ResetPasswordRepository } from './repository'
     UserModule,
     SessionLibModule,
     InProcessEventEmitterLibModule,
-    TypeOrmResetPasswordModule
+    TypeOrmModule.forFeature([ResetPasswordPostgresSchema], schema.connectionName)
   ],
   controllers: [ResetPasswordController],
   providers: [
@@ -40,7 +41,7 @@ import { ResetPasswordRepository } from './repository'
       useFactory: (repository: ResetPasswordPostgresModelRepository) => {
         return new ResetPasswordRepository({ repository })
       },
-      inject: [new ResetPasswordSchema().repository()]
+      inject: [schema.repository()]
     },
     {
       provide: ISendEmailResetPassword,

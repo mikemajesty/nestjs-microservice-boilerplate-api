@@ -132,7 +132,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
           lockKey,
           fencingCounterKey,
           operation: `${this.constructor.name}.acquire`,
-          details: [`Expected a positive canonical decimal string, received ${String(result)}`],
+          details: [`Expected a positive canonical decimal string, received ${JSON.stringify(result)}`],
           code: 'INVALID_DISTRIBUTED_LOCK_FENCING_TOKEN'
         }
       })

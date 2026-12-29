@@ -2,6 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/module.md
  */
 import { Module } from '@nestjs/common'
+import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { IRoleRepository } from '@/core/role/repository/role'
@@ -14,7 +15,7 @@ import { RoleListUsecase } from '@/core/role/use-cases/role-list'
 import { RoleUpdateUsecase } from '@/core/role/use-cases/role-update'
 import { CacheAsideModule, ICacheAsideAdapter } from '@/infra/cache/aside'
 import { CacheRedisModule } from '@/infra/cache/redis'
-import { RolePostgresModelRepository, RoleSchema, TypeOrmRoleModule } from '@/infra/database/postgres/schemas/role'
+import { RolePostgresModelRepository, RolePostgresSchema } from '@/infra/database/postgres/schemas/role'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { TokenLibModule } from '@/libs/token'
 
@@ -31,8 +32,17 @@ import {
 } from './interfaces'
 import { RoleRepository } from './repository'
 
+const schema = new RolePostgresSchema()
+
 @Module({
-  imports: [TokenLibModule, LoggerModule, CacheRedisModule, TypeOrmRoleModule, PermissionModule, CacheAsideModule],
+  imports: [
+    TokenLibModule,
+    LoggerModule,
+    CacheRedisModule,
+    TypeOrmModule.forFeature([RolePostgresSchema], schema.connectionName),
+    PermissionModule,
+    CacheAsideModule
+  ],
   controllers: [RoleController],
   providers: [
     {
@@ -40,7 +50,7 @@ import { RoleRepository } from './repository'
       useFactory: (repository: RolePostgresModelRepository) => {
         return new RoleRepository({ repository })
       },
-      inject: [new RoleSchema().repository()]
+      inject: [schema.repository()]
     },
     {
       provide: IRoleCreate,

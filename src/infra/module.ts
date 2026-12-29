@@ -7,8 +7,8 @@ import { Module } from '@nestjs/common'
 import { CacheAsideModule } from './cache/aside'
 import { CacheMemoryModule } from './cache/memory'
 import { CacheRedisModule } from './cache/redis'
-import { MongoDatabaseModule } from './database/mongo'
-import { PostgresDatabaseModule } from './database/postgres'
+import { MongoDatabasePrimaryModule } from './database/mongo'
+import { PostgresDatabasePrimaryModule } from './database/postgres'
 import { DistributedLockModule } from './distributed-lock'
 import { EmailModule } from './email'
 import { HttpModule } from './http'
@@ -22,8 +22,8 @@ import { TransactionalOutboxPostgresModule } from './transactional-outbox/postgr
 @Module({
   imports: [
     SecretsModule,
-    MongoDatabaseModule,
-    PostgresDatabaseModule,
+    MongoDatabasePrimaryModule,
+    PostgresDatabasePrimaryModule,
     LoggerModule,
     HttpModule,
     CacheRedisModule,
@@ -38,8 +38,8 @@ import { TransactionalOutboxPostgresModule } from './transactional-outbox/postgr
   ],
   exports: [
     SecretsModule,
-    MongoDatabaseModule,
-    PostgresDatabaseModule,
+    MongoDatabasePrimaryModule,
+    PostgresDatabasePrimaryModule,
     LoggerModule,
     HttpModule,
     CacheRedisModule,

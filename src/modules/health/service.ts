@@ -58,7 +58,7 @@ export type HealthServiceArgs = {
   readonly redis: ICacheAdapter
   readonly logger: ILoggerAdapter
   readonly secrets: ISecretsAdapter
-  readonly cache: IHealthCacheAdapter
+  readonly nodeCache: IHealthCacheAdapter
 }
 
 export class HealthService implements IHealthAdapter, OnModuleDestroy {
@@ -481,7 +481,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
   // The cache is optional: if it fails, the data is still collected.
   private async cached<T>({ key, ttlSeconds, operation }: HealthCachedInput<T>): Promise<T> {
     try {
-      const hit = await this.args.cache.get(key)
+      const hit = await this.args.nodeCache.get(key)
 
       if (hit) {
         return JSON.parse(hit) as T
@@ -495,7 +495,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       operation: async () => {
         const value = await operation()
         try {
-          await this.args.cache.set({
+          await this.args.nodeCache.set({
             key,
             value: JSON.stringify(value),
             config: { ttlSeconds }

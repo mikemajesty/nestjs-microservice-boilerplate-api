@@ -3,9 +3,8 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Module } from '@nestjs/common'
-import NodeCache from 'node-cache'
 
-import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
+import { LoggerModule } from '@/infra/logger'
 
 import { ICacheAdapter } from '../adapter'
 import { CacheMemoryService } from './service'
@@ -15,12 +14,7 @@ import { CacheMemoryService } from './service'
   providers: [
     {
       provide: ICacheAdapter,
-      useFactory: (logger: ILoggerAdapter) => {
-        const cacheService = new CacheMemoryService({ client: new NodeCache(), logger })
-        cacheService.connect()
-        return cacheService
-      },
-      inject: [ILoggerAdapter]
+      useValue: CacheMemoryService
     }
   ],
   exports: [ICacheAdapter]

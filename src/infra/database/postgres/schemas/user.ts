@@ -2,8 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import { DynamicModule } from '@nestjs/common'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { getRepositoryToken } from '@nestjs/typeorm'
 import {
   BaseEntity,
   Column,
@@ -21,11 +20,11 @@ import {
 } from 'typeorm'
 
 import { UserEntity } from '@/core/user/entity/user'
-import { AnyFunction, IPostgresSchema } from '@/utils/types'
+import { AnyFunction } from '@/utils/types'
 
-import { PostgresConnectionName } from '../../types'
-import { RoleSchema } from './role'
-import { UserPasswordSchema } from './user-password'
+import { IPostgresSchema, PostgresConnectionName } from '../../types'
+import { RolePostgresSchema } from './role'
+import { UserPasswordPostgresSchema } from './user-password'
 
 @Entity({ name: 'users' })
 @Index('uq_users_email_not_deleted', ['email'], {
@@ -45,7 +44,7 @@ import { UserPasswordSchema } from './user-password'
 @Index('idx_users_active_all', ['id', 'name', 'email', 'createdAt'], {
   where: '"deleted_at" IS NULL'
 })
-export class UserSchema extends BaseEntity implements IPostgresSchema {
+export class UserPostgresSchema extends BaseEntity implements IPostgresSchema {
   @Column({ type: 'uuid', primary: true })
   id!: string
 
@@ -55,13 +54,13 @@ export class UserSchema extends BaseEntity implements IPostgresSchema {
   @Column('text')
   email!: string
 
-  @OneToOne(() => UserPasswordSchema, { cascade: ['insert', 'recover', 'update', 'remove', 'soft-remove'] })
+  @OneToOne(() => UserPasswordPostgresSchema, { cascade: ['insert', 'recover', 'update', 'remove', 'soft-remove'] })
   @JoinColumn()
-  password!: Relation<UserPasswordSchema>
+  password!: Relation<UserPasswordPostgresSchema>
 
-  @ManyToMany(() => RoleSchema, { cascade: ['recover'] })
+  @ManyToMany(() => RolePostgresSchema, { cascade: ['recover'] })
   @JoinTable({ name: 'users_roles' })
-  roles!: Relation<RoleSchema[]>
+  roles!: Relation<RolePostgresSchema[]>
 
   @CreateDateColumn()
   createdAt!: Date
@@ -73,13 +72,11 @@ export class UserSchema extends BaseEntity implements IPostgresSchema {
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(UserSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(UserPostgresSchema, PostgresConnectionName.PRIMARY)
   }
+
+  connectionName = PostgresConnectionName.PRIMARY
 }
 
-export type UserPostgresModel = UserSchema & UserEntity
+export type UserPostgresModel = UserPostgresSchema & UserEntity
 export type UserPostgresModelRepository = Repository<UserPostgresModel>
-export const TypeOrmUserModule: DynamicModule = TypeOrmModule.forFeature(
-  [UserSchema],
-  PostgresConnectionName.PRIMARY
-)

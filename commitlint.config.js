@@ -51,7 +51,8 @@ scopes.add(
   'IaC',
   'gitops',
   'observability',
-  'global'
+  'global',
+  "infra"
 )
 
 module.exports = {

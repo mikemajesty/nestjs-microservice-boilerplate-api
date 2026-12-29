@@ -2,9 +2,10 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { Redis } from 'ioredis'
+
 import type { AnyType } from '@/utils/types'
 
-import { Redis } from 'ioredis'
 import type { CacheRedisKeyArgument } from './redis/types'
 import type {
   CacheClient,

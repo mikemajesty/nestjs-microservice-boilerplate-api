@@ -12,7 +12,7 @@ import { ICacheAdapter } from '@/infra/cache'
 import { CacheMemoryService } from '@/infra/cache/memory/service'
 import { CacheRedisModule } from '@/infra/cache/redis'
 import { MongoConnectionName, PostgresConnectionName } from '@/infra/database'
-import { PostgresDatabaseModule } from '@/infra/database/postgres'
+import { PostgresDatabasePrimaryModule } from '@/infra/database/postgres'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { ISecretsAdapter, SecretsModule } from '@/infra/secrets'
 
@@ -21,7 +21,7 @@ import { IHealthAdapter, IHealthCacheAdapter } from './interfaces'
 import { HealthService } from './service'
 
 @Module({
-  imports: [LoggerModule, PostgresDatabaseModule, CacheRedisModule, SecretsModule],
+  imports: [LoggerModule, PostgresDatabasePrimaryModule, CacheRedisModule, SecretsModule],
   controllers: [HealthController, RootHealthController],
   providers: [
     {
@@ -34,7 +34,14 @@ import { HealthService } from './service'
         secrets: ISecretsAdapter,
         cache: IHealthCacheAdapter
       ) => {
-        const service = new HealthService({ logger, secrets, cache, mongo: connection, postgres: dataSource, redis })
+        const service = new HealthService({
+          logger,
+          secrets,
+          nodeCache: cache,
+          mongo: connection,
+          postgres: dataSource,
+          redis
+        })
         return service
       },
       inject: [

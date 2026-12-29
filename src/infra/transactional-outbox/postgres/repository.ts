@@ -6,7 +6,7 @@
 import {
   TransactionalOutboxPostgresModel,
   TransactionalOutboxPostgresModelRepository,
-  TransactionalOutboxSchema
+  TransactionalOutboxPostgresSchema
 } from '@/infra/database/postgres/schemas/transactional-outbox'
 import { PostgresRepository } from '@/infra/repository/postgres/repository'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
@@ -40,7 +40,7 @@ import { TransactionalOutboxUtils } from '../utils'
 import type { DeferredInvalidClaimedRow, MarkFailedRow, MarkPermanentFailureRow, MarkPublishedRow } from './types'
 
 /** Constant table name inserted as raw SQL by the `sql` tag (never user input). */
-const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
+const TABLE = () => TransactionalOutboxPostgresSchema.TABLE_NAME
 
 /**
  * PostgreSQL transactional outbox repository.

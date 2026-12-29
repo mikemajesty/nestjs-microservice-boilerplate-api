@@ -4,11 +4,12 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 
+import type NodeCache from 'node-cache'
+
 import { ApiBadRequestException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
 
-import NodeCache from 'node-cache'
 import type { ICacheAdapter } from '../../adapter'
 import { CacheMemoryService } from '../service'
 import { CacheMemoryConnectConfigSchema, CacheMemorySetConfigSchema, CacheMemorySetSchema } from '../types'
@@ -16,9 +17,9 @@ import { CacheMemoryConnectConfigSchema, CacheMemorySetConfigSchema, CacheMemory
 describe(CacheMemoryService.name, () => {
   let service: ICacheAdapter<NodeCache>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     service = new CacheMemoryService(MockUtils.MockArgs(CacheMemoryService))
-    service.connect()
+    await service.connect()
   })
 
   afterEach(() => {

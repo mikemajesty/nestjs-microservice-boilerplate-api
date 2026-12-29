@@ -3,40 +3,42 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Module } from '@nestjs/common'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { EntityManager } from 'typeorm'
 
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 
 import {
   IdempotencyPostgresModelRepository,
-  IdempotencySchema,
-  TypeOrmIdempotencyModule
+  IdempotencyPostgresSchema
 } from '../../database/postgres/schemas/idempotency'
 import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../adapter'
 import { IIdempotencyRepository, IIdempotencyTransactionRepository } from '../repository'
 import { IdempotencyPostgresRepository } from './repository'
 import { IdempotencyPostgresService } from './service'
 
+const schema = new IdempotencyPostgresSchema()
+
 @Module({
-  imports: [TypeOrmIdempotencyModule, LoggerModule],
+  imports: [TypeOrmModule.forFeature([IdempotencyPostgresSchema], schema.connectionName), LoggerModule],
   providers: [
     {
-      provide: IdempotencySchema.name,
-      useValue: new IdempotencySchema().repository()
+      provide: IdempotencyPostgresSchema,
+      useValue: schema.repository()
     },
     {
       provide: IIdempotencyRepository,
       useFactory: (repository: IdempotencyPostgresModelRepository) => {
         return new IdempotencyPostgresRepository({ repository })
       },
-      inject: [IdempotencySchema.name]
+      inject: [IdempotencyPostgresSchema]
     },
     {
       provide: IIdempotencyTransactionRepository<EntityManager>,
       useFactory: (repository: IdempotencyPostgresModelRepository) => {
         return new IdempotencyPostgresRepository({ repository })
       },
-      inject: [IdempotencySchema.name]
+      inject: [IdempotencyPostgresSchema]
     },
     {
       provide: IIdempotencyAdapter,

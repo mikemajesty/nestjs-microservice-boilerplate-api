@@ -2,8 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import { DynamicModule } from '@nestjs/common'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { getRepositoryToken } from '@nestjs/typeorm'
 import {
   BaseEntity,
   Column,
@@ -19,10 +18,10 @@ import {
 } from 'typeorm'
 
 import { RoleEntity, RoleEnum } from '@/core/role/entity/role'
-import { AnyFunction, IPostgresSchema } from '@/utils/types'
+import { AnyFunction } from '@/utils/types'
 
-import { PostgresConnectionName } from '../../types'
-import { PermissionSchema } from './permission'
+import { IPostgresSchema, PostgresConnectionName } from '../../types'
+import { PermissionPostgresSchema } from './permission'
 
 @Entity({ name: 'roles' })
 @Index('idx_roles_name_trgm', ['name'])
@@ -35,16 +34,16 @@ import { PermissionSchema } from './permission'
 @Index('idx_roles_active_name', ['name', 'id', 'createdAt'], {
   where: '"deleted_at" IS NULL'
 })
-export class RoleSchema extends BaseEntity implements IPostgresSchema {
+export class RolePostgresSchema extends BaseEntity implements IPostgresSchema {
   @Column({ type: 'uuid', primary: true })
   id!: string
 
   @Column('text', { unique: true })
   name!: RoleEnum
 
-  @ManyToMany(() => PermissionSchema, { eager: true, cascade: ['recover', 'update'] })
+  @ManyToMany(() => PermissionPostgresSchema, { eager: true, cascade: ['recover', 'update'] })
   @JoinTable({ name: 'permissions_roles' })
-  permissions!: Relation<PermissionSchema[]>
+  permissions!: Relation<PermissionPostgresSchema[]>
 
   @CreateDateColumn()
   createdAt!: Date
@@ -56,10 +55,11 @@ export class RoleSchema extends BaseEntity implements IPostgresSchema {
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(RoleSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(RolePostgresSchema, PostgresConnectionName.PRIMARY)
   }
+
+  connectionName = PostgresConnectionName.PRIMARY
 }
 
-export type RolePostgresModel = RoleSchema & RoleEntity
+export type RolePostgresModel = RolePostgresSchema & RoleEntity
 export type RolePostgresModelRepository = Repository<RolePostgresModel>
-export const TypeOrmRoleModule: DynamicModule = TypeOrmModule.forFeature([RoleSchema], PostgresConnectionName.PRIMARY)

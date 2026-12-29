@@ -8,14 +8,14 @@ import type { ClientSession } from 'mongoose'
 
 import { CreateIdempotencyIndexes } from '@/infra/database/mongo/migrations/20261205044500000_createIdempotencyIndexes'
 import type { IdempotencyMongoModelRepository } from '@/infra/database/mongo/schemas/idempotency'
-import { IdempotencyMongoRecord } from '@/infra/database/mongo/schemas/idempotency'
+import { IdempotencyMongo } from '@/infra/database/mongo/schemas/idempotency'
 import { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { MockInfraUtils, MockUtils, RetryPolicyTestUtils, TestUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'
 
 import type { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../../adapter'
-import { IdempotencyScopeEnum, IdempotencyStatusEnum } from '../../entity'
+import { IdempotencyEntity, IdempotencyScopeEnum, IdempotencyStatusEnum } from '../../entity'
 import type { IdempotencyAcquireInput, IdempotencyFailInput, IdempotencyReleaseInput } from '../../types'
 import { IdempotencyAcquireSchema, IdempotencyAcquireStatusEnum, IdempotencyCompleteStatus } from '../../types'
 import { IdempotencyUtils } from '../../utils'
@@ -82,10 +82,12 @@ describe(IdempotencyMongoService.name, () => {
 
     await new CreateIdempotencyIndexes().up(database)
 
-    idempotencyRepository = new IdempotencyMongoRecord().repository(mongo.getConnection())
+    idempotencyRepository = new IdempotencyMongo().repository(mongo.getConnection())
+
+    const repository = mongo.getDomainRepository(IdempotencyMongo, IdempotencyEntity, IdempotencyMongoRepository)
 
     const idempotencyService = new IdempotencyMongoService({
-      repository: new IdempotencyMongoRepository({ repository: idempotencyRepository }),
+      repository,
       logger: MockInfraUtils.Logger()
     })
 
