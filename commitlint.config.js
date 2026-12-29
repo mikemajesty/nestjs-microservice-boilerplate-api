@@ -28,32 +28,14 @@ for (const directory of getDirectories(sourcePath)) {
   }
 }
 
-scopes.add(
-  'remove',
-  'revert',
-  'conflict',
-  'config',
-  'entity',
-  'utils',
-  'deps',
-  'modules',
-  'migration',
-  'core',
-  'swagger',
-  'usecases',
-  'ci',
-  'github',
-  'workflow',
-  'none',
-  'coverage',
-  'build',
-  'changelog',
-  'IaC',
-  'gitops',
-  'observability',
-  'global',
-  "infra"
-)
+const customScopes = [
+  'remove', 'revert', 'conflict', 'config', 'entity', 'utils', 'deps',
+  'modules', 'migration', 'core', 'swagger', 'usecases', 'ci', 'github',
+  'workflow', 'none', 'coverage', 'build', 'changelog', 'IaC', 'gitops',
+  'observability', 'global', 'infra'
+]
+
+customScopes.forEach((scope) => scopes.add(scope))
 
 module.exports = {
   extends: ['@commitlint/config-conventional'],
