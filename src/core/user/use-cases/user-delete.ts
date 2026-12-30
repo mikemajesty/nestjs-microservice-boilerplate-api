@@ -40,7 +40,7 @@ export class UserDeleteUsecase implements IUsecase {
     await this.args.repository.softRemove({ id: user.id })
     await this.args.cacheAside.invalidate(Namespaces.userById(user.id))
 
-    tracing.logEvent('user-deleted', { action: 'deleted', by: userData.id, entity: user.id })
+    tracing.addEvent('user-deleted', { action: 'deleted', by: userData.id, entity: user.id })
 
     return user.toData()
   }

@@ -9,9 +9,11 @@ import { InferSchema } from '@/utils/schema'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../entity/cat'
 
-export const CatUpdateSchema = CatEntitySchema.pick({
+export const CatUpdateSchema = CatEntitySchema.omit({ id: true }).partial()
+
+export const CatUpdateParamsSchema = CatEntitySchema.pick({
   id: true
-}).and(CatEntitySchema.omit({ id: true }).partial())
+})
 
 export type CatUpdateUsecaseArgs = {
   readonly repository: ICatRepository
@@ -25,12 +27,12 @@ export class CatUpdateUsecase implements IUsecase {
     this.args = args
   }
 
-  @ValidateSchema(CatUpdateSchema)
-  async execute(input: CatUpdateInput): Promise<CatUpdateOutput> {
-    const cat = await this.args.repository.findById(input.id)
+  @ValidateSchema(CatUpdateSchema, CatUpdateParamsSchema)
+  async execute(input: CatUpdateInput, params: CatUpdateParamsInput): Promise<CatUpdateOutput> {
+    const cat = await this.args.repository.findById(params.id)
 
     if (!cat) {
-      throw new CatNotFoundException({ identifier: input.id })
+      throw new CatNotFoundException({ identifier: params.id })
     }
 
     cat.merge(input)
@@ -46,4 +48,6 @@ export class CatUpdateUsecase implements IUsecase {
 }
 
 export type CatUpdateInput = InferSchema<typeof CatUpdateSchema>
+export type CatUpdateParamsInput = InferSchema<typeof CatUpdateParamsSchema>
+
 export type CatUpdateOutput = CatEntity

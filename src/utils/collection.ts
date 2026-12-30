@@ -9,10 +9,20 @@ export class CollectionUtils {
     return Map.groupBy(arr ?? [], (item) => item[key])
   }
 
+  /**
+   * Returns the item with the highest value for `key`.
+   * Items whose value is `null` or `undefined` are ignored.
+   * Returns `null` when no item has a value.
+   */
   static maxBy<T>(arr: Maybe<readonly T[]>, key: KeysOfType<T, NumericInput>): T | null {
     return pickBy(arr, key, (candidate, current) => candidate > current)
   }
 
+  /**
+   * Returns the item with the lowest value for `key`.
+   * Items whose value is `null` or `undefined` are ignored.
+   * Returns `null` when no item has a value.
+   */
   static minBy<T>(arr: Maybe<readonly T[]>, key: KeysOfType<T, NumericInput>): T | null {
     return pickBy(arr, key, (candidate, current) => candidate < current)
   }
@@ -51,12 +61,20 @@ export class CollectionUtils {
     return total
   }
 
+  /**
+   * Sums the values of `key`.
+   * Items whose value is `null` or `undefined` are ignored.
+   * Returns `0` when no item has a value.
+   */
   static sumBy<T>(arr: Maybe<readonly T[]>, key: KeysOfType<T, NumericInput>): number {
     const property = String(key)
     let total = 0
 
     for (const [i, item] of (arr ?? []).entries()) {
-      total += toFiniteNumber(item[key], `Property "${property}" at index ${i}`)
+      const raw = item[key]
+      if (raw === null || raw === undefined) continue
+
+      total += toFiniteNumber(raw, `Property "${property}" at index ${i}`)
     }
 
     return total
@@ -203,16 +221,18 @@ const pickBy = <T>(
   key: keyof T,
   isBetter: (candidate: number, current: number) => boolean
 ): T | null => {
-  if (!arr?.length) return null
-
   const property = String(key)
-  let best = arr[0]
-  let bestValue = toFiniteNumber(arr[0][key], `Property "${property}" at index 0`)
+  let best: T | null = null
+  let bestValue = 0
 
-  for (let i = 1; i < arr.length; i++) {
-    const value = toFiniteNumber(arr[i][key], `Property "${property}" at index ${i}`)
-    if (isBetter(value, bestValue)) {
-      best = arr[i]
+  for (const [i, item] of (arr ?? []).entries()) {
+    const raw = item[key]
+    if (raw === null || raw === undefined) continue
+
+    const value = toFiniteNumber(raw, `Property "${property}" at index ${i}`)
+
+    if (best === null || isBetter(value, bestValue)) {
+      best = item
       bestValue = value
     }
   }

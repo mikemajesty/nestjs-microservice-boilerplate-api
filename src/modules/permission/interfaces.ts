@@ -5,7 +5,11 @@ import type { PermissionCreateInput, PermissionCreateOutput } from '@/core/permi
 import type { PermissionDeleteInput, PermissionDeleteOutput } from '@/core/permission/use-cases/permission-delete'
 import type { PermissionGetByIdInput, PermissionGetByIdOutput } from '@/core/permission/use-cases/permission-get-by-id'
 import type { PermissionListInput, PermissionListOutput } from '@/core/permission/use-cases/permission-list'
-import type { PermissionUpdateInput, PermissionUpdateOutput } from '@/core/permission/use-cases/permission-update'
+import type {
+  PermissionUpdateInput,
+  PermissionUpdateOutput,
+  PermissionUpdateParamsInput
+} from '@/core/permission/use-cases/permission-update'
 import type { IUsecase } from '@/utils/domain/usecase'
 
 export abstract class IPermissionCreate implements IUsecase {
@@ -13,7 +17,7 @@ export abstract class IPermissionCreate implements IUsecase {
 }
 
 export abstract class IPermissionUpdate implements IUsecase {
-  abstract execute(input: PermissionUpdateInput): Promise<PermissionUpdateOutput>
+  abstract execute(input: PermissionUpdateInput, params: PermissionUpdateParamsInput): Promise<PermissionUpdateOutput>
 }
 
 export abstract class IPermissionGetById implements IUsecase {

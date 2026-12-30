@@ -13,10 +13,11 @@ import { UUIDUtils } from '@/utils/uuid'
 import { RoleEntitySchema, RoleNotFoundException } from '../entity/role'
 import { IRoleRepository } from '../repository/role'
 
-export const RoleAddPermissionSchema = RoleEntitySchema.pick({
-  id: true
-}).and(Schema.object({ permissions: Schema.array(PermissionEntitySchema.shape.name) }))
+export const RoleAddPermissionSchema = Schema.object({ permissions: Schema.array(PermissionEntitySchema.shape.name) })
 
+export const RoleAddPermissionParamsSchema = RoleEntitySchema.pick({
+  id: true
+})
 export type RoleAddPermissionUsecaseArgs = {
   readonly repository: IRoleRepository
   readonly permissionRepository: IPermissionRepository
@@ -30,12 +31,12 @@ export class RoleAddPermissionUsecase implements IUsecase {
     this.args = args
   }
 
-  @ValidateSchema(RoleAddPermissionSchema)
-  async execute(input: RoleAddPermissionInput): Promise<RoleAddPermissionOutput> {
-    const role = await this.args.repository.findOne({ id: input.id })
+  @ValidateSchema(RoleAddPermissionSchema, RoleAddPermissionParamsSchema)
+  async execute(input: RoleAddPermissionInput, params: RoleAddPermissionParamsInput): Promise<RoleAddPermissionOutput> {
+    const role = await this.args.repository.findOne({ id: params.id })
 
     if (!role) {
-      throw new RoleNotFoundException({ identifier: input.id })
+      throw new RoleNotFoundException({ identifier: params.id })
     }
 
     const permissions = await this.args.permissionRepository.findIn({ name: input.permissions })
@@ -59,4 +60,6 @@ export class RoleAddPermissionUsecase implements IUsecase {
 }
 
 export type RoleAddPermissionInput = InferSchema<typeof RoleAddPermissionSchema>
+export type RoleAddPermissionParamsInput = InferSchema<typeof RoleAddPermissionParamsSchema>
+
 export type RoleAddPermissionOutput = void

@@ -15,8 +15,8 @@ import { MockUtils, TestUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
-import type { UserUpdateInput } from '../user-update'
-import { UserUpdateSchema, UserUpdateUsecase } from '../user-update'
+import type { UserUpdateInput, UserUpdateParamsInput } from '../user-update'
+import { UserUpdateParamsSchema, UserUpdateSchema, UserUpdateUsecase } from '../user-update'
 
 describe(UserUpdateUsecase.name, () => {
   let usecase: IUserUpdate
@@ -54,9 +54,9 @@ describe(UserUpdateUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as UserUpdateInput),
+      () => usecase.execute({} as UserUpdateInput, {} as UserUpdateParamsInput),
       (issues) => {
-        expect(issues).toMatchEmptyInputIssues(UserUpdateSchema)
+        expect(issues).toMatchEmptyInputIssues(UserUpdateSchema, UserUpdateParamsSchema)
       }
     )
   })
@@ -80,10 +80,13 @@ describe(UserUpdateUsecase.name, () => {
       roles: [RoleEnum.USER] as RoleEnum[]
     }
   })
+
+  const params = Schema.mock(UserUpdateParamsSchema).generate()
+
   test('when user not found, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   const role = new RoleEntity({ id: MockUtils.UUID(), name: RoleEnum.USER })
@@ -93,7 +96,9 @@ describe(UserUpdateUsecase.name, () => {
     repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
     roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([role])
 
-    await expect(usecase.execute({ ...input, roles: Object.values(RoleEnum) })).rejects.toThrow(RoleNotFoundException)
+    await expect(usecase.execute({ ...input, roles: Object.values(RoleEnum) }, params)).rejects.toThrow(
+      RoleNotFoundException
+    )
   })
 
   test('when user already exists, should expect an error', async () => {
@@ -101,14 +106,14 @@ describe(UserUpdateUsecase.name, () => {
     repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
     roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([role])
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiConflictException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiConflictException)
   })
 
   test('when role not found, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
     roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([])
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   test('when user updated successfully, should expect a user updated', async () => {
@@ -118,7 +123,7 @@ describe(UserUpdateUsecase.name, () => {
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
     repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-    await expect(usecase.execute(input)).resolves.toEqual(user.toData())
+    await expect(usecase.execute(input, params)).resolves.toEqual(user.toData())
   })
 
   test('when user role not provided, should use user role, then should expect a user updated', async () => {
@@ -128,6 +133,6 @@ describe(UserUpdateUsecase.name, () => {
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
     repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-    await expect(usecase.execute({ id: user.id })).resolves.toEqual(user.toData())
+    await expect(usecase.execute({}, { id: user.id })).resolves.toEqual(user.toData())
   })
 })

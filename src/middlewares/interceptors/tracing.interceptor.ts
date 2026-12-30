@@ -5,10 +5,12 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nes
 import opentelemetry, {
   AnyValue,
   Attributes,
-  Context,
+  context,
+  Span,
   SpanStatus,
   SpanStatusCode,
   TimeInput,
+  trace,
   Tracer
 } from '@opentelemetry/api'
 import { Observable, tap } from 'rxjs'
@@ -43,7 +45,7 @@ export class TracingInterceptor implements NestInterceptor {
         setStatus: (status: SpanStatus) => {
           span.setStatus(status)
         },
-        logEvent: (key, value) => {
+        addEvent: (key, value) => {
           span.addEvent(key, value as Attributes | TimeInput)
         },
         addAttribute: (key: string, value: AnyValue) => {
@@ -55,9 +57,18 @@ export class TracingInterceptor implements NestInterceptor {
           finished = true
           span.end()
         },
-        createSpan: (name, parent?: Context) => {
-          return this.tracer.startSpan(name, { root: false }, parent)
-        }
+        withSpan: <T>(name: string, fn: (child: Span) => Promise<T> | T) =>
+          this.tracer.startActiveSpan(name, {}, trace.setSpan(context.active(), span), async (child) => {
+            try {
+              return await fn(child)
+            } catch (error) {
+              child.recordException(error as Error)
+              child.setStatus({ code: SpanStatusCode.ERROR })
+              throw error
+            } finally {
+              child.end()
+            }
+          })
       }
     }
 

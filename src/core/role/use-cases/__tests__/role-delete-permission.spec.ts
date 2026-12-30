@@ -14,8 +14,12 @@ import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEntitySchema } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
-import type { RoleDeletePermissionInput } from '../role-delete-permission'
-import { RoleDeletePermissionSchema, RoleDeletePermissionUsecase } from '../role-delete-permission'
+import type { RoleDeletePermissionInput, RoleDeletePermissionParamsInput } from '../role-delete-permission'
+import {
+  RoleDeletePermissionParamsSchema,
+  RoleDeletePermissionSchema,
+  RoleDeletePermissionUsecase
+} from '../role-delete-permission'
 
 describe(RoleDeletePermissionUsecase.name, () => {
   let usecase: IRoleDeletePermission
@@ -51,9 +55,9 @@ describe(RoleDeletePermissionUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as RoleDeletePermissionInput),
+      () => usecase.execute({} as RoleDeletePermissionInput, {} as RoleDeletePermissionParamsInput),
       (issues) => {
-        expect(issues).toMatchEmptyInputIssues(RoleDeletePermissionSchema)
+        expect(issues).toMatchEmptyInputIssues(RoleDeletePermissionSchema, RoleDeletePermissionParamsSchema)
       }
     )
   })
@@ -68,10 +72,12 @@ describe(RoleDeletePermissionUsecase.name, () => {
     }
   })
 
+  const params = Schema.mock(RoleDeletePermissionParamsSchema).generate()
+
   test('when role not exists, should expect an error', async () => {
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   const permissions = Schema.mock(PermissionEntitySchema).generateMany(10, {
@@ -94,7 +100,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
     repository.create = TestUtils.mockResolvedValue<CreatedModel>(null)
 
     await expect(
-      usecase.execute({ ...input, permissions: input.permissions.concat('user:getbyid') })
+      usecase.execute({ ...input, permissions: input.permissions.concat('user:getbyid') }, params)
     ).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
@@ -116,7 +122,7 @@ describe(RoleDeletePermissionUsecase.name, () => {
     permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([permissionInDb])
     repository.create = TestUtils.mockResolvedValue<CreatedModel>(null)
 
-    await expect(usecase.execute({ ...input, permissions: permissionsName })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: permissionsName }, params)).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 })

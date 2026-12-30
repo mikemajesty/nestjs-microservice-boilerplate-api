@@ -13,7 +13,7 @@ export type ZodInferSchema<T extends object> = {
 }
 
 export type EntityPartialKeys<T> = {
-  [P in keyof T as P extends ProtectedKeys ? never : NonNullable<T[P]> extends AnyFunction ? never : P]?: T[P]
+  [P in keyof T as P extends ProtectedEntityKeys ? never : NonNullable<T[P]> extends AnyFunction ? never : P]?: T[P]
 }
 
 export type ArrayKeys<T> = {
@@ -43,9 +43,9 @@ export type DeepPartial<T> =
               }
             : T)
 
-type KnownKeys<T> = {
-  [K in keyof T as string extends K ? never : number extends K ? never : symbol extends K ? never : K]: T[K]
-}
+export type SchemaEntityKey = '_schema'
+
+export type ProtectedEntityKeys = SchemaEntityKey | 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'
 
 export type OmitProperties<T, K extends keyof KnownKeys<T>> = Omit<KnownKeys<T>, K>
 
@@ -55,4 +55,6 @@ type Equals<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y 
 
 type NonUndefined<T> = Exclude<T, undefined>
 
-type ProtectedKeys = '_schema' | 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'
+type KnownKeys<T> = {
+  [K in keyof T as string extends K ? never : number extends K ? never : symbol extends K ? never : K]: T[K]
+}

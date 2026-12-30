@@ -70,7 +70,8 @@ export class TransactionalOutboxMongoModule {
               config: {
                 intervalMs,
                 dbConnectionName: schema.connectionName
-              }
+              },
+              database: `mongo`
             }),
           inject: [ITransactionalOutboxSweeperAdapter, ILoggerAdapter, SchedulerRegistry]
         }

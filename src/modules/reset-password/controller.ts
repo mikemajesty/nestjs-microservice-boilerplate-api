@@ -34,9 +34,8 @@ export class ResetPasswordController {
   @Version('1')
   @HttpCode(200)
   async confirmResetPassword(@Req() { params, body }: ApiRequest): Promise<ResetPasswordConfirmOutput> {
-    return await this.confirmResetPasswordUsecase.execute({
-      token: params.token,
-      ...body
-    } as ResetPasswordConfirmInput)
+    return await this.confirmResetPasswordUsecase.execute(body as ResetPasswordConfirmInput, {
+      token: String(params.token)
+    })
   }
 }

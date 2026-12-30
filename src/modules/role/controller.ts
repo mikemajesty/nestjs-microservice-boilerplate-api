@@ -48,7 +48,7 @@ export class RoleController {
   @Version('1')
   @Permission('role:update')
   async update(@Req() { body, params }: ApiRequest): Promise<RoleUpdateOutput> {
-    return await this.updateUsecase.execute({ ...body, id: params.id } as RoleUpdateInput)
+    return await this.updateUsecase.execute(body as RoleUpdateInput, { id: String(params.id) })
   }
 
   @Get(':id')
@@ -83,7 +83,7 @@ export class RoleController {
   @Version('1')
   @Permission('role:addpermission')
   async addPermissions(@Req() { body, params }: ApiRequest): Promise<RoleAddPermissionOutput> {
-    return await this.addPermissionUsecase.execute({ ...body, id: params.id } as RoleAddPermissionInput)
+    return await this.addPermissionUsecase.execute(body as RoleAddPermissionInput, { id: String(params.id) })
   }
 
   @Put('/remove-permissions/:id')
@@ -91,6 +91,6 @@ export class RoleController {
   @Version('1')
   @Permission('role:deletepermission')
   async removePermissions(@Req() { body, params }: ApiRequest): Promise<RoleAddPermissionOutput> {
-    return await this.deletePermissionUsecase.execute({ ...body, id: params.id } as RoleAddPermissionInput)
+    return await this.deletePermissionUsecase.execute(body as RoleAddPermissionInput, { id: String(params.id) })
   }
 }

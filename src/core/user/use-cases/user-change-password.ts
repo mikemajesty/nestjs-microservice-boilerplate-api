@@ -11,15 +11,15 @@ import { UserEntitySchema, UserNotFoundException } from '../entity/user'
 import { UserPasswordEntity } from '../entity/user-password'
 import { IUserRepository } from '../repository/user'
 
-export const UserChangePasswordSchema = UserEntitySchema.pick({
+export const UserChangePasswordSchema = Schema.object({
+  password: Schema.string(),
+  newPassword: Schema.string(),
+  confirmPassword: Schema.string()
+})
+
+export const UserChangePasswordParamsSchema = UserEntitySchema.pick({
   id: true
-}).and(
-  Schema.object({
-    password: Schema.string(),
-    newPassword: Schema.string(),
-    confirmPassword: Schema.string()
-  })
-)
+})
 
 export type UserChangePasswordUsecaseArgs = {
   readonly repository: IUserRepository
@@ -33,12 +33,15 @@ export class UserChangePasswordUsecase implements IUsecase {
     this.args = args
   }
 
-  @ValidateSchema(UserChangePasswordSchema)
-  async execute(input: UserChangePasswordInput): Promise<UserChangePasswordOutput> {
-    const user = await this.args.repository.findOneWithRelation({ id: input.id }, { password: true })
+  @ValidateSchema(UserChangePasswordSchema, UserChangePasswordParamsSchema)
+  async execute(
+    input: UserChangePasswordInput,
+    params: UserChangePasswordParamsInput
+  ): Promise<UserChangePasswordOutput> {
+    const user = await this.args.repository.findOneWithRelation({ id: params.id }, { password: true })
 
     if (!user) {
-      throw new UserNotFoundException({ identifier: input.id })
+      throw new UserNotFoundException({ identifier: params.id })
     }
 
     const password = new UserPasswordEntity(user.password)
@@ -63,4 +66,6 @@ export class UserChangePasswordUsecase implements IUsecase {
 }
 
 export type UserChangePasswordInput = InferSchema<typeof UserChangePasswordSchema>
+export type UserChangePasswordParamsInput = InferSchema<typeof UserChangePasswordParamsSchema>
+
 export type UserChangePasswordOutput = void

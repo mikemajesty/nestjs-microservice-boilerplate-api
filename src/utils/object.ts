@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/object.md
  */
-import type { AnyFunction } from './types'
+import type { AnyFunction, SchemaEntityKey } from './types'
 
 export class ObjectUtils {
   /**
@@ -159,7 +159,7 @@ type DeepRequired<T> = T extends AnyFunction
     ? T
     : T extends object
       ? {
-          [K in keyof T as K extends '_schema' ? never : T[K] extends AnyFunction ? never : K]-?: DeepRequired<
+          [K in keyof T as K extends SchemaEntityKey ? never : T[K] extends AnyFunction ? never : K]-?: DeepRequired<
             NonNullable<T[K]>
           >
         }

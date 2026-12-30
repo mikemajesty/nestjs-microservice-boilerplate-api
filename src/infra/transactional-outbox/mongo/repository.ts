@@ -75,54 +75,59 @@ export class TransactionalOutboxMongoRepository
     let committed = false
 
     try {
-      await session.withTransaction(async () => {
-        callbackAttempts += 1
-        rows = []
+      await session.withTransaction(
+        async () => {
+          callbackAttempts += 1
+          rows = []
 
-        const candidates = await this.args.repository
-          .find(claimable, { _id: 1 })
-          .sort({ nextAttemptAt: 1, id: 1 })
-          .limit(input.limit)
-          .session(session)
-          .lean()
+          const candidates = await this.args.repository
+            .find(claimable, { _id: 1 })
+            .sort({ nextAttemptAt: 1, id: 1 })
+            .limit(input.limit)
+            .session(session)
+            .lean()
 
-        if (candidates.length === 0) return
+          if (candidates.length === 0) return
 
-        const candidateIds = candidates.map(({ _id }) => _id)
-        const claimToken = UUIDUtils.v4()
-        const update = await this.args.repository.updateMany(
-          { ...claimable, _id: { $in: candidateIds } },
-          [
-            {
-              $set: {
-                status: TransactionOutboxStatusEnum.PROCESSING,
-                claimToken: { $literal: claimToken },
-                leaseUntil: { $add: ['$$NOW', input.leaseSeconds * TransactionalOutboxUtils.MILLISECONDS_PER_SECOND] },
-                attempts: { $add: ['$attempts', 1] },
-                updatedAt: '$$NOW'
+          const candidateIds = candidates.map(({ _id }) => _id)
+          const claimToken = UUIDUtils.v4()
+          const update = await this.args.repository.updateMany(
+            { ...claimable, _id: { $in: candidateIds } },
+            [
+              {
+                $set: {
+                  status: TransactionOutboxStatusEnum.PROCESSING,
+                  claimToken: { $literal: claimToken },
+                  leaseUntil: {
+                    $add: ['$$NOW', input.leaseSeconds * TransactionalOutboxUtils.MILLISECONDS_PER_SECOND]
+                  },
+                  attempts: { $add: ['$attempts', 1] },
+                  updatedAt: '$$NOW'
+                }
               }
-            }
-          ],
-          { session, updatePipeline: true }
-        )
+            ],
+            { session, updatePipeline: true }
+          )
 
-        if (update.modifiedCount !== candidates.length) {
-          throw new ApiInternalServerException({
-            message: 'MongoDB did not claim the full selected outbox batch',
-            metadata: {
-              code: 'MONGO_OUTBOX_CLAIM_BATCH_INCOMPLETE',
-              selected: candidates.length,
-              modified: update.modifiedCount
-            }
-          })
-        }
+          if (update.modifiedCount !== candidates.length) {
+            throw new ApiInternalServerException({
+              message: 'MongoDB did not claim the full selected outbox batch',
+              metadata: {
+                code: 'MONGO_OUTBOX_CLAIM_BATCH_INCOMPLETE',
+                selected: candidates.length,
+                modified: update.modifiedCount
+              }
+            })
+          }
 
-        rows = await this.args.repository
-          .find({ _id: { $in: candidateIds }, claimToken })
-          .sort({ occurredAt: 1, id: 1 })
-          .session(session)
-          .lean<TransactionalOutboxMongoModel[]>()
-      })
+          rows = await this.args.repository
+            .find({ _id: { $in: candidateIds }, claimToken })
+            .sort({ occurredAt: 1, id: 1 })
+            .session(session)
+            .lean<TransactionalOutboxMongoModel[]>()
+        },
+        { readPreference: 'primary' }
+      )
       committed = true
     } finally {
       const durationMs = Math.round(performance.now() - startedAt)

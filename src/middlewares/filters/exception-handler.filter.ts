@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/middlewares/exception-handler.filter.md
  */
-import { ArgumentsHost, Catch, ExceptionFilter as AppExceptionFilter, HttpException } from '@nestjs/common'
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common'
 import { SpanStatusCode } from '@opentelemetry/api'
 import { AxiosError } from 'axios'
 import { RawRequest } from 'convert-pino-request-to-curl'
@@ -18,13 +18,13 @@ import {
 } from '@/utils/exception'
 import { DefaultErrorMessage } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
-import { AppFastifyRequest } from '@/utils/request'
+import { AppFastifyRequest, CORRELATION_ID_HEADER } from '@/utils/request'
 import { RequestContextStore } from '@/utils/request/context'
 import { Schema, ZodException, ZodExceptionIssue } from '@/utils/schema'
 import { AnyType } from '@/utils/types'
 
 @Catch()
-export class ExceptionHandlerFilter implements AppExceptionFilter {
+export class ExceptionHandlerFilter implements ExceptionFilter {
   constructor(private readonly loggerService: ILoggerAdapter) {}
 
   catch(exception: BaseException, host: ArgumentsHost): void {
@@ -73,7 +73,7 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
         details: ObjectUtils.reach(exception, (o) => o.metadata.details),
         name: exception.name || ObjectUtils.reach(exception, (o) => o.constructor.name, Error.name),
         message,
-        timestamp: DateUtils.toISOString(DateUtils.currentInstant()),
+        timestamp: DateUtils.nowIso(),
         path: request.url,
         observability
       }
@@ -83,8 +83,8 @@ export class ExceptionHandlerFilter implements AppExceptionFilter {
   }
 
   private logError(exception: BaseException): void {
-    if (exception?.['x-correlation-id']) {
-      Reflect.deleteMetadata(exception, 'x-correlation-id')
+    if (exception?.[CORRELATION_ID_HEADER]) {
+      Reflect.deleteMetadata(exception, CORRELATION_ID_HEADER)
     }
     this.loggerService.error(exception)
   }

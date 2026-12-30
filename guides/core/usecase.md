@@ -238,7 +238,7 @@ export class CatCreateUsecase implements IUsecase {
 
     const created = await this.catRepository.create(entity.toData())
 
-    tracing.logEvent('cat-created', `cat created by: ${user.email}`)
+    tracing.addEvent('cat-created', `cat created by: ${user.email}`)
 
     return created
   }
@@ -452,7 +452,7 @@ export class CatCreateUsecase implements IUsecase {
   async execute(input: CatCreateInput, { tracing, user }: ApiTrancingInput): Promise<CatCreateOutput> {
     const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
     const created = await this.catRepository.create(entity.toData())
-    tracing.logEvent('cat-created', `cat created by: ${user.email}`)
+    tracing.addEvent('cat-created', `cat created by: ${user.email}`)
     return created
   }
 }
@@ -496,7 +496,7 @@ export class CatUpdateUsecase implements IUsecase {
     this.loggerService.info({ message: 'cat updated.', metadata: { cat: input } })
 
     const updated = await this.catRepository.findById(entity.id)
-    tracing.logEvent('cat-updated', `cat updated by: ${user.email}`)
+    tracing.addEvent('cat-updated', `cat updated by: ${user.email}`)
 
     return new CatEntity(updated as CatEntity).toData()
   }
@@ -518,7 +518,7 @@ export class CatDeleteUsecase implements IUsecase {
     entity.deactivate() // Sets deletedAt
 
     await this.catRepository.updateOne({ id: entity.id }, entity.toData())
-    tracing.logEvent('cat-deleted', `cat deleted by: ${user.email}`)
+    tracing.addEvent('cat-deleted', `cat deleted by: ${user.email}`)
 
     return entity.toData()
   }

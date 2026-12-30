@@ -3,8 +3,6 @@
  */
 import { Types } from 'mongoose'
 
-import { ApiBadRequestException } from '@/utils/exception'
-
 import { NormalizeMongooseFilter } from '../filter/mongoose/normalize-mongoose-filter.decorator'
 
 const normalize = (filter?: unknown) => {
@@ -29,10 +27,6 @@ describe(NormalizeMongooseFilter.name, () => {
 
   test('when the filter has an id, should map it to _id', () => {
     expect(normalize({ id: '123' })).toStrictEqual({ _id: '123', deletedAt: null })
-  })
-
-  test('when the id is undefined, should throw', () => {
-    expect(() => normalize({ id: undefined })).toThrow(ApiBadRequestException)
   })
 
   test('when the filter has nested objects, should flatten them into dot notation', () => {

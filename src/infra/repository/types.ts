@@ -8,7 +8,13 @@ import type { Brackets, FindOptionsWhere } from 'typeorm'
 import type { IEntity } from '@/utils/domain'
 import { ApiConflictException, ApiPreconditionFailedException } from '@/utils/exception'
 import type { FieldQuery, FilterQuery } from '@/utils/mongoose'
-import type { AnyFunction, DatabaseTransaction, EntityPartialKeys, OmitProperties } from '@/utils/types'
+import type {
+  AnyFunction,
+  DatabaseTransaction,
+  EntityPartialKeys,
+  OmitProperties,
+  SchemaEntityKey
+} from '@/utils/types'
 
 export type UpdatedModel = {
   matchedCount: number
@@ -70,7 +76,7 @@ export type JoinType<T> = {
  */
 export type MakePartialFilter<T> = {
   [
-    K in keyof T as K extends '_schema'
+    K in keyof T as K extends SchemaEntityKey
       ? never
       : T[K] extends AnyFunction
         ? never

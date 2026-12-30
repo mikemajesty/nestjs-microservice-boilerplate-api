@@ -39,7 +39,7 @@ import {
 export class LoggerService implements ILoggerAdapter {
   static log(message: string) {
     if (SecretsService.Environment === EnvEnum.TEST) return
-    const timestamp = DateUtils.toISOString(DateUtils.currentInstant())
+    const timestamp = DateUtils.nowIso()
     const correlationId = RequestContextStore.getCurrent()?.correlationId
     const requestIdentifier = correlationId ? ` [${correlationId}]` : ''
     // eslint-disable-next-line no-console
@@ -129,10 +129,11 @@ export class LoggerService implements ILoggerAdapter {
         ...response,
         operation: ObjectUtils.reach(error, (o) => o.operation),
         type: typeError,
-        createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
+        createdAt: DateUtils.nowIso(),
         application: this.app,
         stack: error.stack?.replace(/\s+/g, ' ').trim(),
         ...error?.metadata,
+        cause: error.cause,
         message: this.getMessage(messages),
         event: 'application.error'
       },
@@ -167,8 +168,9 @@ export class LoggerService implements ILoggerAdapter {
         message: typeof messages === 'string' ? [messages] : messages,
         operation: error?.operation,
         type: typeError,
+        cause: error.cause,
         [CORRELATION_ID_HEADER]: this.getCorrelationId(error),
-        createdAt: DateUtils.toISOString(DateUtils.currentInstant()),
+        createdAt: DateUtils.nowIso(),
         application: this.app,
         stack: error.stack?.replace(/\s+/g, ' ').trim(),
         event: 'application.error'
@@ -193,7 +195,7 @@ export class LoggerService implements ILoggerAdapter {
       },
       customPrettifiers: {
         time: () => {
-          return `[${DateUtils.toISOString(DateUtils.currentInstant())}]`
+          return `[${DateUtils.nowIso()}]`
         }
       }
     }
@@ -247,7 +249,7 @@ export class LoggerService implements ILoggerAdapter {
           },
           application: this.app,
           path,
-          createdAt: DateUtils.toISOString(DateUtils.currentInstant())
+          createdAt: DateUtils.nowIso()
         }
       },
       customLogLevel: (_req: AppLoggerRequest, res: AppLoggerResponse, error?: Error): pino.LevelWithSilent => {
@@ -306,7 +308,7 @@ export class LoggerService implements ILoggerAdapter {
     return {
       ...metadata,
       ...(correlationId ? { [CORRELATION_ID_HEADER]: correlationId } : {}),
-      createdAt: DateUtils.toISOString(DateUtils.currentInstant())
+      createdAt: DateUtils.nowIso()
     }
   }
 

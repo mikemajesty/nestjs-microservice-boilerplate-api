@@ -13,11 +13,13 @@ import { InferSchema, Schema } from '@/utils/schema'
 import { UserEntity, UserEntitySchema, UserExistsException, UserNotFoundException } from '../entity/user'
 import { IUserRepository } from '../repository/user'
 
-export const UserUpdateSchema = UserEntitySchema.pick({
+export const UserUpdateSchema = UserEntitySchema.pick({ name: true, email: true })
+  .partial()
+  .and(Schema.object({ roles: Schema.array(Schema.enum(RoleEnum)).optional() }))
+
+export const UserUpdateParamsSchema = UserEntitySchema.pick({
   id: true
 })
-  .and(UserEntitySchema.pick({ name: true, email: true }).partial())
-  .and(Schema.object({ roles: Schema.array(Schema.enum(RoleEnum)).optional() }))
 
 export type UserUpdateUsecaseArgs = {
   readonly repository: IUserRepository
@@ -33,12 +35,12 @@ export class UserUpdateUsecase implements IUsecase {
     this.args = args
   }
 
-  @ValidateSchema(UserUpdateSchema)
-  async execute(input: UserUpdateInput): Promise<UserUpdateOutput> {
-    const user = await this.args.repository.findOneWithRelation({ id: input.id }, { roles: true })
+  @ValidateSchema(UserUpdateSchema, UserUpdateParamsSchema)
+  async execute(input: UserUpdateInput, params: UserUpdateParamsInput): Promise<UserUpdateOutput> {
+    const user = await this.args.repository.findOneWithRelation({ id: params.id }, { roles: true })
 
     if (!user) {
-      throw new UserNotFoundException({ identifier: input.id })
+      throw new UserNotFoundException({ identifier: params.id })
     }
 
     const roles = await this.getRoles(input, user.roles)
@@ -86,4 +88,6 @@ export class UserUpdateUsecase implements IUsecase {
 }
 
 export type UserUpdateInput = InferSchema<typeof UserUpdateSchema>
+export type UserUpdateParamsInput = InferSchema<typeof UserUpdateParamsSchema>
+
 export type UserUpdateOutput = UserEntity

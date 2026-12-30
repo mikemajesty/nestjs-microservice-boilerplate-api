@@ -11,9 +11,11 @@ import { InferSchema, Schema } from '@/utils/schema'
 import { RoleEntitySchema, RoleNotFoundException } from '../entity/role'
 import { IRoleRepository } from '../repository/role'
 
-export const RoleDeletePermissionSchema = RoleEntitySchema.pick({
+export const RoleDeletePermissionSchema = Schema.object({ permissions: Schema.array(Schema.string()) })
+
+export const RoleDeletePermissionParamsSchema = RoleEntitySchema.pick({
   id: true
-}).and(Schema.object({ permissions: Schema.array(Schema.string()) }))
+})
 
 export type RoleDeletePermissionUsecaseArgs = {
   readonly repository: IRoleRepository
@@ -28,12 +30,15 @@ export class RoleDeletePermissionUsecase implements IUsecase {
     this.args = args
   }
 
-  @ValidateSchema(RoleDeletePermissionSchema)
-  async execute(input: RoleDeletePermissionInput): Promise<RoleDeletePermissionOutput> {
-    const role = await this.args.repository.findOne({ id: input.id })
+  @ValidateSchema(RoleDeletePermissionSchema, RoleDeletePermissionParamsSchema)
+  async execute(
+    input: RoleDeletePermissionInput,
+    params: RoleDeletePermissionParamsInput
+  ): Promise<RoleDeletePermissionOutput> {
+    const role = await this.args.repository.findOne({ id: params.id })
 
     if (!role) {
-      throw new RoleNotFoundException({ identifier: input.id })
+      throw new RoleNotFoundException({ identifier: params.id })
     }
 
     const permissions = await this.args.permissionRepository.findIn({ name: input.permissions })
@@ -48,4 +53,6 @@ export class RoleDeletePermissionUsecase implements IUsecase {
 }
 
 export type RoleDeletePermissionInput = InferSchema<typeof RoleDeletePermissionSchema>
+export type RoleDeletePermissionParamsInput = InferSchema<typeof RoleDeletePermissionParamsSchema>
+
 export type RoleDeletePermissionOutput = void

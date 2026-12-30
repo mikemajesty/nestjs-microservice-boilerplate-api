@@ -9,9 +9,11 @@ import { InferSchema } from '@/utils/schema'
 
 import { RoleEntity, RoleEntitySchema, RoleExistsException, RoleNotFoundException } from './../entity/role'
 
-export const RoleUpdateSchema = RoleEntitySchema.pick({
+export const RoleUpdateSchema = RoleEntitySchema.pick({ name: true }).partial()
+
+export const RoleUpdateParamsSchema = RoleEntitySchema.pick({
   id: true
-}).and(RoleEntitySchema.pick({ name: true }).partial())
+}).required()
 
 export type RoleUpdateUsecaseArgs = {
   readonly repository: IRoleRepository
@@ -25,15 +27,15 @@ export class RoleUpdateUsecase implements IUsecase {
     this.args = args
   }
 
-  @ValidateSchema(RoleUpdateSchema)
-  async execute(input: RoleUpdateInput): Promise<RoleUpdateOutput> {
-    const role = await this.args.repository.findById(input.id)
+  @ValidateSchema(RoleUpdateSchema, RoleUpdateParamsSchema)
+  async execute(input: RoleUpdateInput, params: RoleUpdateParamsInput): Promise<RoleUpdateOutput> {
+    const role = await this.args.repository.findById(params.id)
 
     if (!role) {
-      throw new RoleNotFoundException({ identifier: input.id })
+      throw new RoleNotFoundException({ identifier: params.id })
     }
 
-    const roleExists = await this.args.repository.existsOnUpdate({ name: input.name }, input.id)
+    const roleExists = await this.args.repository.existsOnUpdate({ name: input.name }, params.id)
 
     if (roleExists) {
       throw new RoleExistsException({ identifier: input.name })
@@ -52,4 +54,6 @@ export class RoleUpdateUsecase implements IUsecase {
 }
 
 export type RoleUpdateInput = InferSchema<typeof RoleUpdateSchema>
+export type RoleUpdateParamsInput = InferSchema<typeof RoleUpdateParamsSchema>
+
 export type RoleUpdateOutput = RoleEntity

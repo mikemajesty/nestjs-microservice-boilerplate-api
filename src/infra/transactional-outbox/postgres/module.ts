@@ -75,7 +75,8 @@ export class TransactionalOutboxPostgresModule {
               config: {
                 intervalMs,
                 dbConnectionName: schema.connectionName
-              }
+              },
+              database: `postgres`
             }),
           inject: [ITransactionalOutboxSweeperAdapter, ILoggerAdapter, SchedulerRegistry]
         }

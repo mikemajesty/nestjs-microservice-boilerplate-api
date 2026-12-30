@@ -25,6 +25,7 @@ export type TransactionalOutboxSweeperServiceArgs = {
   readonly logger: ILoggerAdapter
   readonly scheduler: SchedulerRegistry
   readonly config: TransactionalOutboxSweeperServiceConfig
+  readonly database: `mongo` | `postgres`
 }
 
 /**
@@ -74,6 +75,9 @@ export class TransactionalOutboxSweeperService implements OnModuleInit, OnModule
   }
 
   private async runOnce(): Promise<void> {
+    this.args.logger.info({
+      message: `Sweeper started for database ${this.args.database}, running every ${this.intervalMs} ms`
+    })
     try {
       let total = 0
       let batch: number

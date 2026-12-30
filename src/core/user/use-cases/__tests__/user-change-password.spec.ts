@@ -16,8 +16,12 @@ import { TestUtils } from '@/utils/test/utils'
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
 import { IUserRepository } from '../../repository/user'
-import type { UserChangePasswordInput } from '../user-change-password'
-import { UserChangePasswordSchema, UserChangePasswordUsecase } from '../user-change-password'
+import type { UserChangePasswordInput, UserChangePasswordParamsInput } from '../user-change-password'
+import {
+  UserChangePasswordParamsSchema,
+  UserChangePasswordSchema,
+  UserChangePasswordUsecase
+} from '../user-change-password'
 
 describe(UserChangePasswordUsecase.name, () => {
   let usecase: IUserChangePassword
@@ -47,9 +51,9 @@ describe(UserChangePasswordUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as UserChangePasswordInput),
+      () => usecase.execute({} as UserChangePasswordInput, {} as UserChangePasswordParamsInput),
       (issues) => {
-        expect(issues).toMatchEmptyInputIssues(UserChangePasswordSchema)
+        expect(issues).toMatchEmptyInputIssues(UserChangePasswordSchema, UserChangePasswordParamsSchema)
       }
     )
   })
@@ -61,10 +65,13 @@ describe(UserChangePasswordUsecase.name, () => {
       confirmPassword: '****'
     }
   })
+
+  const params = Schema.mock(UserChangePasswordParamsSchema).generate()
+
   test('when user not found, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   const password = Schema.mock(UserPasswordEntitySchema).generate({
@@ -92,13 +99,15 @@ describe(UserChangePasswordUsecase.name, () => {
   test('when user password is incorrect, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-    await expect(usecase.execute({ ...input, password: 'wrongPassword' })).rejects.toThrow(ApiBadRequestException)
+    await expect(usecase.execute({ ...input, password: 'wrongPassword' }, params)).rejects.toThrow(
+      ApiBadRequestException
+    )
   })
 
   test('when user passwords are not equal, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
 
-    await expect(usecase.execute({ ...input, confirmPassword: 'wrongPassword' })).rejects.toThrow(
+    await expect(usecase.execute({ ...input, confirmPassword: 'wrongPassword' }, params)).rejects.toThrow(
       ApiBadRequestException
     )
   })
@@ -107,7 +116,7 @@ describe(UserChangePasswordUsecase.name, () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
 
-    await expect(usecase.execute(input)).resolves.toBeUndefined()
+    await expect(usecase.execute(input, params)).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
     TestUtils.expectToHaveBeenCalledWith(session.revokeAll, user.id)
   })

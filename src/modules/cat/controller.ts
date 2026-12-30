@@ -37,7 +37,7 @@ export class CatController {
   @Version('1')
   @Permission('cat:update')
   async update(@Req() { body, params }: ApiRequest): Promise<CatUpdateOutput> {
-    return await this.updateUsecase.execute({ ...body, id: params.id } as CatUpdateInput)
+    return await this.updateUsecase.execute(body as CatUpdateInput, { id: String(params.id) })
   }
 
   @Get(':id')

@@ -40,10 +40,7 @@ export class MongoUtils {
     const identifier = _id !== undefined ? _id : id
 
     if (identifier === undefined) {
-      throw new ApiBadRequestException({
-        message: 'Criteria id must not be undefined',
-        metadata: { code: 'MONGO_CRITERIA_UNDEFINED_ID' }
-      })
+      return rest as R
     }
 
     return { ...rest, _id: identifier } as R

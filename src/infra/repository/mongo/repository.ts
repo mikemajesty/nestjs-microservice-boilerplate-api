@@ -597,7 +597,7 @@ export class MongoRepository<
   async softRemove(entity: MakePartialFilter<TEntity>): Promise<TEntity> {
     return (await this.findOneAndUpdate(
       entity as FilterQuery<TEntity>,
-      { deletedAt: DateUtils.currentDate() } as UpdateQuery<TEntity>
+      { deletedAt: DateUtils.now() } as UpdateQuery<TEntity>
     )) as TEntity
   }
 

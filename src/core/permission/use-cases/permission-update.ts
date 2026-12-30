@@ -17,9 +17,11 @@ import {
   PermissionNotFoundException
 } from './../entity/permission'
 
-export const PermissionUpdateSchema = PermissionEntitySchema.pick({
+export const PermissionUpdateSchema = PermissionEntitySchema.pick({ name: true }).partial()
+
+export const PermissionUpdateParamsSchema = PermissionEntitySchema.pick({
   id: true
-}).and(PermissionEntitySchema.pick({ name: true }).partial())
+})
 
 export type PermissionUpdateUsecaseArgs = {
   readonly repository: IPermissionRepository
@@ -34,12 +36,12 @@ export class PermissionUpdateUsecase implements IUsecase {
     this.args = args
   }
 
-  @ValidateSchema(PermissionUpdateSchema)
-  async execute(input: PermissionUpdateInput): Promise<PermissionUpdateOutput> {
-    const permission = await this.args.repository.findOneWithRelation({ id: input.id }, { roles: true })
+  @ValidateSchema(PermissionUpdateSchema, PermissionUpdateParamsSchema)
+  async execute(input: PermissionUpdateInput, params: PermissionUpdateParamsInput): Promise<PermissionUpdateOutput> {
+    const permission = await this.args.repository.findOneWithRelation({ id: params.id }, { roles: true })
 
     if (!permission) {
-      throw new PermissionNotFoundException({ identifier: input.id })
+      throw new PermissionNotFoundException({ identifier: params.id })
     }
 
     if (input.name) {
@@ -47,7 +49,7 @@ export class PermissionUpdateUsecase implements IUsecase {
         {
           name: input.name
         },
-        input.id
+        params.id
       )
 
       if (permissionExists) {
@@ -73,4 +75,6 @@ export class PermissionUpdateUsecase implements IUsecase {
 }
 
 export type PermissionUpdateInput = InferSchema<typeof PermissionUpdateSchema>
+export type PermissionUpdateParamsInput = InferSchema<typeof PermissionUpdateParamsSchema>
+
 export type PermissionUpdateOutput = PermissionEntity

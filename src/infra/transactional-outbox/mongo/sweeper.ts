@@ -55,59 +55,62 @@ export class TransactionalOutboxMongoSweeperRepository
     let swept: OutboxSweptEvent[] = []
 
     try {
-      await session.withTransaction(async () => {
-        swept = []
+      await session.withTransaction(
+        async () => {
+          swept = []
 
-        const candidates = await this.args.repository
-          .find(eligible, { _id: 1 })
-          .sort({ id: 1 })
-          .limit(this.batchSize)
-          .session(session)
-          .lean()
+          const candidates = await this.args.repository
+            .find(eligible, { _id: 1 })
+            .sort({ id: 1 })
+            .limit(this.batchSize)
+            .session(session)
+            .lean()
 
-        if (candidates.length === 0) return
+          if (candidates.length === 0) return
 
-        const candidateIds = candidates.map(({ _id }) => _id)
-        const update = await this.args.repository.updateMany(
-          { ...eligible, _id: { $in: candidateIds } },
-          [
-            {
-              $set: {
-                status: TransactionOutboxStatusEnum.FAILED,
-                failureKind: TransactionOutboxFailureKindEnum.EXHAUSTED,
-                lastError: { $ifNull: ['$lastError', TransactionalOutboxUtils.SWEPT_LAST_ERROR] },
-                claimToken: null,
-                leaseUntil: null,
-                updatedAt: '$$NOW'
+          const candidateIds = candidates.map(({ _id }) => _id)
+          const update = await this.args.repository.updateMany(
+            { ...eligible, _id: { $in: candidateIds } },
+            [
+              {
+                $set: {
+                  status: TransactionOutboxStatusEnum.FAILED,
+                  failureKind: TransactionOutboxFailureKindEnum.EXHAUSTED,
+                  lastError: { $ifNull: ['$lastError', TransactionalOutboxUtils.SWEPT_LAST_ERROR] },
+                  claimToken: null,
+                  leaseUntil: null,
+                  updatedAt: '$$NOW'
+                }
               }
-            }
-          ],
-          { session, updatePipeline: true }
-        )
+            ],
+            { session, updatePipeline: true }
+          )
 
-        if (update.modifiedCount !== candidates.length) {
-          throw new ApiInternalServerException({
-            message: 'MongoDB did not sweep the full selected outbox batch',
-            metadata: {
-              code: 'MONGO_OUTBOX_SWEEP_BATCH_INCOMPLETE',
-              selected: candidates.length,
-              modified: update.modifiedCount
-            }
-          })
-        }
+          if (update.modifiedCount !== candidates.length) {
+            throw new ApiInternalServerException({
+              message: 'MongoDB did not sweep the full selected outbox batch',
+              metadata: {
+                code: 'MONGO_OUTBOX_SWEEP_BATCH_INCOMPLETE',
+                selected: candidates.length,
+                modified: update.modifiedCount
+              }
+            })
+          }
 
-        const rows = await this.args.repository
-          .find({
-            _id: { $in: candidateIds },
-            status: TransactionOutboxStatusEnum.FAILED,
-            failureKind: TransactionOutboxFailureKindEnum.EXHAUSTED
-          })
-          .sort({ id: 1 })
-          .session(session)
-          .lean<TransactionalOutboxMongoModel[]>()
+          const rows = await this.args.repository
+            .find({
+              _id: { $in: candidateIds },
+              status: TransactionOutboxStatusEnum.FAILED,
+              failureKind: TransactionOutboxFailureKindEnum.EXHAUSTED
+            })
+            .sort({ id: 1 })
+            .session(session)
+            .lean<TransactionalOutboxMongoModel[]>()
 
-        swept = rows.map(({ id, eventId, attempts }) => ({ outboxId: id, eventId, attempts }))
-      })
+          swept = rows.map(({ id, eventId, attempts }) => ({ outboxId: id, eventId, attempts }))
+        },
+        { readPreference: 'primary' }
+      )
     } finally {
       await session.endSession()
     }

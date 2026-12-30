@@ -62,16 +62,16 @@ The interceptor injects the `tracing` object into each request with the followin
 
 ```typescript
 type TracingType = {
-  span: Span              // Current OpenTelemetry span
-  tracer: Tracer          // Tracer to create child spans
-  traceid: string         // The unique traceid of the request
-  
+  span: Span // Current OpenTelemetry span
+  tracer: Tracer // Tracer to create child spans
+  traceid: string // The unique traceid of the request
+
   // Methods
-  setStatus: (status) => void        // Set span status
-  logEvent: (name, attrs?) => void   // Add event to span
+  setStatus: (status) => void // Set span status
+  addEvent: (name, attrs?) => void // Add event to span
   addAttribute: (key, value) => void // Add attribute to span
-  createSpan: (name, parent?) => Span // Create child span
-  finish: () => void                  // End the span
+  withSpan: (name, fn) => Promise<T> // Run fn inside a child span
+  finish: () => void // End the span
 }
 ```
 
@@ -84,22 +84,22 @@ type TracingType = {
 @Post('create-order')
 async createOrder(@Req() request: ApiRequest) {
   const traceid = request.headers.traceid // Get manually
-  
+
   // Call 1 - Set header manually
   const user = await axios.get('http://users-service/user/123', {
     headers: { traceid, authorization: request.headers.authorization }
   })
-  
+
   // Call 2 - Set header manually AGAIN
   const inventory = await axios.get('http://inventory-service/check', {
     headers: { traceid, authorization: request.headers.authorization }
   })
-  
+
   // Call 3 - And again...
   const payment = await axios.post('http://payment-service/charge', data, {
     headers: { traceid, authorization: request.headers.authorization }
   })
-  
+
   // 😫 Repetitive and easy to forget!
 }
 ```
@@ -126,9 +126,9 @@ export class OrderController {
 
 ### Headers Injected
 
-| Header | Value | When |
-|--------|-------|------|
-| `traceid` | current request's traceid | Always, automatically |
+| Header          | Value                                    | When                                                       |
+| --------------- | ---------------------------------------- | ---------------------------------------------------------- |
+| `traceid`       | current request's traceid                | Always, automatically                                      |
 | `authorization` | current request's `authorization` header | Only when `.propagateAuthorization()` is called explicitly |
 
 Forwarding `authorization` is opt-in by design: most outbound calls (third-party integrations, public APIs) must **not** receive the caller's token. Only call `.propagateAuthorization()` for calls to trusted internal services that are meant to act on behalf of the current user.
@@ -234,12 +234,12 @@ AxiosError: Request failed with status code 401
 
 The generated cURL **automatically removes** sensitive data:
 
-| Field | Reason |
-|-------|--------|
-| `password` | Credentials |
-| `cpf` | Personal data (LGPD/GDPR) |
-| `authorization` | JWT tokens |
-| `token` | Various tokens |
+| Field           | Reason                    |
+| --------------- | ------------------------- |
+| `password`      | Credentials               |
+| `cpf`           | Personal data (LGPD/GDPR) |
+| `authorization` | JWT tokens                |
+| `token`         | Various tokens            |
 
 ```typescript
 // Original request
@@ -256,7 +256,7 @@ curl -X POST 'https://api/login' \
 
 ## Creating Custom Spans
 
-Use `createSpan` to instrument internal operations:
+Use `withSpan` to instrument internal operations. It creates a child span, runs your function and returns its result:
 
 ```typescript
 @Controller('process')
@@ -267,25 +267,30 @@ export class ProcessController {
   async heavyProcess(@Req() request: ApiRequest) {
     const { tracing } = request
 
-    // Span for database operation
-    const dbSpan = tracing.createSpan('database-query')
-    const users = await this.userRepository.findAll()
-    dbSpan.end()
+    const users = await tracing.withSpan('database-query', () => this.userRepository.findAll())
 
-    // Span for processing
-    const processSpan = tracing.createSpan('data-processing')
-    const result = this.processData(users)
-    processSpan.end()
+    const result = await tracing.withSpan('data-processing', (span) => {
+      span.setAttribute('users.count', users.length)
+      return this.processData(users)
+    })
 
-    // Span for external call
-    const externalSpan = tracing.createSpan('external-api-call')
-    await this.http.request().post('https://external-api.com/notify', result).execute()
-    externalSpan.end()
+    await tracing.withSpan('external-api-call', () =>
+      this.http.request().post('https://external-api.com/notify', result).execute()
+    )
 
     return result
   }
 }
 ```
+
+### What `withSpan` does
+
+1. Creates a span that is a child of the request span.
+2. Makes it the active span while the function runs, so spans from automatic instrumentation are nested under it.
+3. On error, records the exception, marks the span as `ERROR` and rethrows the same error.
+4. Ends the span, on success or failure.
+
+It always returns a `Promise`, even when the function is synchronous.
 
 ### Visualization in Zipkin
 
@@ -318,13 +323,13 @@ export class OrderController {
     tracing.addAttribute('user.id', request.user.id)
 
     // Events - timestamps
-    tracing.logEvent('order.validated')
+    tracing.addEvent('order.validated')
 
     const order = await this.orderService.create(body)
-    tracing.logEvent('order.created', { orderId: order.id })
+    tracing.addEvent('order.created', { orderId: order.id })
 
     await this.http.request().post('http://notification-service/send', { orderId: order.id }).execute()
-    tracing.logEvent('notification.sent')
+    tracing.addEvent('notification.sent')
 
     return order
   }
@@ -344,63 +349,44 @@ export class OrderController {
     const { tracing, body } = request
 
     tracing.addAttribute('order.value', body.totalValue)
-    
+
     // 1. Validate user in user-service
-    tracing.logEvent('validating-user')
-    const userSpan = tracing.createSpan('user-service.validate')
-    try {
-      const user = await this.http
-        .request()
-        .get<User>(`http://user-service/users/${body.userId}`)
-        .propagateAuthorization()
-        .execute()
-      userSpan.setStatus({ code: SpanStatusCode.OK })
-      tracing.addAttribute('user.email', user.email)
-    } finally {
-      userSpan.end()
-    }
-    
+    tracing.addEvent('validating-user')
+    const user = await tracing.withSpan('user-service.validate', () =>
+      this.http.request().get<User>(`http://user-service/users/${body.userId}`).propagateAuthorization().execute()
+    )
+    tracing.addAttribute('user.id', user.id)
+
     // 2. Check inventory in inventory-service
-    tracing.logEvent('checking-inventory')
-    const inventorySpan = tracing.createSpan('inventory-service.check')
-    try {
-      await this.http.request().post('http://inventory-service/check', { items: body.items }).execute()
-      inventorySpan.setStatus({ code: SpanStatusCode.OK })
-    } finally {
-      inventorySpan.end()
-    }
-    
+    tracing.addEvent('checking-inventory')
+    await tracing.withSpan('inventory-service.check', () =>
+      this.http.request().post('http://inventory-service/check', { items: body.items }).execute()
+    )
+
     // 3. Process payment in payment-service
-    tracing.logEvent('processing-payment')
-    const paymentSpan = tracing.createSpan('payment-service.charge')
-    try {
-      const payment = await this.http
+    tracing.addEvent('processing-payment')
+    const payment = await tracing.withSpan('payment-service.charge', () =>
+      this.http
         .request()
-        .post<Payment>('http://payment-service/charge', {
-          amount: body.totalValue,
-          userId: body.userId
-        })
+        .post<Payment>('http://payment-service/charge', { amount: body.totalValue, userId: body.userId })
         .execute()
-      paymentSpan.setStatus({ code: SpanStatusCode.OK })
-      tracing.addAttribute('payment.id', payment.id)
-    } finally {
-      paymentSpan.end()
-    }
-    
+    )
+    tracing.addAttribute('payment.id', payment.id)
+
     // 4. Create order
     const order = await this.orderService.create(body)
-    tracing.logEvent('order.created', { orderId: order.id })
-    
+    tracing.addEvent('order.created', { orderId: order.id })
+
     // 5. Notify (fire and forget with same traceid)
     this.http
       .request()
-      .post('http://notification-service/send', { 
-        type: 'order_created', 
-        orderId: order.id 
+      .post('http://notification-service/send', {
+        type: 'order_created',
+        orderId: order.id
       })
       .execute()
       .catch(() => {}) // Best effort
-    
+
     return order
   }
 }
@@ -434,7 +420,7 @@ Events:
 
 Attributes:
   • order.value: 299.99
-  • user.email: john@email.com
+  • user.id: usr_abc123
   • payment.id: pay_abc123
 ```
 
@@ -442,13 +428,13 @@ Attributes:
 
 The interceptor automatically adds these attributes to each span:
 
-| Attribute | Example | Description |
-|----------|---------|-------------|
-| `http.method` | `POST` | HTTP method |
-| `http.url` | `/users/:uuid` | Generalized path |
-| `context` | `UserController.create` | Controller.method |
-| `traceid` | `abc-123-def-456` | Unique tracing ID |
-| `http.status_code` | `201` | Response status |
+| Attribute          | Example                 | Description       |
+| ------------------ | ----------------------- | ----------------- |
+| `http.method`      | `POST`                  | HTTP method       |
+| `http.url`         | `/users/:uuid`          | Generalized path  |
+| `context`          | `UserController.create` | Controller.method |
+| `traceid`          | `abc-123-def-456`       | Unique tracing ID |
+| `http.status_code` | `201`                   | Response status   |
 
 ## Related
 

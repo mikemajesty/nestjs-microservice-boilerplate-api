@@ -504,7 +504,7 @@ export class CatCreateUsecase implements IUsecase {
 
     const created = await this.catRepository.create(entity.toData())
 
-    tracing.logEvent('cat-created', { action: 'created', by: user.id, entity: created.id })
+    tracing.addEvent('cat-created', { action: 'created', by: user.id, entity: created.id })
 
     return created
   }

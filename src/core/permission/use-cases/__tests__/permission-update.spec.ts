@@ -14,8 +14,8 @@ import { MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import { IPermissionRepository } from '../../repository/permission'
-import type { PermissionUpdateInput } from '../permission-update'
-import { PermissionUpdateSchema, PermissionUpdateUsecase } from '../permission-update'
+import type { PermissionUpdateInput, PermissionUpdateParamsInput } from '../permission-update'
+import { PermissionUpdateParamsSchema, PermissionUpdateSchema, PermissionUpdateUsecase } from '../permission-update'
 import { PermissionEntity, PermissionEntitySchema } from './../../entity/permission'
 
 describe(PermissionUpdateUsecase.name, () => {
@@ -48,19 +48,20 @@ describe(PermissionUpdateUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as PermissionUpdateInput),
+      () => usecase.execute({} as PermissionUpdateInput, {} as PermissionUpdateParamsInput),
       (issues) => {
-        expect(issues).toMatchEmptyInputIssues(PermissionUpdateSchema)
+        expect(issues).toMatchEmptyInputIssues(PermissionUpdateSchema, PermissionUpdateParamsSchema)
       }
     )
   })
 
   const input: PermissionUpdateInput = Schema.mock(PermissionUpdateSchema).generate()
+  const params = Schema.mock(PermissionUpdateParamsSchema).generate()
 
   test('when permission not found, should expect an error', async () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   const permission = Schema.mock(PermissionEntitySchema).generate({
@@ -74,7 +75,10 @@ describe(PermissionUpdateUsecase.name, () => {
     repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
 
     await expect(
-      usecase.execute({ ...input, name: Schema.mock(PermissionEntitySchema.pick({ name: true })).generate().name })
+      usecase.execute(
+        { ...input, name: Schema.mock(PermissionEntitySchema.pick({ name: true })).generate().name },
+        params
+      )
     ).rejects.toThrow(ApiConflictException)
   })
 
@@ -83,7 +87,7 @@ describe(PermissionUpdateUsecase.name, () => {
     repository.updateOne = TestUtils.mockResolvedValue<UpdatedModel>(null)
     repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(false)
 
-    await expect(usecase.execute(input)).resolves.toBeDefined()
+    await expect(usecase.execute(input, params)).resolves.toBeDefined()
   })
 
   test('when name is not provided, should update without checking for duplicates', async () => {
@@ -95,6 +99,6 @@ describe(PermissionUpdateUsecase.name, () => {
     repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(permission.clone())
     repository.updateOne = TestUtils.mockResolvedValue<UpdatedModel>(null)
 
-    await expect(usecase.execute(inputWithoutName)).resolves.toBeDefined()
+    await expect(usecase.execute(inputWithoutName, params)).resolves.toBeDefined()
   })
 })

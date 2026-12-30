@@ -3,34 +3,34 @@
  */
 import 'fastify'
 
-import type { AnyValue, Context, Span, SpanStatus, Tracer } from '@opentelemetry/api'
+import type { AnyValue, Attributes, Span, SpanStatus, Tracer } from '@opentelemetry/api'
 import type { FastifyRequest } from 'fastify'
-import type { IncomingMessage } from 'http';
+import type { IncomingMessage } from 'http'
 import { ClientRequest } from 'http'
 
 import type { UserEntity } from '@/core/user/entity/user'
 
-import type { AnyType, PickProperties } from '../types'
+import type { PickProperties } from '../types'
 import { UUIDUtils } from '../uuid'
 
 export type TracingType = {
   span: Span
   tracer: Tracer
   setStatus: (status: SpanStatus) => void
-  logEvent: (name: string, metadata: { action: string } & Record<string, unknown>) => void
+  addEvent: (name: string, metadata: { action: string } & Attributes) => void
   addAttribute: (key: string, value: AnyValue) => void
-  createSpan: (name: string, parent?: Context) => Span
+  withSpan: <T>(name: string, fn: (span: Span) => Promise<T> | T) => Promise<T>
   finish: () => void
 }
 
 export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'> & { sid: string }
 
 export interface ApiRequest {
-  readonly body: AnyType
+  readonly body: unknown
   tracing: TracingType
   readonly user: UserRequest
-  readonly params: { [key: string]: string | number }
-  readonly query: { [key: string]: string | number }
+  readonly params: { [key: string]: string }
+  readonly query: { [key: string]: string }
   readonly headers: Headers & { authorization: string } & Partial<CorrelationIdField>
   readonly url: string
   readonly files: {
@@ -154,8 +154,8 @@ export const ALLOWED_REQUEST_HEADERS = [
   'content-length',
   'user-agent',
   'origin',
-  'x-correlation-id',
-  'x-request-id',
+  CORRELATION_ID_HEADER,
+  REQUEST_ID_HEADER,
   'access-control-request-*',
   `authorization`,
   `x-api-key`

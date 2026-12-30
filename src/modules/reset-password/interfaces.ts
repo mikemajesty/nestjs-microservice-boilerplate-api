@@ -3,7 +3,8 @@
  */
 import type {
   ResetPasswordConfirmInput,
-  ResetPasswordConfirmOutput
+  ResetPasswordConfirmOutput,
+  ResetPasswordConfirmParamsInput
 } from '@/core/reset-password/use-cases/reset-password-confirm'
 import type {
   ResetPasswordSendEmailInput,
@@ -16,5 +17,8 @@ export abstract class ISendEmailResetPassword implements IUsecase {
 }
 
 export abstract class IConfirmResetPassword implements IUsecase {
-  abstract execute(input: ResetPasswordConfirmInput): Promise<ResetPasswordConfirmOutput>
+  abstract execute(
+    input: ResetPasswordConfirmInput,
+    params: ResetPasswordConfirmParamsInput
+  ): Promise<ResetPasswordConfirmOutput>
 }

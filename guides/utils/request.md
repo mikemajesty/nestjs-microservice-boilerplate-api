@@ -10,14 +10,21 @@ Default interface used by all controller methods throughout the application.
 
 ```typescript
 export interface ApiRequest {
-  readonly body: any
-  readonly tracing: TracingType
+  readonly body: unknown
+  tracing: TracingType
   readonly user: UserRequest
   readonly params: { [key: string]: string | number }
   readonly query: { [key: string]: string | number }
-  readonly headers: Headers & { authorization: string }
+  readonly headers: Headers & { authorization: string } & Partial<CorrelationIdField>
   readonly url: string
-  readonly files: FileUpload[]
+  readonly files: {
+    buffer: Buffer
+    encoding: string
+    fieldname: string
+    mimetype: string
+    originalname: string
+    size: number
+  }[]
 }
 ```
 
@@ -77,57 +84,64 @@ generalizePath('/users/550e8400-e29b-41d4-a716-446655440000/roles/507f1f77bcf86c
 // '/users/:uuid/roles/:objectid'
 ```
 
-### TRACEID_HEADER
+### Correlation Headers
 
 ```typescript
-export const TRACEID_HEADER = 'traceid' as const
+export const REQUEST_ID_HEADER = 'x-request-id'
+export const CORRELATION_ID_HEADER = 'x-correlation-id'
+export const TRACE_ID_HEADER = 'x-trace-id'
 ```
 
-Single source of truth for the key used to read/write the traceid, everywhere: HTTP headers, span attributes, logger metadata and exception fields. Use it instead of the `'traceid'` string literal when the value isn't already constrained by a typed field (e.g. `span.setAttribute(TRACEID_HEADER, ...)`, `request.headers[TRACEID_HEADER]`, pino's `reqId` mapping).
-
-It must stay lowercase: Node/Fastify normalize incoming HTTP header names to lowercase, so a camelCase `traceId` header would never actually arrive as such — keeping the in-code key identical to the wire format avoids any case-conversion at the HTTP boundary. The one legitimate exception is OpenTelemetry's own API (`spanContext().traceId`), which is an external library field and keeps its own casing.
+Use these constants instead of string literals. They must stay lowercase, because Node and Fastify normalize incoming header names to lowercase. `ensureTraceFields()` generates the correlation and request ids when they are missing.
 
 ### TracingType
 
-Defines the complete tracing interface available in every request context.
+The tracing interface available in every request context.
 
 ```typescript
 export type TracingType = {
   span: Span
   tracer: Tracer
-  traceid: string
   setStatus: (status: SpanStatus) => void
-  logEvent: (name: string, attributesOrStartTime?: AttributeValue | TimeInput) => void
-  addAttribute: (key: string, value: AttributeValue) => void
-  createSpan: (name: string, parent?: Context) => Span
+  addEvent: (name: string, metadata: { action: string } & Attributes) => void
+  addAttribute: (key: string, value: AnyValue) => void
+  withSpan: <T>(name: string, fn: (span: Span) => Promise<T> | T) => Promise<T>
   finish: () => void
 }
 ```
 
-**Where Used**: Passed to use cases through `ApiTrancingInput` for distributed tracing and monitoring.
+- `addEvent` records an event on the request span. Span event attributes should be simple values.
+- `addAttribute` adds metadata to the request span.
+- `withSpan` runs a function inside a child span. It records the exception and marks the span as `ERROR` on failure, rethrows the error and always ends the span.
 
-**Purpose**: Provides complete tracing capabilities while abstracting OpenTelemetry implementation details from business logic.
+```typescript
+const user = await tracing.withSpan('find-user', () => this.userRepository.findById(id))
 
-Outbound HTTP calls don't need `tracing` to propagate context: any [`IHttpBuilder`](../infra/http.md) request — built on top of the shared `IHttpAdapter` instance (same connection pool, retry and error-sanitization logic as the rest of the app) — automatically attaches the current request's `traceid` header. Forwarding the caller's `authorization` header is opt-in, via `.propagateAuthorization()`. See [Request Context](./request-context.md) for how this propagation works.
+tracing.addEvent('user-found', { action: 'read', entity: user.id })
+```
+
+**Where Used**: Passed to use cases through `ApiTracingInput`.
+
+Outbound HTTP calls don't need `tracing` to propagate context: requests built with [`IHttpBuilder`](../infra/http.md) attach the `x-correlation-id` and `x-trace-id` headers from the current context. Forwarding `authorization` is opt-in, via `.propagateAuthorization()`. See [Request Context](./request-context.md).
 
 ### UserRequest
 
 Simplified user representation extracted from the authenticated user context.
 
 ```typescript
-export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'>
+export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'> & { sid: string }
 ```
 
 **Where Used**: Controllers and use cases that need user context for business operations and audit trails.
 
 **Purpose**: Provides essential user information without exposing the complete user entity, maintaining security and performance.
 
-### ApiTrancingInput
+### ApiTracingInput
 
 Specialized type that extracts only tracing and user context from requests.
 
 ```typescript
-export type ApiTrancingInput = PickProperties<ApiRequest, 'user' | 'tracing'>
+export type ApiTracingInput = PickProperties<ApiRequest, 'user' | 'tracing'>
 ```
 
 **Where Used**: Use case `execute()` methods as the second parameter for operations that need user context and tracing.
@@ -142,7 +156,7 @@ Controllers receive `ApiRequest` through the `@Req()` decorator, providing acces
 
 ### Use Case Layer
 
-Use cases receive `ApiTrancingInput` to access user context for business rules and tracing for observability, without being coupled to HTTP request details.
+Use cases receive `ApiTracingInput` to access user context for business rules and tracing for observability, without being coupled to HTTP request details.
 
 ### File Upload Support
 

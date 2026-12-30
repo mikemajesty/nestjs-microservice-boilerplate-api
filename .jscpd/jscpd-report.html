@@ -79,7 +79,7 @@
           </div>
           <div class="stat-card stat-green">
             <h3>Total Lines of Code</h3>
-            <div class="val">20479</div>
+            <div class="val">20701</div>
           </div>
           <div class="stat-card stat-yellow">
             <h3>Number of Clones</h3>
@@ -87,7 +87,7 @@
           </div>
           <div class="stat-card stat-red">
             <h3>Duplicated Lines</h3>
-            <div class="val">319 (1.56%)</div>
+            <div class="val">312 (1.51%)</div>
           </div>
         </div>
       </section>
@@ -112,19 +112,19 @@
             <tr>
               <td><a href="#typescript-clones">typescript</a></td>
               <td>217</td>
-              <td>20479</td>
+              <td>20701</td>
               <td>24</td>
-              <td>319 (1.56%)</td>
-              <td>1811 (1.80%)</td>
+              <td>312 (1.51%)</td>
+              <td>1795 (1.77%)</td>
             </tr>
             
             <tr style="font-weight: 700;">
               <td>Total</td>
               <td>217</td>
-              <td>20479</td>
+              <td>20701</td>
               <td>24</td>
-              <td>319 (1.56%)</td>
-              <td>1811 (1.80%)</td>
+              <td>312 (1.51%)</td>
+              <td>1795 (1.77%)</td>
             </tr>
           </tbody>
         </table>
@@ -141,8 +141,8 @@
           
           <div class="clone-item">
             <div class="clone-info">
-              core/role/use-cases/role-add-permission.ts (Line 34:80 - Line 43:15),
-              core/role/use-cases/role-delete-permission.ts (Line 32:86 - Line 41:15)
+              core/role/use-cases/role-add-permission.ts (Line 35:118 - Line 44:15),
+              core/role/use-cases/role-delete-permission.ts (Line 37:40 - Line 46:15)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-1" onclick="toggle(this.dataset.code)">Show code</button>
@@ -151,8 +151,7 @@
               
               <div class="code-side">
                 <div class="code-file">core/role/use-cases/role-add-permission.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">34
-35
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">35
 36
 37
 38
@@ -160,11 +159,12 @@
 40
 41
 42
-43</pre><pre class="code-text"><code class="language-typescript">  async execute(input: RoleAddPermissionInput): Promise&#60;RoleAddPermissionOutput&#62; {
-    const role = await this.args.repository.findOne({ id: input.id })
+43
+44</pre><pre class="code-text"><code class="language-typescript">  async execute(input: RoleAddPermissionInput, params: RoleAddPermissionParamsInput): Promise&#60;RoleAddPermissionOutput&#62; {
+    const role = await this.args.repository.findOne({ id: params.id })
 
     if (!role) {
-      throw new RoleNotFoundException({ identifier: input.id })
+      throw new RoleNotFoundException({ identifier: params.id })
     }
 
     const permissions = await this.args.permissionRepository.findIn({ name: input.permissions })
@@ -174,20 +174,20 @@
               
               <div class="code-side">
                 <div class="code-file">core/role/use-cases/role-delete-permission.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">32
-33
-34
-35
-36
-37
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">37
 38
 39
 40
-41</pre><pre class="code-text"><code class="language-typescript">  async execute(input: RoleDeletePermissionInput): Promise&#60;RoleDeletePermissionOutput&#62; {
-    const role = await this.args.repository.findOne({ id: input.id })
+41
+42
+43
+44
+45
+46</pre><pre class="code-text"><code class="language-typescript">  ): Promise&#60;RoleDeletePermissionOutput&#62; {
+    const role = await this.args.repository.findOne({ id: params.id })
 
     if (!role) {
-      throw new RoleNotFoundException({ identifier: input.id })
+      throw new RoleNotFoundException({ identifier: params.id })
     }
 
     const permissions = await this.args.permissionRepository.findIn({ name: input.permissions })
@@ -201,7 +201,7 @@
           <div class="clone-item">
             <div class="clone-info">
               core/user/use-cases/user-create.ts (Line 42:114 - Line 47:6),
-              core/user/use-cases/user-update.ts (Line 71:22 - Line 79:8)
+              core/user/use-cases/user-update.ts (Line 73:22 - Line 81:8)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-2" onclick="toggle(this.dataset.code)">Show code</button>
@@ -225,15 +225,15 @@
               
               <div class="code-side">
                 <div class="code-file">core/user/use-cases/user-update.ts</div>
-                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">71
-72
-73
+                <div class="code-lines"><pre class="code-gutter" aria-hidden="true">73
 74
 75
 76
 77
 78
-79</pre><pre class="code-text"><code class="language-typescript">    if (input.roles) {
+79
+80
+81</pre><pre class="code-text"><code class="language-typescript">    if (input.roles) {
       const roles = await this.args.roleRepository.findIn({ name: input.roles })
 
       if (roles.length &#60; input.roles.length) {
@@ -1404,8 +1404,8 @@ export class IdempotencyPostgresService</code></pre></div>
           
           <div class="clone-item">
             <div class="clone-info">
-              infra/transactional-outbox/mongo/module.ts (Line 57:75 - Line 81:14),
-              infra/transactional-outbox/postgres/module.ts (Line 62:70 - Line 86:14)
+              infra/transactional-outbox/mongo/module.ts (Line 57:75 - Line 74:24),
+              infra/transactional-outbox/postgres/module.ts (Line 62:70 - Line 79:24)
             </div>
             <div>
               <button class="toggle-btn" data-code="code-typescript-18" onclick="toggle(this.dataset.code)">Show code</button>
@@ -1431,14 +1431,7 @@ export class IdempotencyPostgresService</code></pre></div>
 71
 72
 73
-74
-75
-76
-77
-78
-79
-80
-81</pre><pre class="code-text"><code class="language-typescript">          inject: [IInProcessEventEmitterAdapter, TransactionalOutboxMongo, ILoggerAdapter]
+74</pre><pre class="code-text"><code class="language-typescript">          inject: [IInProcessEventEmitterAdapter, TransactionalOutboxMongo, ILoggerAdapter]
         },
         {
           provide: TransactionalOutboxSweeperService,
@@ -1454,15 +1447,8 @@ export class IdempotencyPostgresService</code></pre></div>
               config: {
                 intervalMs,
                 dbConnectionName: schema.connectionName
-              }
-            }),
-          inject: [ITransactionalOutboxSweeperAdapter, ILoggerAdapter, SchedulerRegistry]
-        }
-      )
-    }
-
-    return {
-      module: TransactionalOutboxMongoModule,</code></pre></div>
+              },
+              database: `mongo`</code></pre></div>
               </div>
               
               <div class="code-side">
@@ -1484,14 +1470,7 @@ export class IdempotencyPostgresService</code></pre></div>
 76
 77
 78
-79
-80
-81
-82
-83
-84
-85
-86</pre><pre class="code-text"><code class="language-typescript">          inject: [IInProcessEventEmitterAdapter, schema.repository(), ILoggerAdapter]
+79</pre><pre class="code-text"><code class="language-typescript">          inject: [IInProcessEventEmitterAdapter, schema.repository(), ILoggerAdapter]
         },
         {
           provide: TransactionalOutboxSweeperService,
@@ -1507,15 +1486,8 @@ export class IdempotencyPostgresService</code></pre></div>
               config: {
                 intervalMs,
                 dbConnectionName: schema.connectionName
-              }
-            }),
-          inject: [ITransactionalOutboxSweeperAdapter, ILoggerAdapter, SchedulerRegistry]
-        }
-      )
-    }
-
-    return {
-      module: TransactionalOutboxPostgresModule,</code></pre></div>
+              },
+              database: `postgres`</code></pre></div>
               </div>
               
             </div>

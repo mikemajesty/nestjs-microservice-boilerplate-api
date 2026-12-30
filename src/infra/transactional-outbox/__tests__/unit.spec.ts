@@ -125,7 +125,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
       config: {
         intervalMs,
         dbConnectionName: DB_CONNECTION_NAME
-      }
+      },
+      database: `mongo`
     })
 
     initialized = false
@@ -159,7 +160,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
         config: {
           intervalMs: 0,
           dbConnectionName: DB_CONNECTION_NAME
-        }
+        },
+        database: `mongo`
       })
     ).toThrow()
   })
@@ -173,7 +175,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
         config: {
           intervalMs: 1,
           dbConnectionName: '   '
-        }
+        },
+        database: `mongo`
       })
     ).toThrow()
   })
@@ -188,7 +191,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
           intervalMs: 1,
           dbConnectionName: DB_CONNECTION_NAME,
           extra: true
-        } as never
+        } as never,
+        database: `mongo`
       })
     ).toThrow()
   })
@@ -221,7 +225,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
       config: {
         intervalMs: 10,
         dbConnectionName: DB_CONNECTION_NAME
-      }
+      },
+      database: `mongo`
     })
 
     startService()
@@ -251,7 +256,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
       config: {
         intervalMs: 10,
         dbConnectionName: DB_CONNECTION_NAME
-      }
+      },
+      database: `mongo`
     })
     startService()
 
@@ -287,7 +293,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
       config: {
         intervalMs: 5,
         dbConnectionName: DB_CONNECTION_NAME
-      }
+      },
+      database: `mongo`
     })
 
     startService()
@@ -330,7 +337,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
       config: {
         intervalMs: 10,
         dbConnectionName: DB_CONNECTION_NAME
-      }
+      },
+      database: `mongo`
     })
     startService()
 
@@ -363,7 +371,8 @@ describe(TransactionalOutboxSweeperService.name, () => {
       config: {
         intervalMs: 10,
         dbConnectionName: DB_CONNECTION_NAME
-      }
+      },
+      database: `mongo`
     })
     startService()
 

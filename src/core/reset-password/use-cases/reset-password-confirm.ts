@@ -17,9 +17,12 @@ import { IResetPasswordRepository } from '../repository/reset-password'
 import { RESET_PASSWORD_TOKEN_PURPOSE } from './reset-password-send-email'
 
 export const ResetPasswordConfirmSchema = Schema.object({
-  token: Schema.string(),
   password: Schema.string().min(5).max(200),
   confirmPassword: Schema.string().min(5).max(200)
+})
+
+export const ResetPasswordConfirmParamsSchema = Schema.object({
+  token: Schema.string()
 })
 
 export type ResetPasswordConfirmUsecaseArgs = {
@@ -37,8 +40,11 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
     this.args = args
   }
 
-  @ValidateSchema(ResetPasswordConfirmSchema)
-  async execute(input: ResetPasswordConfirmInput): Promise<ResetPasswordConfirmOutput> {
+  @ValidateSchema(ResetPasswordConfirmSchema, ResetPasswordConfirmParamsSchema)
+  async execute(
+    input: ResetPasswordConfirmInput,
+    params: ResetPasswordConfirmParamsInput
+  ): Promise<ResetPasswordConfirmOutput> {
     const samePassword = input.password === input.confirmPassword
 
     if (!samePassword) {
@@ -48,7 +54,7 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
       })
     }
 
-    const user = await this.findUserByResetToken(input.token)
+    const user = await this.findUserByResetToken(params.token)
 
     const password = new UserPasswordEntity(user.password)
 
@@ -103,6 +109,8 @@ export class ResetPasswordConfirmUsecase implements IUsecase {
 }
 
 export type ResetPasswordConfirmInput = InferSchema<typeof ResetPasswordConfirmSchema>
+export type ResetPasswordConfirmParamsInput = InferSchema<typeof ResetPasswordConfirmParamsSchema>
+
 export type ResetPasswordConfirmOutput = void
 
 export type ResetPasswordConfirmVerify = {

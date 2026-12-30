@@ -18,8 +18,8 @@ import { TestUtils } from '@/utils/test/utils'
 
 import { RoleEntity, RoleEntitySchema } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
-import { RoleAddPermissionUsecase } from '../role-add-permission'
-import type { RoleAddPermissionInput } from './../role-add-permission'
+import { RoleAddPermissionParamsSchema, RoleAddPermissionUsecase } from '../role-add-permission'
+import type { RoleAddPermissionInput, RoleAddPermissionParamsInput } from './../role-add-permission'
 import { RoleAddPermissionSchema } from './../role-add-permission'
 
 describe(RoleAddPermissionUsecase.name, () => {
@@ -56,16 +56,16 @@ describe(RoleAddPermissionUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as RoleAddPermissionInput),
+      () => usecase.execute({} as RoleAddPermissionInput, {} as RoleAddPermissionParamsInput),
       (issues) => {
-        expect(issues).toMatchEmptyInputIssues(RoleAddPermissionSchema)
+        expect(issues).toMatchEmptyInputIssues(RoleAddPermissionSchema, RoleAddPermissionParamsSchema)
       }
     )
   })
 
   test('when permission name does not contain ":", should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({ ...input, permissions: ['usercreate'] }),
+      () => usecase.execute({ ...input, permissions: ['usercreate'] }, params),
       (issues) => {
         expect(issues).toEqual([
           {
@@ -82,10 +82,12 @@ describe(RoleAddPermissionUsecase.name, () => {
     overrides: { permissions: [defaulPermissionName, 'user:update'] }
   })
 
+  const params = Schema.mock(RoleAddPermissionParamsSchema).generate()
+
   test('when role not exists, should expect an error', async () => {
     repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   test('when adding permission with associated permission successfully, should expect an error', async () => {
@@ -107,7 +109,7 @@ describe(RoleAddPermissionUsecase.name, () => {
       })
     )
 
-    await expect(usecase.execute(input)).rejects.toThrow(PermissionHasAssociationException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(PermissionHasAssociationException)
   })
 
   test('when adding permission without associated permission successfully, should expect an updated permission', async () => {
@@ -125,7 +127,7 @@ describe(RoleAddPermissionUsecase.name, () => {
     )
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
 
-    await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] }, params)).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 
@@ -141,7 +143,7 @@ describe(RoleAddPermissionUsecase.name, () => {
     permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([])
     repository.create = TestUtils.mockResolvedValue<CreatedModel>()
 
-    await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] })).resolves.toBeUndefined()
+    await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] }, params)).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
   })
 })

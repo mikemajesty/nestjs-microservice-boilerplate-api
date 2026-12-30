@@ -76,7 +76,7 @@ export class UserCreateUsecase implements IUsecase {
       }
     })
 
-    tracing.logEvent('user-created', { action: 'created', by: userData.id, entity: entity.id })
+    tracing.addEvent('user-created', { action: 'created', by: userData.id, entity: entity.id })
 
     return user
   }
