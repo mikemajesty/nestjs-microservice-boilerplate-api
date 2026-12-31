@@ -11,7 +11,7 @@ import type { IdempotencyMongoModelRepository } from '@/infra/database/mongo/sch
 import { IdempotencyMongo } from '@/infra/database/mongo/schemas/idempotency'
 import { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, RetryPolicyTestUtils, TestUtils } from '@/utils/test'
+import { MockUtils, RetryPolicyTestUtils, TestUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'
 
 import type { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../../adapter'
@@ -88,7 +88,7 @@ describe(IdempotencyMongoService.name, () => {
 
     const idempotencyService = new IdempotencyMongoService({
       repository,
-      logger: MockInfraUtils.Logger()
+      logger: MockUtils.Infra.Logger()
     })
 
     service = idempotencyService
@@ -96,7 +96,6 @@ describe(IdempotencyMongoService.name, () => {
   })
 
   afterEach(async () => {
-    TestUtils.restoreMocks()
     await idempotencyRepository.deleteMany({})
   })
 
@@ -773,7 +772,7 @@ describe(IdempotencyMongoService.name, () => {
       error.code = 11000
 
       // Force one duplicate-key conflict, then use the real Mongo model on retry.
-      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValueOnce(error)
+      MockUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValueOnce(error)
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
@@ -791,7 +790,7 @@ describe(IdempotencyMongoService.name, () => {
       const error = new MongoServerError({ message: 'WriteConflict' })
       error.code = 112
 
-      TestUtils.spyOn(idempotencyRepository, 'updateOne')
+      MockUtils.spyOn(idempotencyRepository, 'updateOne')
         .mockRejectedValueOnce(error)
         .mockResolvedValueOnce({ matchedCount: 1 })
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
@@ -810,7 +809,7 @@ describe(IdempotencyMongoService.name, () => {
       const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
       const error = new MongoServerError({ message: 'Transient transaction error' })
       error.addErrorLabel('TransientTransactionError')
-      TestUtils.spyOn(idempotencyRepository, 'updateOne')
+      MockUtils.spyOn(idempotencyRepository, 'updateOne')
         .mockRejectedValueOnce(error)
         .mockResolvedValueOnce({ matchedCount: 1 })
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
@@ -830,7 +829,7 @@ describe(IdempotencyMongoService.name, () => {
       const error = new MongoServerError({ message: 'WriteConflict' })
       error.code = 12345
       error.codeName = 'WriteConflict'
-      TestUtils.spyOn(idempotencyRepository, 'updateOne')
+      MockUtils.spyOn(idempotencyRepository, 'updateOne')
         .mockRejectedValueOnce(error)
         .mockResolvedValueOnce({ matchedCount: 1 })
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
@@ -850,7 +849,7 @@ describe(IdempotencyMongoService.name, () => {
       const error = new MongoServerError({ message: 'SomeOtherError' })
       error.code = 12345 // Not retryable
 
-      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
+      MockUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
@@ -864,7 +863,7 @@ describe(IdempotencyMongoService.name, () => {
       const owner = await acquireOwner(input)
       const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
       const error = TestUtils.thirdPartyError('Non-Mongo database failure')
-      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
+      MockUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
@@ -879,7 +878,7 @@ describe(IdempotencyMongoService.name, () => {
       const tryAcquireInput = IdempotencyUtils.createTryAcquireInput(input, owner)
       const error = new MongoServerError({ message: 'Persistent duplicate-key conflict' })
       error.code = 11000
-      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
+      MockUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
@@ -901,7 +900,7 @@ describe(IdempotencyMongoService.name, () => {
         error.code = 112
         error.codeName = 'WriteConflict'
 
-        TestUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
+        MockUtils.spyOn(idempotencyRepository, 'updateOne').mockRejectedValue(error)
         const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
 
         await retryPolicyTestUtils.captureRetryEvents(async (events) => {
@@ -924,7 +923,7 @@ describe(IdempotencyMongoService.name, () => {
       })
 
       let callCount = 0
-      const mock = TestUtils.mockImplementation<Promise<{ matchedCount: number }>>(() => {
+      const mock = MockUtils.mockImplementation<Promise<{ matchedCount: number }>>(() => {
         if (callCount < 4) {
           callCount++
           return Promise.reject(errors[callCount - 1])
@@ -932,7 +931,7 @@ describe(IdempotencyMongoService.name, () => {
         return Promise.resolve({ matchedCount: 1 })
       })
 
-      TestUtils.spyOn(idempotencyRepository, 'updateOne').mockImplementation(mock)
+      MockUtils.spyOn(idempotencyRepository, 'updateOne').mockImplementation(mock)
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
@@ -958,11 +957,11 @@ describe(IdempotencyMongoService.name, () => {
         owner: MockUtils.UUID()
       }
       const emptyAggregate = {
-        session: TestUtils.mockReturnValue<unknown>(),
-        exec: TestUtils.mockResolvedValue<unknown[]>([])
+        session: MockUtils.mockReturnValue<unknown>(),
+        exec: MockUtils.mockResolvedValue<unknown[]>([])
       }
       emptyAggregate.session.mockReturnValue(emptyAggregate)
-      TestUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValueOnce(emptyAggregate as never)
+      MockUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValueOnce(emptyAggregate as never)
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {
@@ -981,11 +980,11 @@ describe(IdempotencyMongoService.name, () => {
         owner: MockUtils.UUID()
       }
       const emptyAggregate = {
-        session: TestUtils.mockReturnValue<unknown>(),
-        exec: TestUtils.mockResolvedValue<unknown[]>([])
+        session: MockUtils.mockReturnValue<unknown>(),
+        exec: MockUtils.mockResolvedValue<unknown[]>([])
       }
       emptyAggregate.session.mockReturnValue(emptyAggregate)
-      TestUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValue(emptyAggregate as never)
+      MockUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValue(emptyAggregate as never)
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
       const session = await idempotencyRepository.startSession()
 
@@ -1011,11 +1010,11 @@ describe(IdempotencyMongoService.name, () => {
         owner: MockUtils.UUID()
       }
       const emptyAggregate = {
-        session: TestUtils.mockReturnValue<unknown>(),
-        exec: TestUtils.mockResolvedValue<unknown[]>([])
+        session: MockUtils.mockReturnValue<unknown>(),
+        exec: MockUtils.mockResolvedValue<unknown[]>([])
       }
       emptyAggregate.session.mockReturnValue(emptyAggregate)
-      TestUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValue(emptyAggregate as never)
+      MockUtils.spyOn(idempotencyRepository, 'aggregate').mockReturnValue(emptyAggregate as never)
       const repository = new IdempotencyMongoRepository({ repository: idempotencyRepository })
 
       await retryPolicyTestUtils.captureRetryEvents(async (events) => {

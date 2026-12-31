@@ -7,7 +7,7 @@ import type { CreatedModel } from '@/infra/repository'
 import { ICatCreate } from '@/modules/cat/interfaces'
 import { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
@@ -22,7 +22,7 @@ describe(CatCreateUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(ICatRepository),
+        MockUtils.mockProvider(ICatRepository),
         {
           provide: ICatCreate,
           useFactory: (repository: ICatRepository) => {
@@ -49,13 +49,13 @@ describe(CatCreateUsecase.name, () => {
   const input = Schema.mock(CatEntitySchema).generate({ factory: (data) => new CatEntity(data) })
 
   test('when cat created successfully, should expect a cat created', async () => {
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>(input)
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>(input)
 
     await expect(usecase.execute(input)).resolves.toEqual(input)
   })
 
   test('when transaction throw an error, should expect an error', async () => {
-    repository.create = TestUtils.mockRejectedValue(new ApiInternalServerException())
+    repository.create = MockUtils.mockRejectedValue(new ApiInternalServerException())
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiInternalServerException)
   })

@@ -5,8 +5,7 @@
 import type { INestApplication } from '@nestjs/common'
 
 import type { ILoggerAdapter } from '@/infra/logger/adapter'
-import { MockInfraUtils, MockUtils } from '@/utils/test/mock'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { GracefulCrashUtils } from '../graceful-crash'
 
@@ -23,28 +22,27 @@ describe(GracefulCrashUtils.name, () => {
 
   // keeps the shutdown pending, as an app that hangs while closing
   const hangOnClose = () => {
-    app.close = TestUtils.mockImplementation<Promise<void>>(() => new Promise<void>(() => undefined))
+    app.close = MockUtils.mockImplementation<Promise<void>>(() => new Promise<void>(() => undefined))
   }
 
   beforeEach(() => {
     jest.useFakeTimers()
-    exit = TestUtils.spyOn(process, 'exit').mockImplementation(TestUtils.mockImplementation<never>())
-    consoleError = TestUtils.spyOn(console, 'error').mockImplementation(TestUtils.mockImplementation())
+    exit = MockUtils.spyOn(process, 'exit').mockImplementation(MockUtils.mockImplementation<never>())
+    consoleError = MockUtils.spyOn(console, 'error').mockImplementation(MockUtils.mockImplementation())
     app = MockUtils.Mock<INestApplication>()
-    app.close = TestUtils.mockResolvedValue<void>()
-    logger = MockInfraUtils.Logger()
+    app.close = MockUtils.mockResolvedValue<void>()
+    logger = MockUtils.Infra.Logger()
     gracefulCrash = new GracefulCrashUtils()
   })
 
   afterEach(() => {
     jest.clearAllTimers()
     jest.useRealTimers()
-    TestUtils.restoreMocks()
   })
 
   describe('register', () => {
     test.each(['uncaughtException', 'unhandledRejection'])('when registering, should listen to %s', (event) => {
-      const on = TestUtils.spyOn(process, 'on').mockImplementation(TestUtils.mockReturnValue<NodeJS.Process>(process))
+      const on = MockUtils.spyOn(process, 'on').mockImplementation(MockUtils.mockReturnValue<NodeJS.Process>(process))
 
       gracefulCrash.register()
 
@@ -52,7 +50,7 @@ describe(GracefulCrashUtils.name, () => {
     })
 
     test('when registering, should return the same instance', () => {
-      TestUtils.spyOn(process, 'on').mockImplementation(TestUtils.mockReturnValue<NodeJS.Process>(process))
+      MockUtils.spyOn(process, 'on').mockImplementation(MockUtils.mockReturnValue<NodeJS.Process>(process))
 
       expect(gracefulCrash.register()).toBe(gracefulCrash)
     })
@@ -104,7 +102,7 @@ describe(GracefulCrashUtils.name, () => {
 
     test('when closing the app fails, should log the failure and exit', async () => {
       const closeError = TestUtils.thirdPartyError('close failed')
-      app.close = TestUtils.mockRejectedValue<void>(closeError)
+      app.close = MockUtils.mockRejectedValue<void>(closeError)
       gracefulCrash.attach(app, logger)
 
       await gracefulCrash.handle(error)
@@ -138,7 +136,7 @@ describe(GracefulCrashUtils.name, () => {
 
     test('when the logger throws, should log to the console and keep shutting down', async () => {
       const logError = TestUtils.thirdPartyError('logger down')
-      logger.error = TestUtils.mockImplementation(() => {
+      logger.error = MockUtils.mockImplementation(() => {
         throw logError
       })
       gracefulCrash.attach(app, logger)

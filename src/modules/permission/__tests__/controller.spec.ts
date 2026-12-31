@@ -11,7 +11,7 @@ import { IRoleRepository } from '@/core/role/repository/role'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { MockUtils, TestUtils } from '@/utils/test'
-import { type AuthTestApp,AuthTestContext } from '@/utils/test/e2e'
+import { type AuthTestApp, AuthTestContext } from '@/utils/test/e2e'
 
 import { PermissionController } from '../controller'
 import { PermissionModule } from '../module'

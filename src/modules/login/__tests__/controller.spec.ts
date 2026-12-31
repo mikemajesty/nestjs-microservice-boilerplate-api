@@ -15,8 +15,8 @@ import { ITokenAdapter, TokenService } from '@/libs/token'
 import type { BaseException } from '@/utils/exception'
 import { ApiBadRequestException, ApiServiceUnavailableException, ApiUnauthorizedException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
-import { MockInfraUtils, TestUtils } from '@/utils/test'
-import type { AuthTestApp} from '@/utils/test/e2e';
+import { MockUtils, TestUtils } from '@/utils/test'
+import type { AuthTestApp } from '@/utils/test/e2e'
 import { AuthTestContext } from '@/utils/test/e2e'
 import { ScriptedHttpServer } from '@/utils/test/server'
 
@@ -37,7 +37,7 @@ describe(LoginController.name, () => {
   beforeAll(async () => {
     await Promise.all([auth.start(), circuitBreakerServer.start()])
 
-    logger = MockInfraUtils.Logger()
+    logger = MockUtils.Infra.Logger()
     context = await auth.createApp({
       imports: [LoginModule, SessionLibModule],
       configure: (builder) =>
@@ -69,7 +69,6 @@ describe(LoginController.name, () => {
 
   describe('Google OAuth circuit breaker logging', () => {
     test('should log when the Google OAuth breaker opens and closes', async () => {
-      TestUtils.clearMocks()
       circuitBreakerServer.replyWith({ status: 503 }).alwaysReply({ status: 200, body: { ok: true } })
       const options = { name: 'google-oauth', minimumCalls: 1, failureRateThreshold: 100, openDuration: 50 }
 

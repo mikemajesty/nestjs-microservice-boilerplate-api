@@ -6,7 +6,7 @@
 
 import type { ICacheAdapter } from '@/infra/cache'
 import { ApiServiceUnavailableException } from '@/utils/exception'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
 import { CacheAsideException, CacheAsideService, NULL_SENTINEL, TAG_PREFIX } from '../service'
@@ -23,7 +23,7 @@ const controlledLoader = <T>() => {
   const started = new Promise<void>((resolveStarted) => {
     markStarted = resolveStarted
   })
-  const loader = TestUtils.mockImplementation<Promise<T>>(
+  const loader = MockUtils.mockImplementation<Promise<T>>(
     () =>
       new Promise<T>((resolveLoad, rejectLoad) => {
         resolve = resolveLoad
@@ -48,11 +48,10 @@ describe(CacheAsideService.name, () => {
   beforeAll(async () => {
     await redisContainer.start()
     cache = redisContainer.getCache()
-    service = new CacheAsideService({ logger: MockInfraUtils.Logger(), cache })
+    service = new CacheAsideService({ logger: MockUtils.Infra.Logger(), cache })
   })
 
   afterEach(async () => {
-    TestUtils.restoreMocks()
     await redis().flushdb()
   })
 
@@ -77,7 +76,7 @@ describe(CacheAsideService.name, () => {
   test('when Redis refuses the deletion and errors are ignored, should resolve and keep the key', async () => {
     const key = 'role:id:ignored-failure'
     await redis().set(key, JSON.stringify({ id: key }))
-    const del = TestUtils.spyOn(cache, 'del')
+    const del = MockUtils.spyOn(cache, 'del')
     await redis().config('SET', 'min-replicas-to-write', '1')
 
     try {
@@ -105,7 +104,7 @@ describe(CacheAsideService.name, () => {
   test('when a deletion fails once, should retry and remove the key', async () => {
     const key = 'role:id:transient-failure'
     await redis().set(key, JSON.stringify({ id: key }))
-    const del = TestUtils.spyOn(cache, 'del').mockRejectedValueOnce(databaseError)
+    const del = MockUtils.spyOn(cache, 'del').mockRejectedValueOnce(databaseError)
 
     await expect(service.invalidate(key)).resolves.toBeUndefined()
 
@@ -116,10 +115,10 @@ describe(CacheAsideService.name, () => {
   test('when multiple keys miss, should persist them in one transaction and reuse them on the next read', async () => {
     const keys = ['role:id:1', 'role:id:2', 'role:id:3']
     const values: CachedRole[] = keys.map((key) => ({ id: key.replace('role:id:', ''), permissions: ['user:read'] }))
-    const loader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(
+    const loader = MockUtils.mockResolvedValue<Map<string, CachedRole>>(
       new Map(keys.map((key, index) => [key, values[index]]))
     )
-    const cachedLoader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(new Map())
+    const cachedLoader = MockUtils.mockResolvedValue<Map<string, CachedRole>>(new Map())
     const monitor = await redis().monitor()
     const monitoredCommands: string[] = []
     const pingObserved = new Promise<void>((resolve, reject) => {
@@ -155,7 +154,7 @@ describe(CacheAsideService.name, () => {
     const keys = ['role:id:1', 'role:id:2', 'role:id:1']
     const first: CachedRole = { id: '1', permissions: ['user:read'] }
     const second: CachedRole = { id: '2', permissions: ['user:write'] }
-    const loader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(
+    const loader = MockUtils.mockResolvedValue<Map<string, CachedRole>>(
       new Map([
         [keys[0], first],
         [keys[1], second]
@@ -168,7 +167,7 @@ describe(CacheAsideService.name, () => {
   })
   test('when a real value equals the null sentinel, should cache and return the value rather than null', async () => {
     const key = 'role:id:sentinel-value'
-    const loader = TestUtils.mockResolvedValue<string>(NULL_SENTINEL)
+    const loader = MockUtils.mockResolvedValue<string>(NULL_SENTINEL)
 
     await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toBe(NULL_SENTINEL)
     expect(await redis().get(key)).not.toBe(NULL_SENTINEL)
@@ -186,7 +185,7 @@ describe(CacheAsideService.name, () => {
     const cachedFirst: CachedRole = { id: '1', permissions: ['user:read'] }
     const loadedSecond: CachedRole = { id: '2', permissions: ['user:write'] }
     const cachedThird: CachedRole = { id: '3', permissions: ['user:delete'] }
-    const loader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(new Map([[keys[1], loadedSecond]]))
+    const loader = MockUtils.mockResolvedValue<Map<string, CachedRole>>(new Map([[keys[1], loadedSecond]]))
     await redis().mset(keys[0], JSON.stringify(cachedFirst), keys[2], JSON.stringify(cachedThird))
 
     await expect(service.readThroughMany(keys, loader, { ttlSeconds })).resolves.toEqual([
@@ -208,7 +207,7 @@ describe(CacheAsideService.name, () => {
     const keys = ['role:id:1', 'role:id:2', 'role:id:3']
     const foundRole: CachedRole = { id: '2', permissions: ['user:read'] }
     const options = { ttlSeconds, nullTtlSeconds: 5, cacheNullResults: true }
-    const loader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(new Map([[keys[1], foundRole]]))
+    const loader = MockUtils.mockResolvedValue<Map<string, CachedRole>>(new Map([[keys[1], foundRole]]))
 
     await expect(service.readThroughMany(keys, loader, options)).resolves.toEqual([null, foundRole, null])
 
@@ -222,7 +221,7 @@ describe(CacheAsideService.name, () => {
 
   test('when null caching is disabled, should not cache keys not found by the loader', async () => {
     const key = 'role:id:missing'
-    const loader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(new Map())
+    const loader = MockUtils.mockResolvedValue<Map<string, CachedRole>>(new Map())
 
     await expect(service.readThroughMany([key], loader, { ttlSeconds })).resolves.toEqual([null])
     expect(await redis().get(key)).toBeNull()
@@ -234,7 +233,7 @@ describe(CacheAsideService.name, () => {
   test('when null caching is enabled, should cache a sentinel and reload after expiration', async () => {
     const key = 'user:id:missing'
     const options = { ttlSeconds, nullTtlSeconds: 1, cacheNullResults: true }
-    const loader = TestUtils.mockResolvedValue<CachedRole | null>(null)
+    const loader = MockUtils.mockResolvedValue<CachedRole | null>(null)
 
     await expect(service.readThrough(key, loader, options)).resolves.toBeNull()
     expect(await redis().get(key)).toBe(NULL_SENTINEL)
@@ -264,7 +263,7 @@ describe(CacheAsideService.name, () => {
     const keys = ['role:id:cached', 'role:id:null', 'role:id:corrupted']
     const cached: CachedRole = { id: 'cached', permissions: ['user:read'] }
     const reloaded: CachedRole = { id: 'corrupted', permissions: ['user:write'] }
-    const loader = TestUtils.mockResolvedValue<Map<string, CachedRole>>(new Map([[keys[2], reloaded]]))
+    const loader = MockUtils.mockResolvedValue<Map<string, CachedRole>>(new Map([[keys[2], reloaded]]))
     await redis().mset(
       keys[0],
       JSON.stringify(cached),
@@ -325,7 +324,7 @@ describe(CacheAsideService.name, () => {
     })
 
     // Keep the real Redis GET; observe both misses so the test rejects only after both callers can join the flight.
-    TestUtils.spyOn(cache, 'get').mockImplementation(async (cacheKey: string | number) => {
+    MockUtils.spyOn(cache, 'get').mockImplementation(async (cacheKey: string | number) => {
       const value = await originalGet(cacheKey)
       if (String(cacheKey) === key && ++completedCacheReads === 2) resolveBothCacheReads()
       return value
@@ -347,7 +346,7 @@ describe(CacheAsideService.name, () => {
   test('when a single-flight loader fails, should allow a subsequent load', async () => {
     const key = `role:id:${MockUtils.UUID()}`
     const loaded: CachedRole = { id: '1', permissions: ['user:read'] }
-    const loader = TestUtils.mockRejectedValueOnce<CachedRole>(databaseError).mockResolvedValueOnce(loaded)
+    const loader = MockUtils.mockRejectedValueOnce<CachedRole>(databaseError).mockResolvedValueOnce(loaded)
 
     await expect(service.readThroughSingleFlight(key, loader, { ttlSeconds })).rejects.toThrow(
       ApiServiceUnavailableException
@@ -390,8 +389,8 @@ describe(CacheAsideService.name, () => {
   test('when separate service instances read concurrently, should preserve a consistent cached value', async () => {
     const key = 'role:id:concurrent'
     const loaded: CachedRole = { id: 'concurrent', permissions: ['user:read'] }
-    const otherService = new CacheAsideService({ logger: MockInfraUtils.Logger(), cache })
-    const loader = TestUtils.mockResolvedValue<CachedRole>(loaded)
+    const otherService = new CacheAsideService({ logger: MockUtils.Infra.Logger(), cache })
+    const loader = MockUtils.mockResolvedValue<CachedRole>(loaded)
 
     const results = await Promise.all(
       Array.from({ length: 20 }, (_, index) =>
@@ -409,7 +408,7 @@ describe(CacheAsideService.name, () => {
     const key = `role:id:${MockUtils.UUID()}`
     const firstVersion: CachedRole = { id: '1', permissions: ['v1'] }
     const secondVersion: CachedRole = { id: '1', permissions: ['v2'] }
-    const loader = TestUtils.mockResolvedValueOnce<CachedRole>(firstVersion).mockResolvedValueOnce(secondVersion)
+    const loader = MockUtils.mockResolvedValueOnce<CachedRole>(firstVersion).mockResolvedValueOnce(secondVersion)
 
     await expect(service.readThroughSingleFlight(key, loader, { ttlSeconds })).resolves.toEqual(firstVersion)
     await service.invalidate(key)

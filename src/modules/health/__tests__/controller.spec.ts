@@ -10,7 +10,7 @@ import { MongoConnectionName } from '@/infra/database'
 import { MongoDatabasePrimaryModule } from '@/infra/database/mongo'
 import { ILoggerAdapter } from '@/infra/logger'
 import { EnvEnum } from '@/infra/secrets/types'
-import { MockInfraUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import type { AuthTestApp } from '@/utils/test/e2e'
 import { AuthTestContext, TestMongoContainer } from '@/utils/test/e2e'
 
@@ -40,7 +40,7 @@ describe(HealthController.name, () => {
           .overrideProvider(getConnectionToken(MongoConnectionName.PRIMARY))
           .useValue(mongoContainer.getConnection())
           .overrideProvider(ILoggerAdapter)
-          .useValue(MockInfraUtils.Logger()),
+          .useValue(MockUtils.Infra.Logger()),
       excludeDefaultOverrides: []
     })
     redis = context.module.get(ICacheAdapter)
@@ -53,7 +53,6 @@ describe(HealthController.name, () => {
   })
 
   afterEach(async () => {
-    TestUtils.restoreMocks()
     await auth.down()
   })
 
@@ -69,14 +68,14 @@ describe(HealthController.name, () => {
     }
 
     it('/GET /health/ready when redis is down, should answer 503', async () => {
-      TestUtils.spyOn(redis, 'ping').mockRejectedValue(TestUtils.thirdPartyError('redis unavailable'))
+      MockUtils.spyOn(redis, 'ping').mockRejectedValue(TestUtils.thirdPartyError('redis unavailable'))
 
       await context.request.public(`get`, '/health/ready').expect(503)
     })
 
     it('/GET /health/ready when the health cache fails, should still check the dependencies', async () => {
-      const get = TestUtils.spyOn(cache, 'get').mockImplementation(fail)
-      const set = TestUtils.spyOn(cache, 'set').mockImplementation(fail)
+      const get = MockUtils.spyOn(cache, 'get').mockImplementation(fail)
+      const set = MockUtils.spyOn(cache, 'set').mockImplementation(fail)
 
       const response = await context.request.public(`get`, '/health/ready').expect(200)
 
@@ -87,7 +86,7 @@ describe(HealthController.name, () => {
 
     it('when redis ping rejects, should report only redis as DOWN', async () => {
       const healthService = context.module.get(IHealthAdapter)
-      TestUtils.spyOn(redis, 'ping').mockRejectedValue(TestUtils.thirdPartyError('redis unavailable'))
+      MockUtils.spyOn(redis, 'ping').mockRejectedValue(TestUtils.thirdPartyError('redis unavailable'))
 
       const { dependencies } = await healthService.checkDependencies()
 
@@ -98,7 +97,7 @@ describe(HealthController.name, () => {
 
     it('when redis ping never answers, should report it as DOWN after the check timeout', async () => {
       const healthService: HealthService = context.module.get(IHealthAdapter)
-      TestUtils.spyOn(redis, 'ping').mockImplementation(() => new Promise<never>(() => undefined))
+      MockUtils.spyOn(redis, 'ping').mockImplementation(() => new Promise<never>(() => undefined))
 
       const { dependencies } = await healthService.checkDependencies()
 
@@ -123,7 +122,7 @@ describe(HealthController.name, () => {
 
     it('/GET /health/metrics called concurrently should collect once (single flight)', async () => {
       const healthService: HealthService = context.module.get(IHealthAdapter)
-      const collections = TestUtils.spyOn(healthService, 'getRuntimeWindow')
+      const collections = MockUtils.spyOn(healthService, 'getRuntimeWindow')
 
       const responses = await Promise.all(
         Array.from({ length: 10 }, () => context.request.authenticated('get', '/health/metrics').expect(200))
@@ -135,7 +134,7 @@ describe(HealthController.name, () => {
 
     it('/GET /health/ready and /health/startup should share the same dependency checks', async () => {
       const healthService: HealthService = context.module.get(IHealthAdapter)
-      const mongoChecks = TestUtils.spyOn(healthService, 'checkMongo')
+      const mongoChecks = MockUtils.spyOn(healthService, 'checkMongo')
 
       await Promise.all([
         context.request.public(`get`, '/health/ready').expect(200),
@@ -158,7 +157,7 @@ describe(HealthController.name, () => {
 
     it('/GET /health/ready after the TTL should check the dependencies again', async () => {
       const healthService: HealthService = context.module.get(IHealthAdapter)
-      const mongoChecks = TestUtils.spyOn(healthService, 'checkMongo')
+      const mongoChecks = MockUtils.spyOn(healthService, 'checkMongo')
 
       await context.request.public(`get`, '/health/ready').expect(200)
       await context.request.public(`get`, '/health/ready').expect(200)

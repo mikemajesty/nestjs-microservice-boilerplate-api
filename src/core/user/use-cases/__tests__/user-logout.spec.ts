@@ -16,7 +16,7 @@ describe(LogoutUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(ISessionAdapter, { revoke: TestUtils.mockResolvedValue() }),
+        MockUtils.mockProvider(ISessionAdapter, { revoke: MockUtils.mockResolvedValue() }),
         {
           provide: ILogout,
           useFactory: (session: ISessionAdapter) => {

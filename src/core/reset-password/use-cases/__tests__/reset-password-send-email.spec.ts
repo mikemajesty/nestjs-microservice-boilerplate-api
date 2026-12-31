@@ -31,15 +31,15 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(IResetPasswordRepository),
-        TestUtils.mockProvider(ITokenAdapter, {
-          sign: TestUtils.mockReturnValue<TokenSignOutput>({ token: 'token' })
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IResetPasswordRepository),
+        MockUtils.mockProvider(ITokenAdapter, {
+          sign: MockUtils.mockReturnValue<TokenSignOutput>({ token: 'token' })
         }),
-        TestUtils.mockProvider(IInProcessEventEmitterAdapter, {
-          emit: TestUtils.mockReturnValue<InProcessEventEmitterOutput>()
+        MockUtils.mockProvider(IInProcessEventEmitterAdapter, {
+          emit: MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
         }),
-        TestUtils.mockProvider(ISecretsAdapter, {
+        MockUtils.mockProvider(ISecretsAdapter, {
           HOST: 'localhost'
         }),
         {
@@ -87,7 +87,7 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
   const input: ResetPasswordSendEmailInput = { email: 'admin@admin.com' }
 
   test('when user not found, should expect an error', async () => {
-    userRepository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+    userRepository.findOne = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
@@ -107,16 +107,16 @@ describe(ResetPasswordSendEmailUsecase.name, () => {
   })
 
   test('when token was found, should expect void', async () => {
-    userRepository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(resetPassword.clone())
+    userRepository.findOne = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(resetPassword.clone())
 
     await expect(usecase.execute(input)).resolves.toBeUndefined()
   })
 
   test('when token was not found, should expect void', async () => {
-    userRepository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(null)
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
+    userRepository.findOne = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(null)
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
 
     await expect(usecase.execute(input)).resolves.toBeUndefined()
   })

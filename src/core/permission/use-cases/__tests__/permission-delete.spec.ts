@@ -9,7 +9,7 @@ import type { CreatedModel } from '@/infra/repository'
 import { IPermissionDelete } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { IPermissionRepository } from '../../repository/permission'
 import { PermissionEntity, PermissionEntitySchema } from './../../entity/permission'
@@ -21,7 +21,7 @@ describe(PermissionDeleteUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IPermissionRepository),
+        MockUtils.mockProvider(IPermissionRepository),
         {
           provide: IPermissionDelete,
           useFactory: (repository: IPermissionRepository) => {
@@ -48,14 +48,14 @@ describe(PermissionDeleteUsecase.name, () => {
   const input: PermissionDeleteInput = Schema.mock(PermissionDeleteSchema).generate()
 
   test('when permission not found, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(null)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<PermissionEntity>(null)
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
   test('when permission has association with role, should expect an error', async () => {
     const permission = Schema.mock(PermissionEntitySchema)
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<PermissionEntity>(
       permission.generate({
         factory: (data) => new PermissionEntity(data)
       })
@@ -72,8 +72,8 @@ describe(PermissionDeleteUsecase.name, () => {
       factory: (data) => new PermissionEntity(data)
     })
 
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(permissionWithoutRoles.clone())
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<PermissionEntity>(permissionWithoutRoles.clone())
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
 
     await expect(usecase.execute(input)).resolves.toEqual({
       ...permissionWithoutRoles.toData(),
@@ -90,8 +90,8 @@ describe(PermissionDeleteUsecase.name, () => {
   })
 
   test('when permission deleted successfully, should expect a permission deleted', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(permission.clone())
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<PermissionEntity>(permission.clone())
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
 
     await expect(usecase.execute(input)).resolves.toEqual({
       ...permission.toData(),

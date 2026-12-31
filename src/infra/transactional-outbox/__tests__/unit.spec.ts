@@ -8,7 +8,7 @@ import { SchedulerRegistry } from '@nestjs/schedule'
 import type { ILoggerAdapter } from '@/infra/logger'
 import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import {
   ITransactionalOutboxEnqueuerAdapter,
@@ -112,11 +112,11 @@ describe(TransactionalOutboxSweeperService.name, () => {
   const configure = (input: { batchSize?: number; intervalMs?: number } = {}) => {
     const batchSize = input.batchSize ?? BATCH_SIZE
     const intervalMs = input.intervalMs ?? 10_000
-    logger = MockInfraUtils.Logger()
+    logger = MockUtils.Infra.Logger()
     scheduler = new SchedulerRegistry()
     sweeper = {
       batchSize,
-      sweepExhausted: TestUtils.mockResolvedValue<OutboxSweptEvent[]>([])
+      sweepExhausted: MockUtils.mockResolvedValue<OutboxSweptEvent[]>([])
     }
     service = createService({
       sweeper,
@@ -148,7 +148,6 @@ describe(TransactionalOutboxSweeperService.name, () => {
 
   afterEach(async () => {
     await destroyService()
-    TestUtils.restoreMocks()
   })
 
   test('when service config has a zero interval, should reject construction', () => {
@@ -213,7 +212,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
       resolveSweepStarted = resolve
     })
 
-    sweeper.sweepExhausted = TestUtils.mockResolvedImplementation<OutboxSweptEvent[]>(() => {
+    sweeper.sweepExhausted = MockUtils.mockResolvedImplementation<OutboxSweptEvent[]>(() => {
       resolveSweepStarted()
       return []
     })
@@ -243,7 +242,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
       resolveFinished = resolve
     })
     let calls = 0
-    sweeper.sweepExhausted = TestUtils.mockImplementation<Promise<OutboxSweptEvent[]>>(() => {
+    sweeper.sweepExhausted = MockUtils.mockImplementation<Promise<OutboxSweptEvent[]>>(() => {
       calls += 1
       if (calls === 1) return Promise.resolve([outboxSweptEvent(), outboxSweptEvent()])
       resolveFinished()
@@ -282,7 +281,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
     const pendingSweep = new Promise<OutboxSweptEvent[]>((resolve) => {
       resolveSweep = resolve
     })
-    sweeper.sweepExhausted = TestUtils.mockImplementation<Promise<OutboxSweptEvent[]>>(() => {
+    sweeper.sweepExhausted = MockUtils.mockImplementation<Promise<OutboxSweptEvent[]>>(() => {
       resolveStarted()
       return pendingSweep
     })
@@ -326,7 +325,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
     const pendingSweep = new Promise<OutboxSweptEvent[]>((resolve) => {
       resolveSweep = resolve
     })
-    sweeper.sweepExhausted = TestUtils.mockResolvedImplementation<OutboxSweptEvent[]>(() => {
+    sweeper.sweepExhausted = MockUtils.mockResolvedImplementation<OutboxSweptEvent[]>(() => {
       resolveStarted()
       return pendingSweep
     })
@@ -358,7 +357,7 @@ describe(TransactionalOutboxSweeperService.name, () => {
     })
     let calls = 0
     const databaseError = TestUtils.thirdPartyError('sweeper query failed')
-    sweeper.sweepExhausted = TestUtils.mockImplementation<Promise<OutboxSweptEvent[]>>(() => {
+    sweeper.sweepExhausted = MockUtils.mockImplementation<Promise<OutboxSweptEvent[]>>(() => {
       calls += 1
       if (calls === 1) return Promise.reject(databaseError)
       resolveSecondCall()

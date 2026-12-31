@@ -14,7 +14,7 @@ import { PostgresRepository } from '@/infra/repository/postgres/repository'
 import { ApiFencingTokenRejectedError } from '@/infra/repository/types'
 import type { IEntity } from '@/utils/domain'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestMongoContainer, TestPostgresContainer, TestRedisContainer } from '@/utils/test/e2e'
 
 import type { IDistributedLockAdapter } from '../adapter'
@@ -112,7 +112,7 @@ describe(DistributedLockService.name, () => {
 
   beforeAll(async () => {
     await Promise.all([redisContainer.start(), mongoContainer.start(), postgresContainer.start()])
-    service = new DistributedLockService({ cache: redisContainer.getCache(), logger: MockInfraUtils.Logger() })
+    service = new DistributedLockService({ cache: redisContainer.getCache(), logger: MockUtils.Infra.Logger() })
 
     resourceModel = mongoContainer.getNativeRepository(
       LockProtectedResourceSchema,

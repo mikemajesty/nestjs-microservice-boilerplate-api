@@ -58,13 +58,13 @@ describe(DistributedLockService.name, () => {
   )
   test('when Redis EVAL rejects during acquire, should propagate the dependency error', async () => {
     const error = TestUtils.thirdPartyError('Redis connection failed')
-    args.cache.client.eval = TestUtils.mockRejectedValue(error)
+    args.cache.client.eval = MockUtils.mockRejectedValue(error)
 
     await expect(service.tryAcquireLock(input)).rejects.toBe(error)
   })
 
   test('when a lock is available, should acquire it and return its fencing token and release function', async () => {
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1')
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>('1')
 
     await expect(service.tryAcquireLock(input)).resolves.toEqual({
       fencingToken: 1n,
@@ -84,7 +84,7 @@ describe(DistributedLockService.name, () => {
   })
 
   test('when the same lock key is acquired repeatedly, should derive stable Redis keys and a shared hash tag', async () => {
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(null)
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(null)
 
     await service.tryAcquireLock(input)
     await service.tryAcquireLock(input)
@@ -102,7 +102,7 @@ describe(DistributedLockService.name, () => {
     expect(fencingCounterKey).toBe(secondCall.params(3))
   })
   test('when Redis returns a 64-bit fencing token, should preserve it as a bigint', async () => {
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('9223372036854775807')
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>('9223372036854775807')
 
     await expect(service.tryAcquireLock(input)).resolves.toMatchObject({
       fencingToken: 9223372036854775807n,
@@ -111,7 +111,7 @@ describe(DistributedLockService.name, () => {
   })
 
   test('when a lock is already acquired, should return null', async () => {
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>(null)
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>(null)
 
     await expect(service.tryAcquireLock(input)).resolves.toBeNull()
 
@@ -119,7 +119,7 @@ describe(DistributedLockService.name, () => {
   })
 
   test('when releasing an acquired lock, should use its owner token', async () => {
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(1)
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(1)
     const acquired = await service.tryAcquireLock(input)
     const lockKey = getAcquireCall().params(2)
     const ownerToken = getAcquireCall().params(4)
@@ -136,13 +136,13 @@ describe(DistributedLockService.name, () => {
   })
 
   test('when Redis returns a non-string fencing token, should expect an error', async () => {
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>(1)
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>(1)
 
     await expect(service.tryAcquireLock(input)).rejects.toThrow(ApiInternalServerException)
   })
 
   test('when Redis returns a non-decimal fencing token, should expect an error', async () => {
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('invalid-token')
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>('invalid-token')
 
     await expect(service.tryAcquireLock(input)).rejects.toThrow(ApiInternalServerException)
   })
@@ -150,14 +150,14 @@ describe(DistributedLockService.name, () => {
   test.each(['0', '00', '01'])(
     'when Redis returns non-positive or non-canonical token %s, should reject it',
     async (token) => {
-      args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>(token)
+      args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>(token)
       await expect(service.tryAcquireLock(input)).rejects.toThrow(ApiInternalServerException)
     }
   )
   test.each([null, undefined, 2, '1'])(
     'when release returns unexpected result %p, should log a release failure',
     async (result) => {
-      args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(result)
+      args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(result)
       const acquired = await service.tryAcquireLock(input)
 
       await expect(acquired!.release()).resolves.toBeUndefined()
@@ -171,7 +171,7 @@ describe(DistributedLockService.name, () => {
   )
 
   test('when the lock is no longer owned, should warn without throwing during release', async () => {
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(0)
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>('1').mockResolvedValueOnce(0)
     const acquired = await service.tryAcquireLock(input)
 
     await expect(acquired!.release()).resolves.toBeUndefined()
@@ -185,7 +185,7 @@ describe(DistributedLockService.name, () => {
 
   test('when release fails, should log the error without throwing', async () => {
     const redisError = TestUtils.thirdPartyError('Redis connection failed')
-    args.cache.client.eval = TestUtils.mockResolvedValueOnce<unknown>('1').mockRejectedValueOnce(redisError)
+    args.cache.client.eval = MockUtils.mockResolvedValueOnce<unknown>('1').mockRejectedValueOnce(redisError)
     const acquired = await service.tryAcquireLock(input)
 
     await expect(acquired!.release()).resolves.toBeUndefined()

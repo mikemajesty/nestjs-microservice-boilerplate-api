@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/auth.md
  */
-import type { INestApplication, ModuleMetadata } from '@nestjs/common'
+import { type INestApplication, type ModuleMetadata } from '@nestjs/common'
 import { Test, type TestingModule, type TestingModuleBuilder } from '@nestjs/testing'
 import request from 'supertest'
 
@@ -10,11 +10,13 @@ import { IRoleRepository } from '@/core/role/repository/role'
 import type { UserEntity } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAdapter } from '@/infra/cache'
+import { PostgresConnectionName } from '@/infra/database'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
 import { GuardsModule } from '@/middlewares/guards/module'
 import type { UserRequest } from '@/utils/request'
 
+import { MockUtils } from '../mock'
 import { TestPostgresContainer, TestRedisContainer } from './containers'
 import { PermissionFixture } from './fixtures/permission'
 import { RoleFixture } from './fixtures/role'
@@ -22,9 +24,24 @@ import { UserFixture } from './fixtures/user'
 import { FixtureUtils } from './fixtures/utils'
 import { TestEnd2EndUtils } from './utils'
 
+export type AuthTestContextArgs = {
+  connection?: {
+    readonly postgres?: string
+  }
+}
+
 export class AuthTestContext {
+  private readonly args: Required<AuthTestContextArgs> = {
+    connection: {}
+  }
   readonly containers = { redis: new TestRedisContainer(), postgres: new TestPostgresContainer() }
   readonly fixtures = { permission: new PermissionFixture(), role: new RoleFixture(), user: new UserFixture() }
+
+  constructor({ connection }: AuthTestContextArgs = {}) {
+    this.args.connection = {
+      postgres: connection?.postgres ?? PostgresConnectionName.PRIMARY
+    }
+  }
 
   private repositories?: AuthTestContextRepositories
   private seeded = false
@@ -38,36 +55,6 @@ export class AuthTestContext {
    */
   async start(): Promise<void> {
     await Promise.all([this.containers.postgres.start(), this.containers.redis.start()])
-  }
-
-  modules() {
-    const { postgres } = this.containers
-    return [GuardsModule, TestEnd2EndUtils.getPostgresModule(postgres, postgres.getConfiguration())]
-  }
-
-  applyOverrides(builder: TestingModuleBuilder, excludeDefaultOverrides: ProviderToken[] = []): TestingModuleBuilder {
-    const { user } = this.fixtures
-
-    if (!excludeDefaultOverrides.includes(ITokenAdapter)) {
-      builder.overrideProvider(ITokenAdapter).useValue({
-        verify: async (): Promise<UserRequest> => ({
-          name: user.entity.name,
-          email: user.entity.email,
-          id: user.entity.id,
-          sid: TestEnd2EndUtils.SESSION_ID
-        })
-      })
-    }
-
-    if (!excludeDefaultOverrides.includes(ISessionAdapter)) {
-      builder.overrideProvider(ISessionAdapter).useValue(TestEnd2EndUtils.sessionMock())
-    }
-
-    if (!excludeDefaultOverrides.includes(ICacheAdapter)) {
-      builder.overrideProvider(ICacheAdapter).useValue(this.containers.redis.getCache())
-    }
-
-    return builder
   }
 
   async createApp({
@@ -100,6 +87,43 @@ export class AuthTestContext {
       await moduleRef.close()
       throw error
     }
+  }
+
+  modules() {
+    const { postgres } = this.containers
+    return [
+      GuardsModule,
+      TestEnd2EndUtils.getPostgresModule({
+        container: postgres,
+        config: postgres.getConfiguration(),
+        connectionName: String(this.args.connection.postgres)
+      })
+    ]
+  }
+
+  applyOverrides(builder: TestingModuleBuilder, excludeDefaultOverrides: ProviderToken[] = []): TestingModuleBuilder {
+    const { user } = this.fixtures
+
+    if (!excludeDefaultOverrides.includes(ITokenAdapter)) {
+      builder.overrideProvider(ITokenAdapter).useValue({
+        verify: async (): Promise<UserRequest> =>
+          MockUtils.User({
+            name: user.entity.name,
+            email: user.entity.email,
+            id: user.entity.id
+          })
+      })
+    }
+
+    if (!excludeDefaultOverrides.includes(ISessionAdapter)) {
+      builder.overrideProvider(ISessionAdapter).useValue(TestEnd2EndUtils.sessionMock())
+    }
+
+    if (!excludeDefaultOverrides.includes(ICacheAdapter)) {
+      builder.overrideProvider(ICacheAdapter).useValue(this.containers.redis.getCache())
+    }
+
+    return builder
   }
 
   getAuthenticatedUser(): TestUserAuthenticated {

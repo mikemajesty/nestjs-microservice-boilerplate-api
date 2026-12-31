@@ -25,6 +25,8 @@ export default {
   setupFilesAfterEnv: ['<rootDir>/../../test/initialization.ts'],
   testEnvironment: 'node',
   collectCoverage: true,
+  clearMocks: true,
+  restoreMocks: true,
   coverageThreshold: {
     global: {
       branches: 100,

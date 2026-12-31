@@ -19,7 +19,7 @@ describe(CacheAsideService.name, () => {
   const cachedNull = NULL_SENTINEL
   const redisError = new ApiServiceUnavailableException({ message: 'Redis unavailable' })
 
-  const keepTtl = () => TestUtils.spyOn(JitterUtils, 'applyTtl').mockImplementation((ttl) => ttl)
+  const keepTtl = () => MockUtils.spyOn(JitterUtils, 'applyTtl').mockImplementation((ttl) => ttl)
 
   let args: CacheAsideServiceArgs
   let service: ICacheAsideAdapter
@@ -29,13 +29,9 @@ describe(CacheAsideService.name, () => {
     service = new CacheAsideService(args)
   })
 
-  afterEach(() => {
-    TestUtils.restoreMocks()
-  })
-
   test('when the value is cached, should return it without loading', async () => {
-    const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(JSON.stringify(loaded))
+    const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(JSON.stringify(loaded))
 
     await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toEqual(loaded)
 
@@ -43,8 +39,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when the value is cached, should return it without starting a single-flight load', async () => {
-    const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(JSON.stringify(loaded))
+    const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(JSON.stringify(loaded))
 
     await expect(service.readThroughSingleFlight(key, loader, { ttlSeconds })).resolves.toEqual(loaded)
 
@@ -52,8 +48,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when the value is cached as null, should return null without loading', async () => {
-    const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(cachedNull)
+    const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(cachedNull)
 
     await expect(service.readThrough(key, loader, { ttlSeconds, cacheNullResults: true })).resolves.toBeNull()
 
@@ -61,9 +57,9 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when a cached batch value is invalid JSON, should reload that key', async () => {
-    const loader = TestUtils.mockResolvedValue<Map<string, typeof loaded>>(new Map([[key, loaded]]))
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>(['{invalid-json'])
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    const loader = MockUtils.mockResolvedValue<Map<string, typeof loaded>>(new Map([[key, loaded]]))
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>(['{invalid-json'])
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThroughMany([key], loader, { ttlSeconds })).resolves.toEqual([loaded])
 
@@ -72,9 +68,9 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when a cache read fails, should load and store the value', async () => {
-    const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
-    args.cache.get = TestUtils.mockRejectedValue<string | null>(redisError)
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
+    args.cache.get = MockUtils.mockRejectedValue<string | null>(redisError)
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toEqual(loaded)
 
@@ -84,8 +80,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when no keys are requested, should return an empty list without reading the cache', async () => {
-    const loader = TestUtils.mockResolvedValue<Map<string, typeof loaded>>(new Map())
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>([])
+    const loader = MockUtils.mockResolvedValue<Map<string, typeof loaded>>(new Map())
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>([])
 
     await expect(service.readThroughMany([], loader, { ttlSeconds })).resolves.toEqual([])
 
@@ -95,14 +91,14 @@ describe(CacheAsideService.name, () => {
 
   test('when an MGET fails, should load all requested keys', async () => {
     const keys = ['role:id:1', 'role:id:2']
-    const loader = TestUtils.mockResolvedValue<Map<string, { id: string }>>(
+    const loader = MockUtils.mockResolvedValue<Map<string, { id: string }>>(
       new Map([
         [keys[0], { id: '1' }],
         [keys[1], { id: '2' }]
       ])
     )
-    args.cache.mGet = TestUtils.mockRejectedValue<(string | null)[]>(redisError)
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.mGet = MockUtils.mockRejectedValue<(string | null)[]>(redisError)
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThroughMany(keys, loader, { ttlSeconds })).resolves.toEqual([{ id: '1' }, { id: '2' }])
 
@@ -116,9 +112,9 @@ describe(CacheAsideService.name, () => {
     const found = { id: '2' }
     const options = { ttlSeconds, nullTtlSeconds: 10, cacheNullResults: true }
     const applyTtl = keepTtl()
-    const loader = TestUtils.mockResolvedValue<Map<string, typeof found>>(new Map([[keys[1], found]]))
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>([null, null, null])
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    const loader = MockUtils.mockResolvedValue<Map<string, typeof found>>(new Map([[keys[1], found]]))
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>([null, null, null])
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThroughMany(keys, loader, options)).resolves.toEqual([null, found, null])
 
@@ -135,8 +131,8 @@ describe(CacheAsideService.name, () => {
   test('when batch results are cached as null, should return them without loading', async () => {
     const keys = ['role:id:1', 'role:id:2', 'role:id:3']
     const found = { id: '2' }
-    const loader = TestUtils.mockResolvedValue<Map<string, typeof found>>(new Map())
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>([cachedNull, JSON.stringify(found), cachedNull])
+    const loader = MockUtils.mockResolvedValue<Map<string, typeof found>>(new Map())
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>([cachedNull, JSON.stringify(found), cachedNull])
 
     await expect(service.readThroughMany(keys, loader, { ttlSeconds, cacheNullResults: true })).resolves.toEqual([
       null,
@@ -148,9 +144,9 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when null caching is disabled, should not cache null batch results', async () => {
-    const loader = TestUtils.mockResolvedValue<Map<string, null>>(new Map())
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>([null])
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    const loader = MockUtils.mockResolvedValue<Map<string, null>>(new Map())
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>([null])
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThroughMany([key], loader, { ttlSeconds })).resolves.toEqual([null])
 
@@ -158,8 +154,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when null caching is disabled, should not cache a null result', async () => {
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(null)
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThrough(key, () => null, { ttlSeconds })).resolves.toBeNull()
 
@@ -168,8 +164,8 @@ describe(CacheAsideService.name, () => {
 
   test('when a batch loader returns null and null caching is enabled, should cache it using the null TTL', async () => {
     keepTtl()
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>([null])
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>([null])
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(
       service.readThroughMany([key], () => new Map([[key, null]]), {
@@ -183,8 +179,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when a batch loader returns null and null caching is disabled, should not cache it', async () => {
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>([null])
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>([null])
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThroughMany([key], () => new Map([[key, null]]), { ttlSeconds })).resolves.toEqual([null])
 
@@ -194,8 +190,8 @@ describe(CacheAsideService.name, () => {
   test('when null caching is enabled without a null TTL, should cache null batch results using the default null TTL', async () => {
     const keys = ['role:id:1', 'role:id:2']
     keepTtl()
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>([null, null])
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>([null, null])
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(
       service.readThroughMany(keys, () => new Map([[keys[0], null]]), { ttlSeconds, cacheNullResults: true })
@@ -209,8 +205,8 @@ describe(CacheAsideService.name, () => {
 
   test('when null caching is enabled without a null TTL, should cache a null result using the default null TTL', async () => {
     keepTtl()
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(null)
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThrough(key, () => null, { ttlSeconds, cacheNullResults: true })).resolves.toBeNull()
 
@@ -221,8 +217,8 @@ describe(CacheAsideService.name, () => {
 
   test('when a batch loader returns undefined, should not cache that value', async () => {
     const missingKey = 'role:id:missing'
-    args.cache.mGet = TestUtils.mockResolvedValue<(string | null)[]>([null])
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.mGet = MockUtils.mockResolvedValue<(string | null)[]>([null])
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(
       service.readThroughMany([missingKey], () => new Map<string, undefined>([[missingKey, undefined]]), {
@@ -247,8 +243,8 @@ describe(CacheAsideService.name, () => {
           signalBothLoadersStarted()
         }
       })
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(null)
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
     const applyTtl = keepTtl()
 
     const withoutNullCaching = service.readThroughSingleFlight(key, loader, { ttlSeconds })
@@ -271,9 +267,9 @@ describe(CacheAsideService.name, () => {
 
   test('when single-flight calls share the same options, should share one loader execution', async () => {
     const options = { ttlSeconds, cacheNullResults: true, tags: [{ key: 'permission:id:1', ttlSeconds: 30 }] }
-    const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(null)
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(
       Promise.all([
@@ -286,8 +282,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when cached data is available with unserializable single-flight options, should return it without loading', async () => {
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(JSON.stringify(loaded))
-    const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(JSON.stringify(loaded))
+    const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
 
     await expect(
       service.readThroughSingleFlight(key, loader, { ttlSeconds: Number(BigInt(ttlSeconds)) })
@@ -297,8 +293,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when single-flight cache options cannot be serialized, should expect an error', async () => {
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(null)
+    const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
 
     await expect(
       service.readThroughSingleFlight(key, loader, { ttlSeconds: BigInt(ttlSeconds) as unknown as number })
@@ -308,8 +304,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when storing a loaded value fails, should still return the value', async () => {
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    args.cache.multiExec = TestUtils.mockRejectedValue(redisError)
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(null)
+    args.cache.multiExec = MockUtils.mockRejectedValue(redisError)
 
     await expect(service.readThrough(key, () => loaded, { ttlSeconds })).resolves.toEqual(loaded)
 
@@ -317,7 +313,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when keys are invalidated, should delete them', async () => {
-    args.cache.del = TestUtils.mockResolvedValue<boolean>(true)
+    args.cache.del = MockUtils.mockResolvedValue<boolean>(true)
 
     await expect(service.invalidate(key)).resolves.toBeUndefined()
 
@@ -325,7 +321,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when no keys are invalidated, should not call the cache', async () => {
-    args.cache.del = TestUtils.mockResolvedValue<boolean>(true)
+    args.cache.del = MockUtils.mockResolvedValue<boolean>(true)
 
     await expect(service.invalidateMany([])).resolves.toBeUndefined()
 
@@ -333,7 +329,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when key invalidation keeps failing, should retry, log an error and reject', async () => {
-    args.cache.del = TestUtils.mockRejectedValue<boolean>(redisError)
+    args.cache.del = MockUtils.mockRejectedValue<boolean>(redisError)
 
     await expect(service.invalidate(key)).rejects.toThrow(CacheAsideException)
 
@@ -341,7 +337,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when key invalidation fails and errors are ignored, should retry, warn and resolve', async () => {
-    args.cache.del = TestUtils.mockRejectedValue<boolean>(redisError)
+    args.cache.del = MockUtils.mockRejectedValue<boolean>(redisError)
 
     await expect(service.invalidate(key, { onError: 'ignore' })).resolves.toBeUndefined()
 
@@ -351,7 +347,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when key invalidation fails once, should retry and resolve', async () => {
-    args.cache.del = TestUtils.mockRejectedValueOnce<boolean>(redisError).mockResolvedValueOnce(true)
+    args.cache.del = MockUtils.mockRejectedValueOnce<boolean>(redisError).mockResolvedValueOnce(true)
 
     await expect(service.invalidate(key)).resolves.toBeUndefined()
 
@@ -362,14 +358,14 @@ describe(CacheAsideService.name, () => {
 
   test('when batch invalidation fails with onError set to throw, should reject', async () => {
     const keys = ['role:id:1', 'role:id:2']
-    args.cache.del = TestUtils.mockRejectedValue<boolean>(redisError)
+    args.cache.del = MockUtils.mockRejectedValue<boolean>(redisError)
 
     await expect(service.invalidateMany(keys, { onError: 'throw' })).rejects.toThrow(CacheAsideException)
   })
 
   test('when a tag is invalidated, should run the invalidation script for the tag key', async () => {
     const tag = 'permission:id:1'
-    args.cache.eval = TestUtils.mockResolvedValue<unknown>(2)
+    args.cache.eval = MockUtils.mockResolvedValue<unknown>(2)
 
     await expect(service.invalidateByTag(tag)).resolves.toBeUndefined()
 
@@ -377,7 +373,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when tag invalidation returns a non-numeric result, should resolve', async () => {
-    args.cache.eval = TestUtils.mockResolvedValue<unknown>('OK')
+    args.cache.eval = MockUtils.mockResolvedValue<unknown>('OK')
 
     await expect(service.invalidateByTag('permission:id:1')).resolves.toBeUndefined()
 
@@ -385,7 +381,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when tag invalidation keeps failing, should retry, log an error and reject', async () => {
-    args.cache.eval = TestUtils.mockRejectedValue(redisError)
+    args.cache.eval = MockUtils.mockRejectedValue(redisError)
 
     await expect(service.invalidateByTag('permission:id:1')).rejects.toThrow(CacheAsideException)
 
@@ -393,7 +389,7 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when tag invalidation fails and errors are ignored, should retry, warn and resolve', async () => {
-    args.cache.eval = TestUtils.mockRejectedValue(redisError)
+    args.cache.eval = MockUtils.mockRejectedValue(redisError)
 
     await expect(service.invalidateByTag('permission:id:1', { onError: 'ignore' })).resolves.toBeUndefined()
 
@@ -403,8 +399,8 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when cached JSON is invalid, should warn and reload the value', async () => {
-    args.cache.get = TestUtils.mockResolvedValue<string | null>('{invalid-json')
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.get = MockUtils.mockResolvedValue<string | null>('{invalid-json')
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(service.readThrough(key, () => loaded, { ttlSeconds })).resolves.toEqual(loaded)
 
@@ -413,11 +409,11 @@ describe(CacheAsideService.name, () => {
   })
 
   test('when a loader returns undefined, should omit it from cache writes', async () => {
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(null)
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await expect(
-      service.readThrough(key, TestUtils.mockResolvedValue<undefined>(), { ttlSeconds })
+      service.readThrough(key, MockUtils.mockResolvedValue<undefined>(), { ttlSeconds })
     ).resolves.toBeUndefined()
 
     expect(args.cache.multiExec).not.toHaveBeenCalled()
@@ -426,8 +422,8 @@ describe(CacheAsideService.name, () => {
   test('when writing cached values and tags, should use the jittered TTL', async () => {
     const tag = 'permission:id:1'
     const applyTtl = keepTtl()
-    args.cache.get = TestUtils.mockResolvedValue<string | null>(null)
-    args.cache.multiExec = TestUtils.mockResolvedValue<void>()
+    args.cache.get = MockUtils.mockResolvedValue<string | null>(null)
+    args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
     await service.readThrough(key, () => loaded, { ttlSeconds, tags: [{ key: tag, ttlSeconds: 30 }] })
 

@@ -84,8 +84,8 @@ End-to-end tests use the route-oriented variant described in
   contract instead of being inferred from whatever was passed:
 
   ```typescript
-  roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
-  repository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+  roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>(roles)
+  repository.findOne = MockUtils.mockResolvedValue<UserEntity>(null)
   ```
 
 - **Infrastructure doubles come from `MockInfraUtils`** (logger, repository,
@@ -189,7 +189,7 @@ wired through Nest DI. Dependencies are mocked; nothing real is started.
 ### Setup
 
 Build a fresh module in `beforeEach`. Register every port with
-`TestUtils.mockProvider(Port)`, register the unit through `useFactory` with its
+`MockUtils.mockProvider(Port)`, register the unit through `useFactory` with its
 dependencies in `inject`, and read the unit and the mocks back from the
 compiled module:
 
@@ -203,10 +203,10 @@ describe(UserCreateUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [LoggerModule],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(IRoleRepository),
-        TestUtils.mockProvider(IEventAdapter, {
-          emit: TestUtils.mockReturnValue<EmitEventOutput>()
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IRoleRepository),
+        MockUtils.mockProvider(IEventAdapter, {
+          emit: MockUtils.mockReturnValue<EmitEventOutput>()
         }),
         {
           provide: IUserCreate,
@@ -283,17 +283,17 @@ the scenario it describes:
 
 ```typescript
 test('when user already exists, should expect an error', async () => {
-  roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
-  repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+  roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>(roles)
+  repository.findOne = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
   await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiConflictException)
 })
 
 test('when user created successfully, should expect a user', async () => {
-  roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
-  repository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+  roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>(roles)
+  repository.findOne = MockUtils.mockResolvedValue<UserEntity>(null)
   const createOutput = { created: true, id: MockUtils.UUID() }
-  repository.create = TestUtils.mockResolvedValue<CreatedModel>(createOutput)
+  repository.create = MockUtils.mockResolvedValue<CreatedModel>(createOutput)
 
   await expect(usecase.execute(input, MockUtils.Tracing())).resolves.toEqual(createOutput)
 })
@@ -334,25 +334,18 @@ describe(CacheAsideService.name, () => {
     cache = MockInfraUtils.Cache()
     service = new CacheAsideService(logger, cache)
   })
-
-  afterEach(() => {
-    TestUtils.restoreMocks()
-  })
 })
 ```
 
 - Build the unit with `new`, passing `MockInfraUtils` doubles for its ports.
   Type them as `MockInfraOutput<Port>` when the test reads `.mock.calls`.
-- Because mocks are recreated, `TestUtils.clearMocks()` is not needed.
-  `TestUtils.restoreMocks()` is required whenever the suite uses
-  `TestUtils.spyOn`.
 - Values shared by many tests (keys, TTLs, error instances) are constants at
   `describe` level.
 - A setup repeated in several tests becomes a small local helper, with a short
   comment saying why it exists:
 
   ```typescript
-  const keepTtl = () => TestUtils.spyOn(JitterUtils, 'applyTtl').mockImplementation((ttl) => ttl)
+  const keepTtl = () => MockUtils.spyOn(JitterUtils, 'applyTtl').mockImplementation((ttl) => ttl)
   ```
 
 ### Scenarios
@@ -362,9 +355,9 @@ Configure each mock inside the test that needs it, as in the
 
 ```typescript
 test('when a cache read fails, should load and store the value', async () => {
-  const loader = TestUtils.mockResolvedValue<typeof loaded>(loaded)
-  cache.get = TestUtils.mockRejectedValue<string | null>(redisError)
-  cache.multiExec = TestUtils.mockResolvedValue<void>()
+  const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
+  cache.get = MockUtils.mockRejectedValue<string | null>(redisError)
+  cache.multiExec = MockUtils.mockResolvedValue<void>()
 
   await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toEqual(loaded)
 
@@ -377,7 +370,7 @@ test('when a cache read fails, should load and store the value', async () => {
   `TestUtils` mocks too; assert them with `toHaveBeenCalledTimes` /
   `toHaveBeenCalledWith` instead of hand-made counters.
 - Sequences of results use the `Once` variants:
-  `TestUtils.mockResolvedValueOnce<T>(first).mockResolvedValueOnce(second)`.
+  `MockUtils.mockResolvedValueOnce<T>(first).mockResolvedValueOnce(second)`.
 - When the method has `@ValidateSchema`, the first test validates the input,
   exactly as in [Input validation comes first](#input-validation-comes-first).
 
@@ -388,7 +381,7 @@ test('when a cache read fails, should load and store the value', async () => {
   the behavior of the decorated method.
 - **Interceptors and guards**: build a minimal typed `ExecutionContext` and
   `CallHandler`; mock collaborators such as `Reflector` with `TestUtils`.
-- **Time**: freeze it with `TestUtils.spyOn(Date, 'now')`, in `beforeEach`
+- **Time**: freeze it with `MockUtils.spyOn(Date, 'now')`, in `beforeEach`
   when every test needs it.
 - **Concurrency**: control promises by hand (resolve/reject when the test
   decides) instead of waiting with `setTimeout`.
@@ -513,7 +506,7 @@ describe(UserController.name, () => {
     })
       .overrideProvider(ITokenAdapter)
       .useValue({
-        verify: TestUtils.mockResolvedValue<UserRequest>({
+        verify: MockUtils.mockResolvedValue<UserRequest>({
           name: userFixture.entity.name,
           email: userFixture.entity.email,
           id: userFixture.entity.id,

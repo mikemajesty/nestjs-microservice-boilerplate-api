@@ -27,10 +27,10 @@ describe(UserUpdateUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [LoggerModule],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(IRoleRepository),
-        TestUtils.mockProvider(ICacheAsideAdapter, {
-          invalidate: TestUtils.mockResolvedValue()
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IRoleRepository),
+        MockUtils.mockProvider(ICacheAsideAdapter, {
+          invalidate: MockUtils.mockResolvedValue()
         }),
         {
           provide: IUserUpdate,
@@ -84,7 +84,7 @@ describe(UserUpdateUsecase.name, () => {
   const params = Schema.mock(UserUpdateParamsSchema).generate()
 
   test('when user not found, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
@@ -92,9 +92,9 @@ describe(UserUpdateUsecase.name, () => {
   const role = new RoleEntity({ id: MockUtils.UUID(), name: RoleEnum.USER })
 
   test('when database role is less than input role, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([role])
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.existsOnUpdate = MockUtils.mockResolvedValue<boolean>(true)
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>([role])
 
     await expect(usecase.execute({ ...input, roles: Object.values(RoleEnum) }, params)).rejects.toThrow(
       RoleNotFoundException
@@ -102,36 +102,36 @@ describe(UserUpdateUsecase.name, () => {
   })
 
   test('when user already exists, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([role])
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.existsOnUpdate = MockUtils.mockResolvedValue<boolean>(true)
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>([role])
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiConflictException)
   })
 
   test('when role not found, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([])
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>([])
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   test('when user updated successfully, should expect a user updated', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(false)
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([role])
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.existsOnUpdate = MockUtils.mockResolvedValue<boolean>(false)
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>([role])
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute(input, params)).resolves.toEqual(user.toData())
   })
 
   test('when user role not provided, should use user role, then should expect a user updated', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(false)
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([role])
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.existsOnUpdate = MockUtils.mockResolvedValue<boolean>(false)
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>([role])
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute({}, { id: user.id })).resolves.toEqual(user.toData())
   })

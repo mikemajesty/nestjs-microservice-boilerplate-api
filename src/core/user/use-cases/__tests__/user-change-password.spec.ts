@@ -10,8 +10,8 @@ import { ISessionAdapter } from '@/libs/session'
 import { IUserChangePassword } from '@/modules/user/interfaces'
 import { ApiBadRequestException, ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
-import { TestUtils } from '@/utils/test/utils'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../../entity/user-password'
@@ -32,8 +32,8 @@ describe(UserChangePasswordUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [LoggerModule],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(ISessionAdapter, { revokeAll: TestUtils.mockResolvedValue() }),
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(ISessionAdapter, { revokeAll: MockUtils.mockResolvedValue() }),
         {
           provide: IUserChangePassword,
           useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
@@ -69,7 +69,7 @@ describe(UserChangePasswordUsecase.name, () => {
   const params = Schema.mock(UserChangePasswordParamsSchema).generate()
 
   test('when user not found, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
@@ -97,7 +97,7 @@ describe(UserChangePasswordUsecase.name, () => {
   })
 
   test('when user password is incorrect, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute({ ...input, password: 'wrongPassword' }, params)).rejects.toThrow(
       ApiBadRequestException
@@ -105,7 +105,7 @@ describe(UserChangePasswordUsecase.name, () => {
   })
 
   test('when user passwords are not equal, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute({ ...input, confirmPassword: 'wrongPassword' }, params)).rejects.toThrow(
       ApiBadRequestException
@@ -113,8 +113,8 @@ describe(UserChangePasswordUsecase.name, () => {
   })
 
   test('when change password successfully, should change password', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
 
     await expect(usecase.execute(input, params)).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()

@@ -22,7 +22,7 @@ describe(UserGetByIdUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IUserRepository),
         {
           provide: IUserGetById,
           useFactory: (repository: IUserRepository) => {
@@ -47,7 +47,7 @@ describe(UserGetByIdUsecase.name, () => {
   })
 
   test('when user not found, should expect an error', async () => {
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(ApiNotFoundException)
   })
@@ -67,7 +67,7 @@ describe(UserGetByIdUsecase.name, () => {
   })
 
   test('when user getById successfully, should expect a user', async () => {
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute({ id: MockUtils.UUID() })).resolves.toEqual(user.toData())
   })

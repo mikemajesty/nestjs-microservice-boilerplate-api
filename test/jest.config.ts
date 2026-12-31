@@ -28,6 +28,8 @@ const config: Config.InitialOptions = {
       }
     ]
   },
+  clearMocks: true,
+  restoreMocks: true,
   setupFilesAfterEnv: ['<rootDir>/test/initialization.ts'],
   detectOpenHandles: true,
   forceExit: true,

@@ -17,7 +17,7 @@ import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
 import { ApiBadRequestException, ApiConflictException, ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestPostgresContainer } from '@/utils/test/e2e'
 import { UUIDUtils } from '@/utils/uuid'
 
@@ -205,7 +205,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  logger = MockInfraUtils.Logger()
+  logger = MockUtils.Infra.Logger()
   emitter = new EventEmitter2()
   lifecycleSignals = []
   emitter.onAny((eventName, ...args) => {
@@ -234,7 +234,6 @@ afterEach(async () => {
   await aggregateTable().clear()
   await outboxTable().clear()
   emitter.removeAllListeners()
-  TestUtils.restoreMocks()
 })
 
 afterAll(async () => {
@@ -514,7 +513,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
   test('when the generated primary key collides, should propagate the database error without mislabeling it', async () => {
     const conflictingId = MockUtils.UUID()
     await createSeedRow({ id: conflictingId })
-    TestUtils.spyOn(UUIDUtils, 'v4').mockReturnValue(conflictingId)
+    MockUtils.spyOn(UUIDUtils, 'v4').mockReturnValue(conflictingId)
 
     await expect(
       postgres.getDataSource().transaction((manager) => enqueuer.enqueue(createEnqueueInput(), manager))
@@ -887,7 +886,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const row = await createSeedRow()
       const now = Date.now()
       const input = { ...markFailedInput(row.eventId, row.claimToken!), nextAttemptAt: new Date(now - 500) }
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+      MockUtils.spyOn(Date, 'now').mockReturnValue(now)
 
       await expect(repository.markFailed(input)).resolves.toMatchObject({
         updated: true,

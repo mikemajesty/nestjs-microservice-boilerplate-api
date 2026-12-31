@@ -9,7 +9,7 @@ import { IdempotencyPostgresSchema } from '@/infra/database/postgres/schemas/ide
 import { ApiInternalServerException } from '@/utils/exception'
 import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestPostgresContainer } from '@/utils/test/e2e'
 
 import type { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../../adapter'
@@ -114,7 +114,7 @@ describe(IdempotencyPostgresService.name, () => {
         IdempotencyEntity,
         IdempotencyPostgresRepository
       ),
-      logger: MockInfraUtils.Logger()
+      logger: MockUtils.Infra.Logger()
     })
     service = adapter
     transactionalService = adapter

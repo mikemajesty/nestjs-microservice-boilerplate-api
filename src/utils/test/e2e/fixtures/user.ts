@@ -34,10 +34,6 @@ export class UserFixture extends DatabaseFixture<UserPostgresSchema> implements 
     super(UserPostgresSchema)
   }
 
-  override(overrides: Partial<UserEntity>): UserEntity {
-    return new UserEntity({ ...this.entity.toData(), ...overrides })
-  }
-
   async removeRoles(userRepository: IUserRepository, role: RoleEntity): Promise<void> {
     await userRepository.runInTransaction(async (ctx: DatabaseTransaction) => {
       const context = ctx as EntityManager

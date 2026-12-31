@@ -3,20 +3,15 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
 
-import { TestUtils } from '@/utils/test/utils'
-
 import { ApiBadGatewayException } from '../exception'
 import { Deadline } from '../request/deadline'
+import { MockUtils } from '../test'
 
 describe(Deadline.name, () => {
   const now = 1_000_000
 
   beforeEach(() => {
-    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
-  })
-
-  afterEach(() => {
-    TestUtils.restoreMocks()
+    MockUtils.spyOn(Date, 'now').mockReturnValue(now)
   })
 
   describe('fromTimeout', () => {

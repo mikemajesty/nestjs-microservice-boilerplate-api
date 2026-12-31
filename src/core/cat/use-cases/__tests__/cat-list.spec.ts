@@ -7,7 +7,7 @@ import type { CatListOutput } from '@/core/cat/use-cases/cat-list'
 import { CatListSchema, CatListUsecase } from '@/core/cat/use-cases/cat-list'
 import { ICatList } from '@/modules/cat/interfaces'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
@@ -20,7 +20,7 @@ describe(CatListUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(ICatRepository),
+        MockUtils.mockProvider(ICatRepository),
         {
           provide: ICatList,
           useFactory: (repository: ICatRepository) => {
@@ -45,7 +45,7 @@ describe(CatListUsecase.name, () => {
   const input = Schema.mock(CatListSchema).generate()
   test('when cats are found, should expect a cat list', async () => {
     const output = { docs, page: 1, limit: 1, total: 1, totalPages: 1 }
-    repository.paginate = TestUtils.mockResolvedValue<CatListOutput>(output)
+    repository.paginate = MockUtils.mockResolvedValue<CatListOutput>(output)
 
     await expect(usecase.execute(input)).resolves.toEqual({
       docs: output.docs,
@@ -58,7 +58,7 @@ describe(CatListUsecase.name, () => {
 
   test('when cats not found, should expect an empty list', async () => {
     const output = { docs, page: 1, limit: 1, total: 1, totalPages: 1 }
-    repository.paginate = TestUtils.mockResolvedValue<CatListOutput>(output)
+    repository.paginate = MockUtils.mockResolvedValue<CatListOutput>(output)
 
     await expect(usecase.execute(input)).resolves.toEqual(output)
   })

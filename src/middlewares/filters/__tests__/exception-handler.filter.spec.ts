@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/middlewares/exception-handler.filter.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
-import { type ArgumentsHost, type CallHandler, type ExecutionContext,HttpException } from '@nestjs/common'
+import { type ArgumentsHost, type CallHandler, type ExecutionContext, HttpException } from '@nestjs/common'
 import type { Reflector } from '@nestjs/core'
 import { SpanStatusCode } from '@opentelemetry/api'
 import { AxiosError } from 'axios'
@@ -15,9 +15,8 @@ import type { BaseException } from '@/utils/exception'
 import { ApiNotFoundException, ApiTimeoutException } from '@/utils/exception'
 import type { AppFastifyRequest } from '@/utils/request'
 import { Schema } from '@/utils/schema'
-import type { TestMutable } from '@/utils/test';
-import { MockInfraUtils, MockUtils } from '@/utils/test'
-import { TestUtils } from '@/utils/test/utils'
+import type { TestMutable } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import type { DeepPartial } from '@/utils/types'
 
 import { ExceptionHandlerFilter } from '../exception-handler.filter'
@@ -74,7 +73,7 @@ const spanOf = (request: AppFastifyRequest) => {
 
 const runThroughInterceptors = (request: AppFastifyRequest, routeTimeoutMs: number, handler: CallHandler) => {
   const reflector = {
-    getAllAndOverride: TestUtils.mockReturnValue<number>(routeTimeoutMs)
+    getAllAndOverride: MockUtils.mockReturnValue<number>(routeTimeoutMs)
   } as DeepPartial<Reflector> as Reflector
   const context = createExecutionContext(request)
   const tracing = new TracingInterceptor()
@@ -87,7 +86,7 @@ const runThroughInterceptors = (request: AppFastifyRequest, routeTimeoutMs: numb
 const runFilter = (exception: unknown) => {
   const send = MockUtils.fn()
   const code = MockUtils.fn()
-  const loggerService = MockInfraUtils.Logger()
+  const loggerService = MockUtils.Infra.Logger()
 
   const host = MockUtils.Mock<ArgumentsHost>()
 
@@ -108,12 +107,8 @@ const runFilter = (exception: unknown) => {
 }
 
 describe(ExceptionHandlerFilter.name, () => {
-  const logger = MockInfraUtils.Logger()
+  const logger = MockUtils.Infra.Logger()
   const filter = new ExceptionHandlerFilter(logger)
-
-  afterEach(() => {
-    TestUtils.restoreMocks()
-  })
 
   describe('tracing', () => {
     test('when the handler exceeds the route timeout, should end the span with status 408', async () => {
@@ -122,9 +117,9 @@ describe(ExceptionHandlerFilter.name, () => {
       const error = await runThroughInterceptors(request, 20, { handle: () => NEVER }).catch((e: unknown) => e)
       expect(error).toBeInstanceOf(ApiTimeoutException)
 
-      const end = TestUtils.spyOn(spanOf(request), 'end')
-      const setStatus = TestUtils.spyOn(spanOf(request), 'setStatus')
-      const setAttribute = TestUtils.spyOn(spanOf(request), 'setAttribute')
+      const end = MockUtils.spyOn(spanOf(request), 'end')
+      const setStatus = MockUtils.spyOn(spanOf(request), 'setStatus')
+      const setAttribute = MockUtils.spyOn(spanOf(request), 'setAttribute')
 
       filter.catch(error as BaseException, createHost(request))
 
@@ -136,7 +131,7 @@ describe(ExceptionHandlerFilter.name, () => {
     test('when the span was already ended on success, should not end it again', async () => {
       const request = createRequest()
       await runThroughInterceptors(request, 1000, { handle: () => of('ok') })
-      const end = TestUtils.spyOn(spanOf(request), 'end')
+      const end = MockUtils.spyOn(spanOf(request), 'end')
 
       filter.catch(new ApiNotFoundException({ message: 'late error' }), createHost(request))
 
@@ -155,7 +150,7 @@ describe(ExceptionHandlerFilter.name, () => {
     const run = (exception: unknown) => {
       const send = MockUtils.fn()
       const code = MockUtils.fn()
-      const loggerService = MockInfraUtils.Logger()
+      const loggerService = MockUtils.Infra.Logger()
       const host = MockUtils.Mock<ArgumentsHost>()
 
       host.switchToHttp.mockReturnValue({

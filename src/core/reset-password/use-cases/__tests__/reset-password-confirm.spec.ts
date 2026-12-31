@@ -45,18 +45,18 @@ describe(ResetPasswordConfirmUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(IResetPasswordRepository),
-        TestUtils.mockProvider(ITokenAdapter, {
-          verify: TestUtils.mockResolvedValue<ResetPasswordConfirmVerify>({
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IResetPasswordRepository),
+        MockUtils.mockProvider(ITokenAdapter, {
+          verify: MockUtils.mockResolvedValue<ResetPasswordConfirmVerify>({
             id: MockUtils.UUID(),
             purpose: RESET_PASSWORD_TOKEN_PURPOSE
           }) as ITokenAdapter['verify']
         }),
-        TestUtils.mockProvider(IInProcessEventEmitterAdapter, {
-          emit: TestUtils.mockReturnValue<InProcessEventEmitterOutput>()
+        MockUtils.mockProvider(IInProcessEventEmitterAdapter, {
+          emit: MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
         }),
-        TestUtils.mockProvider(ISessionAdapter, { revokeAll: TestUtils.mockResolvedValue() }),
+        MockUtils.mockProvider(ISessionAdapter, { revokeAll: MockUtils.mockResolvedValue() }),
         {
           provide: IConfirmResetPassword,
           useFactory: (
@@ -125,14 +125,14 @@ describe(ResetPasswordConfirmUsecase.name, () => {
   })
 
   test('when user not found, should expect an error', async () => {
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   test('when token was expired, should expect an error', async () => {
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(null)
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(null)
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiUnauthorizedException)
   })
@@ -140,27 +140,28 @@ describe(ResetPasswordConfirmUsecase.name, () => {
   const defaultResetPassword = new ResetPasswordEntity({ id: MockUtils.UUID(), token: 'token', user })
 
   test('when token is not a reset-password token (e.g. an access token), should expect an error', async () => {
-    token.verify = TestUtils.mockResolvedValue<UserRequest>({
-      id: user.id,
-      sid: MockUtils.UUID()
-    }) as ITokenAdapter['verify']
+    token.verify = MockUtils.mockResolvedValue<UserRequest>(
+      MockUtils.User({
+        id: user.id
+      })
+    ) as ITokenAdapter['verify']
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiUnauthorizedException)
   })
 
   test('when token is not the one pending for the user, should expect an error', async () => {
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(
       new ResetPasswordEntity({ id: MockUtils.UUID(), token: 'a-newer-token', user })
     )
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiUnauthorizedException)
   })
   test('when confirm successfully, should expect a void', async () => {
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    userRepository.create = TestUtils.mockResolvedValue<CreatedModel>()
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())
-    repository.remove = TestUtils.mockResolvedValue<RemovedModel>()
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    userRepository.create = MockUtils.mockResolvedValue<CreatedModel>()
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())
+    repository.remove = MockUtils.mockResolvedValue<RemovedModel>()
 
     await expect(usecase.execute(input, params)).resolves.toBeUndefined()
     expect(userRepository.create).toHaveBeenCalled()
@@ -175,10 +176,10 @@ describe(ResetPasswordConfirmUsecase.name, () => {
         password: PasswordFixture.MASKED.hash
       })
     )
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(storedUser)
-    userRepository.create = TestUtils.mockResolvedValue<CreatedModel>()
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())
-    repository.remove = TestUtils.mockResolvedValue<RemovedModel>()
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(storedUser)
+    userRepository.create = MockUtils.mockResolvedValue<CreatedModel>()
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())
+    repository.remove = MockUtils.mockResolvedValue<RemovedModel>()
 
     await usecase.execute(input, params)
 

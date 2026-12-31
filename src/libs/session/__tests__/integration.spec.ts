@@ -8,7 +8,7 @@ import type { ITokenAdapter } from '@/libs/token'
 import { TokenService } from '@/libs/token'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
 import type { ISessionAdapter } from '../adapter'
@@ -18,7 +18,7 @@ import { SessionService } from '../service'
 describe(SessionService.name, () => {
   const redisContainer = new TestRedisContainer()
   const token: ITokenAdapter = new TokenService(
-    MockInfraUtils.Secret({
+    MockUtils.Infra.Secret({
       JWT_SECRET_KEY: 'access-secret',
       JWT_REFRESH_SECRET_KEY: 'refresh-secret',
       TOKEN_EXPIRATION: 300,
@@ -30,7 +30,7 @@ describe(SessionService.name, () => {
   let service: ISessionAdapter
 
   const user: SessionUserInput = MockUtils.User()
-  const loadUser = TestUtils.mockResolvedValue<SessionUserInput>(user)
+  const loadUser = MockUtils.mockResolvedValue<SessionUserInput>(user)
   const sidOf = (accessToken: string) => token.decode<{ sid: string }>({ token: accessToken }).sid
 
   beforeAll(async () => {

@@ -23,9 +23,9 @@ describe(UserDeleteUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(ICacheAsideAdapter, {
-          invalidate: TestUtils.mockResolvedValue()
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(ICacheAsideAdapter, {
+          invalidate: MockUtils.mockResolvedValue()
         }),
         {
           provide: IUserDelete,
@@ -51,7 +51,7 @@ describe(UserDeleteUsecase.name, () => {
   })
 
   test('when user not found, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute({ id: MockUtils.UUID() }, MockUtils.Tracing())).rejects.toThrow(ApiNotFoundException)
   })
@@ -71,8 +71,8 @@ describe(UserDeleteUsecase.name, () => {
   })
 
   test('when user deleted successfully, should expect an user deleted', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.softRemove = TestUtils.mockResolvedValue<UserEntity>()
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.softRemove = MockUtils.mockResolvedValue<UserEntity>()
 
     await expect(usecase.execute({ id: MockUtils.UUID() }, MockUtils.Tracing())).resolves.toEqual(expect.any(Object))
     expect(repository.softRemove).toHaveBeenCalled()

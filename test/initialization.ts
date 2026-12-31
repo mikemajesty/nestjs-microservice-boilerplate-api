@@ -1,6 +1,8 @@
-import type { core, ZodType } from 'zod'
+import type { ZodType } from 'zod'
 
 import { EnvEnum } from '@/infra/secrets/types'
+import type { ZodAssertionIssue } from '@/utils/schema';
+import { toAssertionIssues } from '@/utils/schema'
 
 jest.setTimeout(60000)
 
@@ -31,13 +33,8 @@ declare global {
 }
 
 expect.extend({
-  toMatchEmptyInputIssues(received: core.$ZodIssue[], ...schemas: ZodType[]) {
-    const expected = schemas.flatMap((schema) =>
-      (schema.safeParse({}).error?.issues ?? []).map(({ message, path }) => ({
-        message,
-        path: path[0]
-      }))
-    )
+  toMatchEmptyInputIssues(received: ZodAssertionIssue[], ...schemas: ZodType[]) {
+    const expected = schemas.flatMap((schema) => toAssertionIssues(schema.safeParse({}).error?.issues ?? []))
 
     const pass = this.equals(received, expected)
 

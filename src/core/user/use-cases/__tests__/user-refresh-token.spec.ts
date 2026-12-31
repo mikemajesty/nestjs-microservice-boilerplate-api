@@ -33,8 +33,8 @@ describe(RefreshTokenUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(ISessionAdapter),
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(ISessionAdapter),
         {
           provide: IRefreshToken,
           useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
@@ -62,14 +62,14 @@ describe(RefreshTokenUsecase.name, () => {
   const input: RefreshTokenInput = { refreshToken: '<token>' }
 
   test('when refresh token is invalid, revoked or reused, should expect an error', async () => {
-    session.rotate = TestUtils.mockRejectedValue(new ApiUnauthorizedException())
+    session.rotate = MockUtils.mockRejectedValue(new ApiUnauthorizedException())
 
     await expect(usecase.execute(input)).rejects.toThrow(new ApiUnauthorizedException())
   })
 
   test('when user not found, should expect an error', async () => {
     session.rotate = rotateSuccessfully
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute(input)).rejects.toThrow(new UserNotFoundException())
   })
@@ -93,14 +93,14 @@ describe(RefreshTokenUsecase.name, () => {
 
   test('when user role not found, should expect an error', async () => {
     session.rotate = rotateSuccessfully
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>({ ...user, roles: [] })
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>({ ...user, roles: [] })
 
     await expect(usecase.execute(input)).rejects.toThrow(new RoleNotFoundException())
   })
 
   test('when user refresh token successfully, should expect a token', async () => {
     session.rotate = rotateSuccessfully
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute(input)).resolves.toEqual(tokens)
     TestUtils.expectToHaveBeenCalledWith(session.rotate, {

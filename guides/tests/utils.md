@@ -15,10 +15,10 @@ against.
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { TestUtils } from '@/utils/test'
 
-const find = TestUtils.mockResolvedValue<UserEntity>(null)
-const create = TestUtils.mockResolvedValue<CreatedModel>({ created: true, id: MockUtils.UUID() })
-const verify = TestUtils.mockRejectedValue<UserRequest>(new ApiUnauthorizedException({ message: 'invalidToken' }))
-const emit = TestUtils.mockReturnValue<EmitEventOutput>()
+const find = MockUtils.mockResolvedValue<UserEntity>(null)
+const create = MockUtils.mockResolvedValue<CreatedModel>({ created: true, id: MockUtils.UUID() })
+const verify = MockUtils.mockRejectedValue<UserRequest>(new ApiUnauthorizedException({ message: 'invalidToken' }))
+const emit = MockUtils.mockReturnValue<EmitEventOutput>()
 ```
 
 | Helper                                                            | Creates                                                         |
@@ -36,13 +36,13 @@ const emit = TestUtils.mockReturnValue<EmitEventOutput>()
 - Chain the `Once` variants for a sequence of results:
 
   ```typescript
-  const loader = TestUtils.mockRejectedValueOnce<CachedRole>(databaseError).mockResolvedValueOnce(loaded)
+  const loader = MockUtils.mockRejectedValueOnce<CachedRole>(databaseError).mockResolvedValueOnce(loaded)
   ```
 
 - Prefer the value helpers; use `mockImplementation` only when the result
   depends on the arguments or on timing.
 - Spies keep the original method until configured:
-  `TestUtils.spyOn(Date, 'now').mockReturnValue(now)`.
+  `MockUtils.spyOn(Date, 'now').mockReturnValue(now)`.
 
 ## Nest providers
 
@@ -52,9 +52,9 @@ mocks from the compiled module, and configure them in each test:
 
 ```typescript
 providers: [
-  TestUtils.mockProvider(IUserRepository),
-  TestUtils.mockProvider(IEventAdapter, {
-    emit: TestUtils.mockReturnValue<EmitEventOutput>()
+  MockUtils.mockProvider(IUserRepository),
+  MockUtils.mockProvider(IEventAdapter, {
+    emit: MockUtils.mockReturnValue<EmitEventOutput>()
   })
 ]
 ```

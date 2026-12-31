@@ -14,7 +14,7 @@ import type { CreatedModel } from '@/infra/repository'
 import { IRoleAddPermission } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { RoleEntity, RoleEntitySchema } from '../../entity/role'
 import { IRoleRepository } from '../../repository/role'
@@ -30,10 +30,10 @@ describe(RoleAddPermissionUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IRoleRepository),
-        TestUtils.mockProvider(IPermissionRepository),
-        TestUtils.mockProvider(ICacheAsideAdapter, {
-          invalidate: TestUtils.mockResolvedValue()
+        MockUtils.mockProvider(IRoleRepository),
+        MockUtils.mockProvider(IPermissionRepository),
+        MockUtils.mockProvider(ICacheAsideAdapter, {
+          invalidate: MockUtils.mockResolvedValue()
         }),
         {
           provide: IRoleAddPermission,
@@ -85,7 +85,7 @@ describe(RoleAddPermissionUsecase.name, () => {
   const params = Schema.mock(RoleAddPermissionParamsSchema).generate()
 
   test('when role not exists, should expect an error', async () => {
-    repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(null)
+    repository.findOne = MockUtils.mockResolvedValue<RoleEntity>(null)
 
     await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
@@ -102,8 +102,8 @@ describe(RoleAddPermissionUsecase.name, () => {
       },
       factory: (data) => new RoleEntity(data)
     })
-    repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
-    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>(
+    repository.findOne = MockUtils.mockResolvedValue<RoleEntity>(role.clone())
+    permissionRepository.findIn = MockUtils.mockResolvedValue<PermissionEntity[]>(
       Schema.mock(PermissionEntitySchema).generateMany(1, {
         factory: (permission) => new PermissionEntity(permission)
       })
@@ -119,13 +119,13 @@ describe(RoleAddPermissionUsecase.name, () => {
       },
       factory: (data) => new RoleEntity(data)
     })
-    repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
-    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>(
+    repository.findOne = MockUtils.mockResolvedValue<RoleEntity>(role.clone())
+    permissionRepository.findIn = MockUtils.mockResolvedValue<PermissionEntity[]>(
       Schema.mock(PermissionEntitySchema).generateMany(1, {
         factory: (permission) => new PermissionEntity(permission)
       })
     )
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
 
     await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] }, params)).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()
@@ -139,9 +139,9 @@ describe(RoleAddPermissionUsecase.name, () => {
       factory: (data) => new RoleEntity(data)
     })
     role.set(`permissions`, [])
-    repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role)
-    permissionRepository.findIn = TestUtils.mockResolvedValue<PermissionEntity[]>([])
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
+    repository.findOne = MockUtils.mockResolvedValue<RoleEntity>(role)
+    permissionRepository.findIn = MockUtils.mockResolvedValue<PermissionEntity[]>([])
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
 
     await expect(usecase.execute({ ...input, permissions: [defaulPermissionName] }, params)).resolves.toBeUndefined()
     expect(repository.create).toHaveBeenCalled()

@@ -5,7 +5,7 @@ dependencies replaced by typed test doubles. These are unit tests; do not start
 containers or create an HTTP application unless the behavior under test
 specifically requires that boundary.
 
-The VS Code `usecasetest` snippet can scaffold the common shape, but it is a
+The VS Code `testusecase` snippet can scaffold the common shape, but it is a
 starting point: update its provider dependencies, input types, and expected
 validation issues to match the actual use case.
 
@@ -22,7 +22,7 @@ validation issues to match the actual use case.
 
 Use `@nestjs/testing` to construct a fresh use case and its test doubles in
 `beforeEach`. Register repository/adapter ports with
-`TestUtils.mockProvider(Port)`, then provide the use case through a factory
+`MockUtils.mockProvider(Port)`, then provide the use case through a factory
 that injects its dependencies. Retrieve the use case and mocked ports from the
 compiled module. Import a real shared module only when its behavior is
 intentionally part of the test; for example, some use cases use the real
@@ -33,7 +33,7 @@ beforeEach(async () => {
   const moduleRef = await Test.createTestingModule({
     imports: [],
     providers: [
-      TestUtils.mockProvider(ICatRepository),
+      MockUtils.mockProvider(ICatRepository),
       {
         provide: ICatCreate,
         useFactory: (repository: ICatRepository) => new CatCreateUsecase(repository),
@@ -104,7 +104,7 @@ const input = Schema.mock(CatCreateSchema).generate({
 })
 
 const output = { created: true, id: MockUtils.UUID() }
-repository.create = TestUtils.mockResolvedValue<CreatedModel>(output)
+repository.create = MockUtils.mockResolvedValue<CreatedModel>(output)
 
 await expect(usecase.execute(input, MockUtils.Tracing())).resolves.toEqual(output)
 ```

@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing'
 import { IRoleGetById } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { IRoleRepository } from '../../repository/role'
 import type { RoleGetByIdInput } from '../role-get-by-id'
@@ -20,7 +20,7 @@ describe(RoleGetByIdUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IRoleRepository),
+        MockUtils.mockProvider(IRoleRepository),
         {
           provide: IRoleGetById,
           useFactory: (repository: IRoleRepository) => {
@@ -47,7 +47,7 @@ describe(RoleGetByIdUsecase.name, () => {
   const input: RoleGetByIdInput = Schema.mock(RoleGetByIdSchema).generate()
 
   test('when role not found, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<RoleEntity>(null)
+    repository.findById = MockUtils.mockResolvedValue<RoleEntity>(null)
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
@@ -60,7 +60,7 @@ describe(RoleGetByIdUsecase.name, () => {
   })
 
   test('when role found, should expect a role found', async () => {
-    repository.findById = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
+    repository.findById = MockUtils.mockResolvedValue<RoleEntity>(role.clone())
 
     await expect(usecase.execute(input)).resolves.toEqual(role.toData())
   })

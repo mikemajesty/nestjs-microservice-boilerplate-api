@@ -7,7 +7,7 @@ import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import type { UpdatedModel } from '@/infra/repository'
 import { ICatUpdate } from '@/modules/cat/interfaces'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
@@ -22,7 +22,7 @@ describe(CatUpdateUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [LoggerModule],
       providers: [
-        TestUtils.mockProvider(ICatRepository),
+        MockUtils.mockProvider(ICatRepository),
         {
           provide: ICatUpdate,
           useFactory: (repository: ICatRepository, logger: ILoggerAdapter) => {
@@ -57,14 +57,14 @@ describe(CatUpdateUsecase.name, () => {
   const params = Schema.mock(CatEntitySchema).generate()
 
   test('when cat not found, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<CatEntity>(null)
+    repository.findById = MockUtils.mockResolvedValue<CatEntity>(null)
 
     await expect(usecase.execute(input, params)).rejects.toThrow(CatNotFoundException)
   })
 
   test('when cat updated successfully, should expect a cat updated', async () => {
-    repository.findById = TestUtils.mockResolvedValueOnce<CatEntity>(cat.clone()).mockResolvedValue(cat.clone())
-    repository.updateOne = TestUtils.mockResolvedValue<UpdatedModel>()
+    repository.findById = MockUtils.mockResolvedValueOnce<CatEntity>(cat.clone()).mockResolvedValue(cat.clone())
+    repository.updateOne = MockUtils.mockResolvedValue<UpdatedModel>()
 
     await expect(usecase.execute(input, params)).resolves.toEqual(cat.toData())
   })

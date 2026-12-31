@@ -34,9 +34,8 @@ import { RequestContextStore } from '@/utils/request/context'
 import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { ScriptedHttpServer } from '@/utils/test/server'
-import { TestUtils } from '@/utils/test/utils'
 
 import type { ICircuitBreakerHttpEvents, IHttpAdapter } from '../adapter'
 import { CircuitBreakerHttpEvents } from '../circuit-breaker-events'
@@ -54,7 +53,7 @@ const TIMING_TOLERANCE_MS = 250
 
 describe(HttpResilienceService.name, () => {
   const server = new ScriptedHttpServer()
-  const loggerService = MockInfraUtils.Logger()
+  const loggerService = MockUtils.Infra.Logger()
 
   let http: IHttpAdapter
   let circuitBreakerEvents: CircuitBreakerHttpEvents
@@ -64,14 +63,12 @@ describe(HttpResilienceService.name, () => {
   })
 
   beforeEach(() => {
-    TestUtils.clearMocks()
     circuitBreakerEvents = new CircuitBreakerHttpEvents(loggerService)
     http = new HttpResilienceService({ loggerService, circuitBreakerEvents })
-    TestUtils.spyOn(Math, 'random').mockReturnValue(0)
+    MockUtils.spyOn(Math, 'random').mockReturnValue(0)
   })
 
   afterEach(() => {
-    TestUtils.restoreMocks()
     server.reset()
   })
 
@@ -199,7 +196,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when a retry attempt exceeds the remaining inbound deadline, should abort it', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(0.1)
 
       server.replyWith({ status: 503, delayMs: 100 }).alwaysReply({ status: 200, delayMs: 2000 })
 
@@ -241,7 +238,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when the caller cancels during retry backoff, should not start another attempt', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(0.1)
       server.replyWith({ status: 503 }).alwaysReply({ status: 200, body: { ok: true } })
       const controller = new AbortController()
 
@@ -398,7 +395,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when the next retry delay exceeds the remaining inbound deadline budget, should preserve the upstream error', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(1)
 
       // Answers before the attempt timeout (deadline minus the response margin).
       server.replyWith({ status: 503, delayMs: 600 }).alwaysReply({ status: 200 })
@@ -1083,7 +1080,7 @@ describe(HttpResilienceService.name, () => {
   describe('fallback', () => {
     test('when retries are configured, should call fallback once with the final error after retries fail', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       const result = await http.request().get(server.url).fallback({ handler }).retry({ retries: 2 }).execute()
 
@@ -1098,7 +1095,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when a retry succeeds, should return its response without running fallback', async () => {
       server.replyWith({ status: 503 }).alwaysReply({ status: 200, body: { id: 1 } })
-      const handler = TestUtils.mockReturnValue<{ id: number }>({ id: 0 })
+      const handler = MockUtils.mockReturnValue<{ id: number }>({ id: 0 })
 
       const result = await http.request().get(server.url).retry({ retries: 1 }).fallback({ handler }).execute()
 
@@ -1109,8 +1106,8 @@ describe(HttpResilienceService.name, () => {
 
     test('when fallback is reconfigured during an in-flight execution, should use the original handler', async () => {
       server.alwaysReply({ status: 503, delayMs: 100 })
-      const originalHandler = TestUtils.mockReturnValue<{ source: string }>({ source: 'original' })
-      const replacementHandler = TestUtils.mockReturnValue<{ source: string }>({ source: 'replacement' })
+      const originalHandler = MockUtils.mockReturnValue<{ source: string }>({ source: 'original' })
+      const replacementHandler = MockUtils.mockReturnValue<{ source: string }>({ source: 'replacement' })
       const request = http.request().get(server.url).fallback({ handler: originalHandler })
 
       const execution = request.execute()
@@ -1126,7 +1123,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when the retry budget prevents another attempt, should still run fallback once', async () => {
       server.alwaysReply({ status: 503, headers: { 'retry-after': '10' } })
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       const result = await http
         .request()
@@ -1145,7 +1142,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when a network error has no response and handleIf rejects it, should convert the HTTP error safely', async () => {
       server.replyWith({ destroySocket: true })
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       const error = await captureError(
         http
@@ -1162,7 +1159,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when handleIf rejects an error, should preserve normal HTTP error conversion', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       const error = await captureError(
         http
@@ -1179,7 +1176,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when a client error occurs, should not use the fallback by default', async () => {
       server.alwaysReply({ status: 400 })
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       const error = await captureError(http.request().get(server.url).fallback({ handler }).execute())
 
@@ -1190,7 +1187,7 @@ describe(HttpResilienceService.name, () => {
     test('when the caller signal is already aborted, should not use fallback by default', async () => {
       const controller = new AbortController()
       controller.abort()
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       await expect(
         http.request().get(server.url, { signal: controller.signal }).fallback({ handler }).execute()
@@ -1203,7 +1200,7 @@ describe(HttpResilienceService.name, () => {
     test('when the caller signal is already aborted, should not use fallback even if handleIf matches', async () => {
       const controller = new AbortController()
       controller.abort()
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       await expect(
         http
@@ -1220,7 +1217,7 @@ describe(HttpResilienceService.name, () => {
     test('when the caller aborts while fallback selection is running, should report cancellation consistently', async () => {
       server.alwaysReply({ status: 503 })
       const requestController = new AbortController()
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       const error = await captureError(
         http
@@ -1249,7 +1246,7 @@ describe(HttpResilienceService.name, () => {
       const started = new Promise<void>((resolve) =>
         fallbackStarted.signal.addEventListener('abort', () => resolve(), { once: true })
       )
-      const handler = TestUtils.mockImplementation<Promise<{ cached: boolean }>>((...args: unknown[]) => {
+      const handler = MockUtils.mockImplementation<Promise<{ cached: boolean }>>((...args: unknown[]) => {
         const context = args[1]
 
         if (typeof context !== 'object' || context === null || !('signal' in context)) {
@@ -1292,7 +1289,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when an upstream 429 occurs, should allow the fallback by default', async () => {
       server.alwaysReply({ status: 429 })
-      const handler = TestUtils.mockResolvedValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockResolvedValue<{ cached: boolean }>({ cached: true })
 
       const result = await http.request().get(server.url).fallback({ handler }).execute()
 
@@ -1303,7 +1300,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when a network error occurs, should allow the fallback by default', async () => {
       server.replyWith({ destroySocket: true })
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       const result = await http.request().get(server.url).fallback({ handler }).execute()
 
@@ -1314,7 +1311,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when handleIf selects a client error, should allow replacing it', async () => {
       server.alwaysReply({ status: 400 })
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       const result = await http
         .request()
@@ -1332,7 +1329,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when the upstream response fails schema validation, should not call fallback', async () => {
       server.alwaysReply({ status: 200, body: { id: 'invalid' } })
-      const handler = TestUtils.mockReturnValue<{ id: number }>({ id: 1 })
+      const handler = MockUtils.mockReturnValue<{ id: number }>({ id: 1 })
 
       const error = await captureError(
         http
@@ -1355,7 +1352,7 @@ describe(HttpResilienceService.name, () => {
       }
 
       const { handler }: HttpFallbackInput<FallbackInput> = {
-        handler: TestUtils.mockReturnValue<FallbackInput>({ id: 42 })
+        handler: MockUtils.mockReturnValue<FallbackInput>({ id: 42 })
       }
 
       const schema = Schema.object({
@@ -1372,7 +1369,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when fallback schema validation exceeds the deadline, should reject at the deadline', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockReturnValue<{ id: number }>({ id: 1 })
+      const handler = MockUtils.mockReturnValue<{ id: number }>({ id: 1 })
       const schema = Schema.object({ id: Schema.number() }).refine(async () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 300))
         return true
@@ -1392,7 +1389,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when fallback schema validation exceeds timeoutMs, should reject at the fallback timeout', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockReturnValue<{ id: number }>({ id: 1 })
+      const handler = MockUtils.mockReturnValue<{ id: number }>({ id: 1 })
       const schema = Schema.object({ id: Schema.number() }).refine(async () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 300))
         return true
@@ -1411,7 +1408,7 @@ describe(HttpResilienceService.name, () => {
     test('when fallback is configured before schema, should still validate and transform its value', async () => {
       server.alwaysReply({ status: 503 })
       const schema = Schema.object({ id: Schema.string().transform((id) => id.toUpperCase()) })
-      const handler = TestUtils.mockReturnValue<unknown>({ id: 'fallback', extra: true })
+      const handler = MockUtils.mockReturnValue<unknown>({ id: 'fallback', extra: true })
 
       const result = await http.request().get(server.url).fallback({ handler }).schema(schema).execute()
 
@@ -1420,7 +1417,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when fallback data fails response schema validation, should throw an internal error', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockReturnValue<{ id: number }>({ id: -1 })
+      const handler = MockUtils.mockReturnValue<{ id: number }>({ id: -1 })
       const schema = Schema.object({ id: Schema.number().positive() })
 
       const error = await captureError(http.request().get(server.url).schema(schema).fallback({ handler }).execute())
@@ -1436,7 +1433,7 @@ describe(HttpResilienceService.name, () => {
     test('when fallback returns a promise, should await and return its value', async () => {
       server.alwaysReply({ status: 503 })
       const fallbackResult = { cached: true }
-      const handler = TestUtils.mockResolvedValue<{ cached: boolean }>(fallbackResult)
+      const handler = MockUtils.mockResolvedValue<{ cached: boolean }>(fallbackResult)
 
       const result = await http.request().get(server.url).fallback({ handler }).execute()
 
@@ -1446,7 +1443,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when fallback timeout exceeds the inbound deadline, should use the remaining deadline', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockImplementation<Promise<{ cached: boolean }>>((...args: unknown[]) => {
+      const handler = MockUtils.mockImplementation<Promise<{ cached: boolean }>>((...args: unknown[]) => {
         const context = args[1]
 
         if (typeof context !== 'object' || context === null || !('signal' in context)) {
@@ -1488,7 +1485,7 @@ describe(HttpResilienceService.name, () => {
     test('when no request deadline is active, should use the configured fallback timeout', async () => {
       server.alwaysReply({ status: 503 })
       const fallbackAborted = new AbortController()
-      const handler = TestUtils.mockImplementation<Promise<{ cached: boolean }>>((...args: unknown[]) => {
+      const handler = MockUtils.mockImplementation<Promise<{ cached: boolean }>>((...args: unknown[]) => {
         const context = args[1]
 
         if (typeof context !== 'object' || context === null || !('signal' in context)) {
@@ -1516,7 +1513,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when no deadline and no fallback timeout are set, should limit the fallback to DEPENDENCY_TIMEOUT_MS', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockImplementation<Promise<string>>(() => new Promise<string>(() => {}))
+      const handler = MockUtils.mockImplementation<Promise<string>>(() => new Promise<string>(() => {}))
 
       const { result: error, elapsedMs } = await measure(() =>
         captureError(http.request().get(server.url).fallback({ handler }).execute())
@@ -1531,7 +1528,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when the deadline outlasts DEPENDENCY_TIMEOUT_MS and no fallback timeout is set, should stop at DEPENDENCY_TIMEOUT_MS', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockImplementation<Promise<string>>(() => new Promise<string>(() => {}))
+      const handler = MockUtils.mockImplementation<Promise<string>>(() => new Promise<string>(() => {}))
 
       const error = await Deadline.fromTimeout(TimeoutBudget.DEPENDENCY_TIMEOUT_MS * 3).run(() =>
         captureError(http.request().get(server.url).fallback({ handler }).execute())
@@ -1545,7 +1542,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when no deadline is active, should allow a fallback timeout longer than DEPENDENCY_TIMEOUT_MS', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockImplementation<Promise<string>>(
+      const handler = MockUtils.mockImplementation<Promise<string>>(
         () =>
           new Promise<string>((resolve) =>
             setTimeout(() => resolve('slow fallback'), TimeoutBudget.DEPENDENCY_TIMEOUT_MS + 200)
@@ -1562,7 +1559,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when fallback timeout is invalid, should throw an internal error immediately', () => {
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
 
       expect(() => http.request().get(server.url).fallback({ handler, timeoutMs: 0 })).toThrow(
         ApiInternalServerException
@@ -1572,7 +1569,7 @@ describe(HttpResilienceService.name, () => {
     test('when the request consumes the deadline down to the response margin, should not run fallback', async () => {
       // The attempt is cut at the deadline minus the margin, leaving no time for the fallback.
       server.alwaysReply({ status: 503, delayMs: 1000 })
-      const handler = TestUtils.mockResolvedValue<string>('fallback')
+      const handler = MockUtils.mockResolvedValue<string>('fallback')
 
       const error = await Deadline.fromTimeout(500).run(() =>
         captureError(http.request().get(server.url).fallback({ handler }).execute())
@@ -1585,7 +1582,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when the inbound deadline is already expired, should not run fallback or call the dependency', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
+      const handler = MockUtils.mockReturnValue<{ cached: boolean }>({ cached: true })
       const deadline = new Deadline(Date.now() - 1)
 
       const error = await deadline.run(() =>
@@ -1599,7 +1596,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when the verb changes after fallback, should keep the previous fallback (no silent reset)', async () => {
       server.alwaysReply({ status: 503 })
-      const handler = TestUtils.mockReturnValue<{ a: number }>({ a: 1 })
+      const handler = MockUtils.mockReturnValue<{ a: number }>({ a: 1 })
 
       const result = await http
         .request()
@@ -1614,7 +1611,7 @@ describe(HttpResilienceService.name, () => {
 
     test('when the request body exceeds maxRequestSize, should not use the fallback by default', async () => {
       server.alwaysReply({ status: 200 })
-      const handler = TestUtils.mockReturnValue<string>('fallback')
+      const handler = MockUtils.mockReturnValue<string>('fallback')
 
       const error = await captureError(
         http
@@ -1634,8 +1631,8 @@ describe(HttpResilienceService.name, () => {
       server.alwaysReply({ status: 503 })
 
       const fallbackParams: HttpFallbackInput<unknown> = {
-        handleIf: TestUtils.mockReturnValue<boolean>(true),
-        handler: TestUtils.mockReturnValue<string>('fallback')
+        handleIf: MockUtils.mockReturnValue<boolean>(true),
+        handler: MockUtils.mockReturnValue<string>('fallback')
       }
 
       await expect(
@@ -1659,7 +1656,7 @@ describe(HttpResilienceService.name, () => {
     test('when the fallback handler fails, should propagate its error', async () => {
       server.alwaysReply({ status: 503 })
       const handlerError = new ApiServiceUnavailableException({ message: 'Fallback dependency unavailable' })
-      const handler = TestUtils.mockRejectedValue<{ cached: boolean }>(handlerError)
+      const handler = MockUtils.mockRejectedValue<{ cached: boolean }>(handlerError)
 
       await expect(http.request().get(server.url).fallback({ handler }).execute()).rejects.toBe(handlerError)
       expect(server.attempts).toHaveLength(1)
@@ -1668,7 +1665,7 @@ describe(HttpResilienceService.name, () => {
     test('when the fallback handler throws synchronously, should propagate its application exception', async () => {
       server.alwaysReply({ status: 503 })
       const handlerError = new ApiInternalServerException({ message: 'Cache lookup failed' })
-      const handler = TestUtils.mockImplementation<{ cached: boolean }>(() => {
+      const handler = MockUtils.mockImplementation<{ cached: boolean }>(() => {
         throw handlerError
       })
 
@@ -1687,7 +1684,7 @@ describe(HttpResilienceService.name, () => {
     }
 
     test('when the dependency recovers after ECONNREFUSED, should retry and succeed', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(0.5)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(0.5)
       const port = await getFreePort()
       const restarted = createServer((_req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' })
@@ -1779,7 +1776,7 @@ describe(HttpResilienceService.name, () => {
 
   describe('retry budget', () => {
     test('when a retry budget is configured, should keep attempts and backoff within it', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.alwaysReply({ status: 503, delayMs: 600 })
       const retryBudgetMs = 3000
 
@@ -1806,7 +1803,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when calculating the retry budget, should account for every attempt', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(0.1)
       server.alwaysReply({ status: 503, delayMs: 100 })
       const retryBudgetMs = 1200
 
@@ -1819,7 +1816,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when jitter changes the retry delay, should schedule using the actual delay', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(0.1)
       server.alwaysReply({ status: 503, delayMs: 100 })
 
       await captureError(http.request().get(server.url).retry({ retries: 3 }).execute())
@@ -1828,7 +1825,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when a retry attempt would exceed the budget, should abort it', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.replyWith({ status: 503, delayMs: 600 }).alwaysReply({ status: 200, delayMs: 2000 })
       const retryBudgetMs = 3000
 
@@ -1842,7 +1839,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when retryBudgetMs exceeds DEPENDENCY_TIMEOUT_MS, should cap it', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.alwaysReply({ status: 503, delayMs: 1500 })
       const dependencyTimeoutMs = TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
@@ -1856,7 +1853,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when the inbound deadline expires during retries, should stop retrying', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(0.1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(0.1)
       server.alwaysReply({ status: 503, delayMs: 100 })
 
       const deadlineMs = 1000 + TimeoutBudget.RESPONSE_SAFETY_MARGIN_MS
@@ -1896,7 +1893,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when the inbound deadline limits the retry window, should not retry beyond it', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.alwaysReply({ status: 503, delayMs: 300 })
       const deadlineMs = 1500
 
@@ -2602,7 +2599,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when the budget aborts the last possible retry, should log the budget exhaustion without the attempts-exhausted log', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.alwaysReply({ status: 503, delayMs: 600 })
       const retryBudgetMs = 3000
 
@@ -2640,7 +2637,7 @@ describe(HttpResilienceService.name, () => {
     })
 
     test('when the second .retry() omits retryBudgetMs, should keep the previously configured budget', async () => {
-      TestUtils.spyOn(Math, 'random').mockReturnValue(1)
+      MockUtils.spyOn(Math, 'random').mockReturnValue(1)
       server.alwaysReply({ status: 503, delayMs: 600 })
 
       const { elapsedMs } = await measure(() =>

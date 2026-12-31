@@ -21,9 +21,9 @@ describe(RoleCreateUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IRoleRepository),
-        TestUtils.mockProvider(ILoggerAdapter, {
-          info: TestUtils.mockReturnValue()
+        MockUtils.mockProvider(IRoleRepository),
+        MockUtils.mockProvider(ILoggerAdapter, {
+          info: MockUtils.mockReturnValue()
         }),
         {
           provide: IRoleCreate,
@@ -56,14 +56,14 @@ describe(RoleCreateUsecase.name, () => {
         permissions: []
       }
     })
-    repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(role)
+    repository.findOne = MockUtils.mockResolvedValue<RoleEntity>(role)
     await expect(usecase.execute(input)).rejects.toThrow(RoleExistsException)
   })
 
   test('when role created successfully, should expect a role created', async () => {
     const output: RoleCreateOutput = { created: true, id: MockUtils.UUID() }
-    repository.findOne = TestUtils.mockResolvedValue<RoleEntity>(null)
-    repository.create = TestUtils.mockResolvedValue<RoleCreateOutput>(output)
+    repository.findOne = MockUtils.mockResolvedValue<RoleEntity>(null)
+    repository.create = MockUtils.mockResolvedValue<RoleCreateOutput>(output)
 
     await expect(usecase.execute(input)).resolves.toEqual(output)
   })

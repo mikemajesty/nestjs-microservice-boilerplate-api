@@ -4,11 +4,11 @@ import { ILoggerAdapter } from '@/infra/logger'
 import { ISessionAdapter, SessionLibModule } from '@/libs/session'
 import { ITokenAdapter, TokenService } from '@/libs/token'
 import { LoginModule } from '@/modules/login/module'
-import type { BaseException } from '@/utils/exception';
+import type { BaseException } from '@/utils/exception'
 import { ApiForbiddenException, ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
-import { MockInfraUtils, TestUtils } from '@/utils/test'
-import { type AuthTestApp,AuthTestContext } from '@/utils/test/e2e'
+import { MockUtils, TestUtils } from '@/utils/test'
+import { type AuthTestApp, AuthTestContext } from '@/utils/test/e2e'
 
 import { LogoutController } from '../controller'
 import { LogoutModule } from '../module'
@@ -29,7 +29,7 @@ describe(LogoutController.name, () => {
           .overrideProvider(ITokenAdapter)
           .useClass(TokenService)
           .overrideProvider(ILoggerAdapter)
-          .useValue(MockInfraUtils.Logger()),
+          .useValue(MockUtils.Infra.Logger()),
       excludeDefaultOverrides: [ISessionAdapter]
     })
 

@@ -14,7 +14,7 @@ import { ISessionAdapter } from '@/libs/session'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import type { UserRequest } from '@/utils/request'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { type AuthTestApp, AuthTestContext, TestEnd2EndUtils } from '@/utils/test/e2e'
 
 import { UserController } from '../controller'
@@ -38,7 +38,7 @@ describe(UserController.name, () => {
           .overrideProvider(ISessionAdapter)
           .useValue(sessionAdapter)
           .overrideProvider(ILoggerAdapter)
-          .useValue(MockInfraUtils.Logger()),
+          .useValue(MockUtils.Infra.Logger()),
       excludeDefaultOverrides: [ISessionAdapter]
     })
   })

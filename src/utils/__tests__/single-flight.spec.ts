@@ -4,7 +4,7 @@
  */
 import { ApiInternalServerException, ApiServiceUnavailableException } from '../exception'
 import { SingleFlight } from '../single-flight'
-import { TestUtils } from '../test/utils'
+import { MockUtils } from '../test'
 
 /** An operation the test resolves or rejects by hand, counting how many times it started. */
 const controllable = <T>() => {
@@ -68,7 +68,7 @@ describe(SingleFlight.name, () => {
   })
 
   test('when the operation has settled, should run again on the next call (not a cache)', async () => {
-    const operation = TestUtils.mockResolvedValueOnce<number>(1).mockResolvedValueOnce(2)
+    const operation = MockUtils.mockResolvedValueOnce<number>(1).mockResolvedValueOnce(2)
 
     await expect(singleFlight.run({ key: 'user:1', operation })).resolves.toBe(1)
     await expect(singleFlight.run({ key: 'user:1', operation })).resolves.toBe(2)

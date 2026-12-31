@@ -38,7 +38,7 @@ const tracing = MockUtils.Tracing()
 
 - Generated values are not fixed constants. If the exact value matters to a
   scenario, use a literal or an override; for deterministic time, use a fixed
-  date or freeze `Date.now()` with `TestUtils.spyOn`.
+  date or freeze `Date.now()` with `MockUtils.spyOn`.
 - `Array(item)` repeats the **same reference**; it does not copy objects. Use
   `.map` or generate/clone separate entities when elements must be
   independent.
@@ -71,11 +71,11 @@ let cache: MockInfraOutput<ICacheAdapter>
 
 beforeEach(() => {
   logger = MockInfraUtils.Logger()
-  cache = MockInfraUtils.Cache({ client: { eval: TestUtils.mockResolvedValue<unknown>() } })
+  cache = MockInfraUtils.Cache({ client: { eval: MockUtils.mockResolvedValue<unknown>() } })
 })
 
 test('...', async () => {
-  cache.get = TestUtils.mockResolvedValue<string | null>(null)
+  cache.get = MockUtils.mockResolvedValue<string | null>(null)
   // ...
   expect(logger.error).toHaveBeenCalledTimes(1)
 })

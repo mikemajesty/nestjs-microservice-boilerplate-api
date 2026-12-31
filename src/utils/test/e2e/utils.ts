@@ -7,8 +7,14 @@ import type { FastifyRequest } from 'fastify'
 import type { DataSourceOptions } from 'typeorm'
 
 import type { UserEntity } from '@/core/user/entity/user'
-import { PostgresConnectionName } from '@/infra/database'
-import type { ISessionAdapter } from '@/libs/session'
+import type {
+  ISessionAdapter,
+  SessionIsActiveOutput,
+  SessionRevokeAllOutput,
+  SessionRevokeOutput,
+  SessionRotateOutput,
+  SessionStartOutput
+} from '@/libs/session'
 import { AlertController } from '@/modules/alert/controller'
 import { CatController } from '@/modules/cat/controller'
 import { HealthController } from '@/modules/health/controller'
@@ -76,11 +82,11 @@ export class TestEnd2EndUtils {
 
   static sessionMock(): jest.Mocked<ISessionAdapter> {
     return {
-      start: jest.fn(),
-      rotate: jest.fn(),
-      isActive: jest.fn().mockResolvedValue(true),
-      revoke: jest.fn().mockResolvedValue(undefined),
-      revokeAll: jest.fn().mockResolvedValue(undefined)
+      start: MockUtils.mockResolvedValue<SessionStartOutput>(),
+      rotate: MockUtils.mockResolvedValue<SessionRotateOutput>(),
+      isActive: MockUtils.mockResolvedValue<SessionIsActiveOutput>(true),
+      revoke: MockUtils.mockResolvedValue<SessionRevokeOutput>(),
+      revokeAll: MockUtils.mockResolvedValue<SessionRevokeAllOutput>()
     }
   }
 
@@ -107,9 +113,13 @@ export class TestEnd2EndUtils {
     })
   }
 
-  static getPostgresModule(postgresContainer: TestPostgresContainer, postgresConfig: DataSourceOptions) {
+  static getPostgresModule({
+    connectionName,
+    config: postgresConfig,
+    container: postgresContainer
+  }: GetPostgresModuleInput) {
     return TypeOrmModule.forRootAsync({
-      name: PostgresConnectionName.PRIMARY,
+      name: connectionName,
       useFactory: async () => {
         return postgresConfig
       },
@@ -118,6 +128,12 @@ export class TestEnd2EndUtils {
       }
     })
   }
+}
+
+export type GetPostgresModuleInput = {
+  container: TestPostgresContainer
+  config: DataSourceOptions
+  connectionName: string
 }
 
 export type PermisisonRequestMinimal = {

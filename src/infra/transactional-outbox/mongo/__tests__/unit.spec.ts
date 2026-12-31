@@ -13,7 +13,7 @@ import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
 import type { ParametersType } from '@/utils/exception'
 import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import {
   ITransactionalOutboxEnqueuerAdapter,
@@ -125,7 +125,7 @@ describe('TransactionalOutboxMongo configuration', () => {
         new TransactionalOutboxMongoRepository({
           event: MockUtils.Mock<IInProcessEventEmitterAdapter>(),
           repository: createModelMock().repository,
-          logger: MockInfraUtils.Logger(),
+          logger: MockUtils.Infra.Logger(),
           config: invalidConfig as never
         })
     ).toThrow()
@@ -163,7 +163,7 @@ describe('TransactionalOutboxMongo configuration', () => {
         new TransactionalOutboxMongoSweeperRepository({
           event: MockUtils.Mock<IInProcessEventEmitterAdapter>(),
           repository: createModelMock().repository,
-          logger: MockInfraUtils.Logger(),
+          logger: MockUtils.Infra.Logger(),
           config: invalidConfig as never
         })
     ).toThrow()
@@ -245,7 +245,7 @@ describe(TransactionalOutboxUtils.name, () => {
 
   test('when emitting a lifecycle event succeeds, should pass the typed envelope to the emitter', () => {
     const event = MockUtils.Mock<IInProcessEventEmitterAdapter>()
-    const logger = MockInfraUtils.Logger()
+    const logger = MockUtils.Infra.Logger()
     const payload: TransactionOutboxLifecycleEvent = {
       type: TransactionOutboxLifecycleEventEnum.EXHAUSTED,
       outboxId: MockUtils.UUID(),
@@ -269,7 +269,7 @@ describe(TransactionalOutboxUtils.name, () => {
       throw cause
     })
 
-    const logger = MockInfraUtils.Logger()
+    const logger = MockUtils.Infra.Logger()
     const payload: TransactionOutboxLifecycleEvent = {
       type: TransactionOutboxLifecycleEventEnum.PERMANENT_FAILURE,
       outboxId: MockUtils.UUID(),
@@ -289,7 +289,7 @@ describe(TransactionalOutboxUtils.name, () => {
 describe('TransactionalOutboxMongoRepository dependency failures', () => {
   const createRepositoryForFailure = (failure: Error) => {
     const emitter = MockUtils.Mock<IInProcessEventEmitterAdapter>()
-    const logger = MockInfraUtils.Logger()
+    const logger = MockUtils.Infra.Logger()
     const { repository, updateQuery } = createModelMock()
     updateQuery.lean.mockRejectedValue(failure)
 
@@ -347,7 +347,7 @@ describe('TransactionalOutboxMongoRepository dependency failures', () => {
     const { repository, query, session } = createModelMock()
     query.lean.mockRejectedValue(failure)
 
-    const logger = MockInfraUtils.Logger()
+    const logger = MockUtils.Infra.Logger()
     const emitter = MockUtils.Mock<IInProcessEventEmitterAdapter>()
 
     await expect(

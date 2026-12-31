@@ -7,7 +7,7 @@ import type { PermissionListOutput } from '@/core/permission/use-cases/permissio
 import { PermissionListSchema, PermissionListUsecase } from '@/core/permission/use-cases/permission-list'
 import { IPermissionList } from '@/modules/permission/interfaces'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils } from '@/utils/test'
 
 import { IPermissionRepository } from '../../repository/permission'
 import { PermissionEntity, PermissionEntitySchema } from './../../entity/permission'
@@ -19,7 +19,7 @@ describe(PermissionListUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IPermissionRepository),
+        MockUtils.mockProvider(IPermissionRepository),
         {
           provide: IPermissionList,
           useFactory: (repository: IPermissionRepository) => {
@@ -45,7 +45,7 @@ describe(PermissionListUsecase.name, () => {
 
   test('when permissions are found, should expect a permission list', async () => {
     const output: PermissionListOutput = { docs: permissions, page: 1, limit: 1, total: 1, totalPages: 1 }
-    repository.paginate = TestUtils.mockResolvedValue<PermissionListOutput>(output)
+    repository.paginate = MockUtils.mockResolvedValue<PermissionListOutput>(output)
 
     await expect(usecase.execute(input)).resolves.toEqual({
       docs: permissions,
@@ -58,7 +58,7 @@ describe(PermissionListUsecase.name, () => {
 
   test('when permissions not found, should expect an empty list', async () => {
     const output: PermissionListOutput = { docs: [], page: 1, limit: 1, total: 1, totalPages: 1 }
-    repository.paginate = TestUtils.mockResolvedValue<PermissionListOutput>(output)
+    repository.paginate = MockUtils.mockResolvedValue<PermissionListOutput>(output)
 
     await expect(usecase.execute(input)).resolves.toEqual(output)
   })

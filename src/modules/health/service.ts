@@ -6,7 +6,7 @@ import type { OnModuleDestroy } from '@nestjs/common'
 import type { Connection, mongo } from 'mongoose'
 import { ConnectionStates } from 'mongoose'
 import os from 'os'
-import systeminformation from 'systeminformation'
+import { currentLoad } from 'systeminformation'
 import type { DataSource } from 'typeorm'
 import v8 from 'v8'
 
@@ -220,7 +220,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
 
     let cores: CpuCoreLoad[] = []
     try {
-      const load = await systeminformation.currentLoad()
+      const load = await currentLoad()
       cores = load.cpus.map((core, index) => ({
         core: index + 1,
         load: `${core.load.toFixed(2)}%` as PercentFormatted

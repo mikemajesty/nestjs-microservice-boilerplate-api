@@ -18,7 +18,7 @@ import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
 import type { ApiInternalServerException } from '@/utils/exception'
 import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'
 import type { OmitProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
@@ -159,7 +159,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  logger = MockInfraUtils.Logger()
+  logger = MockUtils.Infra.Logger()
   emitter = new EventEmitter2()
   lifecycleSignals = []
   emitter.onAny((eventName, ...args) => lifecycleSignals.push({ event: String(eventName), payload: args[0] }))
@@ -185,7 +185,6 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  TestUtils.restoreMocks()
   await model.deleteMany({})
   await aggregateCollection().deleteMany({})
   emitter.removeAllListeners()
@@ -445,7 +444,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
   test('propagates duplicate entity id conflicts without translating them to eventId conflicts', async () => {
     const duplicateId = MockUtils.UUID()
     const seed = await createSeedRow({ id: duplicateId })
-    TestUtils.spyOn(UUIDUtils, 'v4').mockReturnValue(duplicateId)
+    MockUtils.spyOn(UUIDUtils, 'v4').mockReturnValue(duplicateId)
     const session = await mongo.getConnection().startSession()
     try {
       session.startTransaction()
@@ -462,7 +461,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
 
   test('propagates a non-duplicate Mongo error without translating it to an eventId conflict', async () => {
     const error = new MongoServerError({ message: 'outbox insert failed' })
-    TestUtils.spyOn(model, 'create').mockRejectedValue(error)
+    MockUtils.spyOn(model, 'create').mockRejectedValue(error)
     const session = await mongo.getConnection().startSession()
     try {
       session.startTransaction()
@@ -743,7 +742,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         leaseUntil: null
       })
       const error = TestUtils.thirdPartyError('defer invalid row failed')
-      TestUtils.spyOn(model, 'findOneAndUpdate').mockReturnValue({
+      MockUtils.spyOn(model, 'findOneAndUpdate').mockReturnValue({
         lean: () => Promise.reject(error)
       } as never)
 
@@ -916,7 +915,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('accepts retry timestamps within clock-skew tolerance', async () => {
       const row = await createSeedRow()
       const now = Date.now()
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+      MockUtils.spyOn(Date, 'now').mockReturnValue(now)
       const nextAttemptAt = new Date(now - 500)
       const input = markFailedInput(row.eventId, row.claimToken!, { nextAttemptAt })
 

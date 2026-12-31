@@ -13,8 +13,8 @@ import { ITokenAdapter } from '@/libs/token/adapter'
 import { ApiBadRequestException, ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import type { UserRequest } from '@/utils/request'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test'
-import { type AuthTestApp,AuthTestContext, ResetPasswordFixture, TestEnd2EndUtils } from '@/utils/test/e2e'
+import { MockUtils } from '@/utils/test'
+import { type AuthTestApp, AuthTestContext, ResetPasswordFixture } from '@/utils/test/e2e'
 
 import { ResetPasswordController } from '../controller'
 import { ResetPasswordModule } from '../module'
@@ -33,17 +33,18 @@ describe(ResetPasswordController.name, () => {
       imports: [ResetPasswordModule],
       configure: (builder) =>
         builder.overrideProvider(ITokenAdapter).useValue({
-          sign: TestUtils.mockReturnValue<TokenSignOutput>({
+          sign: MockUtils.mockReturnValue<TokenSignOutput>({
             token: jwt.sign({ id: auth.fixtures.user.entity.id }, process.env.JWT_SECRET as string, {
               expiresIn: '1h'
             })
           }),
-          verify: TestUtils.mockResolvedValue<UserRequest>({
-            name: auth.fixtures.user.entity.name,
-            email: auth.fixtures.user.entity.email,
-            id: auth.fixtures.user.entity.id,
-            sid: TestEnd2EndUtils.SESSION_ID
-          })
+          verify: MockUtils.mockResolvedValue<UserRequest>(
+            MockUtils.User({
+              name: auth.fixtures.user.entity.name,
+              email: auth.fixtures.user.entity.email,
+              id: auth.fixtures.user.entity.id
+            })
+          )
         }),
       excludeDefaultOverrides: [ITokenAdapter]
     })

@@ -128,7 +128,7 @@ cat-list.ts       → Lists cats with pagination
 
 4. **Create Use Cases** — Use the `usecase` snippet. See [usecase.md](./usecase.md)
 
-5. **Create Tests** — Use the `usecasetest` snippet. See [test.md](./test.md)
+5. **Create Tests** — Use the `testusecase` snippet. See [test.md](./test.md)
 
 ---
 

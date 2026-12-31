@@ -49,3 +49,8 @@ export type InferSchemaInput<T extends z.ZodType> = z.input<T>
 export type ZodExceptionIssue = z.core.$ZodIssue
 
 export type { ZodType as BaseZodType, ZodError as ZodException } from 'zod'
+
+export const toAssertionIssues = (issues: Pick<ZodExceptionIssue, 'message' | 'path'>[]) =>
+  issues.map(({ message, path }) => ({ message, path: path[0] }))
+
+export type ZodAssertionIssue = ReturnType<typeof toAssertionIssues>[number]

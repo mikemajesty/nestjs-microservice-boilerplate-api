@@ -5,7 +5,7 @@ import type { RoleEntity } from '@/core/role/entity/role'
 import type { IRoleRepository } from '@/core/role/repository/role'
 import { PermissionPostgresSchema } from '@/infra/database/postgres/schemas/permission'
 import type { IRepository } from '@/infra/repository'
-import type { DatabaseTransaction, OmitProperties } from '@/utils/types'
+import type { DatabaseTransaction } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { TestEnd2EndUtils } from '../utils'
@@ -14,7 +14,7 @@ import { DatabaseFixture } from './database-fixture'
 
 export class PermissionFixture
   extends DatabaseFixture<PermissionPostgresSchema>
-  implements OmitProperties<ITestFixture<PermissionEntity>, 'override'>
+  implements ITestFixture<PermissionEntity>
 {
   entity: PermissionEntity[] = []
 

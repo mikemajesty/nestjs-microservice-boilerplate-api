@@ -987,9 +987,9 @@
             if ([live, startup, ready].every((r) => r.code === null)) {
               showBanner('Could not reach the API. Retrying on the next refresh.')
             } else if (metrics.code === 401) {
-              showBanner('Informe um Bearer token válido (ausente ou expirado) para ver as métricas.')
+              showBanner('Provide a valid Bearer token (missing or expired) to view the metrics.')
             } else if (metrics.code === 403) {
-              showBanner('O token não tem a permissão health:metrics.')
+              showBanner('The token does not have the health:metrics permission.')
             } else if (!m) {
               showBanner(`/health/metrics failed (${metrics.code ?? 'no response'}). Showing probe data only.`)
             } else {

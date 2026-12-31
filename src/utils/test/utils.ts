@@ -3,11 +3,8 @@
  */
 import { AssertionError } from 'node:assert'
 
-import type { Provider } from '@nestjs/common'
-
-import type { BaseException } from '@/utils/exception'
 import { ApiBadRequestException } from '@/utils/exception'
-import { Schema, type ZodExceptionIssue } from '@/utils/schema'
+import { Schema, toAssertionIssues, type ZodExceptionIssue } from '@/utils/schema'
 
 import { ObjectUtils } from '../object'
 import type { AnyType, DeepPartial } from '../types'
@@ -36,60 +33,6 @@ export class TestUtils {
     )
   }
 
-  static mockProvider<T>(
-    provide: abstract new (...args: never[]) => T,
-    mock: jest.Mocked<Partial<T>> = {} as jest.Mocked<Partial<T>>
-  ): Provider {
-    return {
-      provide,
-      useValue: mock as jest.Mocked<Partial<T>> as T
-    }
-  }
-
-  static mockResolvedValue<T = void>(mock?: Partial<Awaited<T>> | null): jest.Mock<Promise<NoInfer<Awaited<T>>>> {
-    return jest.fn().mockResolvedValue(mock)
-  }
-
-  static mockResolvedValueOnce<T = void>(mock?: Partial<Awaited<T>> | null): jest.Mock<Promise<NoInfer<Awaited<T>>>> {
-    return jest.fn().mockResolvedValueOnce(mock)
-  }
-
-  static mockRejectedValue<T = never>(mock: BaseException | Error): jest.Mock<Promise<NoInfer<T>>> {
-    return jest.fn().mockRejectedValue(mock)
-  }
-
-  static mockRejectedValueOnce<T = never>(mock: BaseException | Error): jest.Mock<Promise<NoInfer<T>>> {
-    return jest.fn().mockRejectedValueOnce(mock)
-  }
-
-  static mockReturnValue<T = void>(mock?: Partial<T> | null): jest.Mock<NoInfer<T>> {
-    return jest.fn().mockReturnValue(mock)
-  }
-
-  static mockImplementation<R = void, A extends unknown[] = []>(mock?: (...args: A) => R): jest.Mock<R, A> {
-    return jest.fn(mock)
-  }
-
-  static mockResolvedImplementation<R = void, A extends unknown[] = []>(
-    mock?: (...args: A) => R | Promise<R>
-  ): jest.Mock<Promise<R>, A> {
-    return jest.fn(async (...args: A) => (await mock?.(...args)) as R)
-  }
-
-  static spyOn<T extends object, K extends MethodKeys<T>>(
-    object: T,
-    method: K
-  ): jest.SpyInstance<
-    PartialReturn<ReturnType<Extract<Required<T>[K], MockAnyFunction>>>,
-    Parameters<Extract<Required<T>[K], MockAnyFunction>>
-  > {
-    return jest.spyOn(object, method as never) as never
-  }
-
-  static clearMocks(): void {
-    jest.clearAllMocks()
-  }
-
   static assertionError(message: string): AssertionError {
     return new AssertionError({ message })
   }
@@ -106,10 +49,6 @@ export class TestUtils {
     throw TestUtils.assertionError(message)
   }
 
-  static restoreMocks(): void {
-    jest.restoreAllMocks()
-  }
-
   static expectZodError = async (
     callback: () => unknown,
     expected: (issues: ZodExceptionAssertionIssue[]) => void
@@ -120,7 +59,7 @@ export class TestUtils {
       const zodIssues = getZodIssues(error)
       if (!zodIssues) throw error
 
-      expected(zodIssues.map(({ message, path }) => ({ message, path: path[0] })))
+      expected(toAssertionIssues(zodIssues))
       return
     }
 
@@ -215,12 +154,10 @@ const deepContaining = (value: unknown): unknown => {
   )
 }
 
-type MockCall<T extends (...args: AnyType[]) => AnyType> = Parameters<T>
+export type MockCall<T extends (...args: AnyType[]) => AnyType> = Parameters<T>
 
-type MockAnyFunction = (...args: AnyType[]) => AnyType
+export type MockAnyFunction = (...args: AnyType[]) => AnyType
 
-type MethodKeys<T> = {
+export type MethodKeys<T> = {
   [K in keyof T]-?: NonNullable<T[K]> extends MockAnyFunction ? K : never
 }[keyof T]
-
-type PartialReturn<T> = T extends Promise<infer R> ? Promise<Partial<R>> : Partial<T>

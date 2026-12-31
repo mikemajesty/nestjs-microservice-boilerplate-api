@@ -29,7 +29,7 @@ import type { MongoRepositoryModelSessionType } from '@/utils/mongoose'
 import type { OmitProperties } from '@/utils/types'
 
 import { ApiInternalServerException, ApiUnprocessableEntityException } from '../../exception'
-import { MockInfraUtils } from '../mock'
+import { MockUtils } from '../mock'
 
 export class TestPostgresContainer {
   private static readonly POSTGRES_IMAGE = 'postgres:19.0-alpine'
@@ -348,7 +348,7 @@ export class TestRedisContainer {
   }
 
   getCache(): ICacheAdapter {
-    return new CacheRedisService({ logger: MockInfraUtils.Logger(), client: this.getStartedClient() })
+    return new CacheRedisService({ logger: MockUtils.Infra.Logger(), client: this.getStartedClient() })
   }
 
   async close(): Promise<void> {

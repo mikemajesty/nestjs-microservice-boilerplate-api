@@ -59,4 +59,20 @@ const logger = new LoggerService()
     })
   ]
 })
+/**
+ * Registers the primary Postgres connection.
+ *
+ * This module is ALREADY imported by `InfraModule`. Do not import it anywhere else.
+ *
+ * Although it is not explicitly marked with `@Global()`, the connection is
+ * available to the whole application: internally, `TypeOrmModule.forRootAsync`
+ * imports the library's `TypeOrmCoreModule`, which is `@Global()`.
+ *
+ * Feature modules can therefore inject the `DataSource` directly, or use
+ * `TypeOrmModule.forFeature` with the connection name to get repositories.
+ *
+ * Importing this file elsewhere can also cause a "data source is already
+ * registered" warning in E2E tests, because `forRootAsync` registers the
+ * connection name as soon as the file is loaded.
+ */
 export class PostgresDatabasePrimaryModule {}

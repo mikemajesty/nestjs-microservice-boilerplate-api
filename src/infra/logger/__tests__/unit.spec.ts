@@ -5,7 +5,7 @@
  */
 
 import { RequestContextStore } from '@/utils/request/context'
-import { MockPinoHttp } from '@/utils/test'
+import { MockPinoHttp, MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import type { ILoggerAdapter } from '../adapter'
@@ -16,7 +16,7 @@ describe(LoggerService.name, () => {
     const logger: ILoggerAdapter = new LoggerService()
     logger.logger = MockPinoHttp()
 
-    logger.info = TestUtils.mockReturnValue()
+    logger.info = MockUtils.mockReturnValue()
     await Promise.all(
       ['trace-a', 'trace-b'].map((traceid) =>
         RequestContextStore.runWithCorrelationId(traceid, async () => {

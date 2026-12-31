@@ -2,7 +2,8 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/timeout-budget.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
-import { TestUtils } from '@/utils/test/utils'
+
+import { MockUtils } from '@/utils/test'
 
 import { Deadline } from '../deadline'
 import { TimeoutBudget } from '../timeout-budget'
@@ -11,11 +12,7 @@ describe(TimeoutBudget.name, () => {
   const now = 1_000_000
 
   beforeEach(() => {
-    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
-  })
-
-  afterEach(() => {
-    TestUtils.restoreMocks()
+    MockUtils.spyOn(Date, 'now').mockReturnValue(now)
   })
 
   describe('getDependencyTimeoutMs', () => {

@@ -23,7 +23,7 @@ export type TracingType = {
   finish: () => void
 }
 
-export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'> & { sid: string }
+export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id' | `roles`> & { sid: string }
 
 export interface ApiRequest {
   readonly body: unknown

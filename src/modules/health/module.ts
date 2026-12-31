@@ -12,7 +12,6 @@ import { ICacheAdapter } from '@/infra/cache'
 import { CacheMemoryService } from '@/infra/cache/memory/service'
 import { CacheRedisModule } from '@/infra/cache/redis'
 import { MongoConnectionName, PostgresConnectionName } from '@/infra/database'
-import { PostgresDatabasePrimaryModule } from '@/infra/database/postgres'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { ISecretsAdapter, SecretsModule } from '@/infra/secrets'
 
@@ -21,7 +20,7 @@ import { IHealthAdapter, IHealthCacheAdapter } from './interfaces'
 import { HealthService } from './service'
 
 @Module({
-  imports: [LoggerModule, PostgresDatabasePrimaryModule, CacheRedisModule, SecretsModule],
+  imports: [LoggerModule, CacheRedisModule, SecretsModule],
   controllers: [HealthController, RootHealthController],
   providers: [
     {
