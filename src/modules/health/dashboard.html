@@ -89,6 +89,14 @@
       select:hover {
         border-color: #333;
       }
+      input {
+        background: var(--card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 10px;
+        font: inherit;
+      }
       .grid {
         display: grid;
         gap: 12px;
@@ -351,6 +359,7 @@
           <span class="sub" id="version"></span>
         </h1>
         <div class="controls">
+          <input id="token" type="password" placeholder="Bearer token" autocomplete="off" aria-label="Bearer token" />
           <span id="updated">—</span>
           <select id="interval" aria-label="Refresh interval">
             <option value="2000">2s</option>
@@ -450,6 +459,10 @@
             <dd id="pg-active">—</dd>
             <dt>Free slots (server)</dt>
             <dd id="pg-free">—</dd>
+            <dt>Pool in use / max (this pod)</dt>
+            <dd id="pg-pool">—</dd>
+            <dt>Waiting for pool (this pod)</dt>
+            <dd id="pg-waiting">—</dd>
             <dt>Database size</dt>
             <dd id="pg-size">—</dd>
           </dl>
@@ -553,6 +566,7 @@
               <dd id="cpu-l15">—</dd>
             </dl>
             <div class="cores" id="cpu-cores"></div>
+            <svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none"><polyline id="spark-cpu" /></svg>
           </div>
           <p class="hint">Load and cores are host-wide (all processes on the machine).</p>
         </article>
@@ -582,7 +596,7 @@
 
         const TIMEOUT_MS = 8000
         const HISTORY = 60
-        const history = { old: [], el: [] }
+        const history = { old: [], el: [], cpu: [] }
         let timer = null
         let inFlight = false
 
@@ -664,12 +678,22 @@
           node.setAttribute('points', points)
         }
 
-        const fetchProbe = async (path) => {
+        const TOKEN_KEY = 'health:token'
+        $('token').value = sessionStorage.getItem(TOKEN_KEY) ?? ''
+
+        const authHeaders = () => {
+          const token = $('token')
+            .value.trim()
+            .replace(/^Bearer\s+/i, '')
+          return token ? { Authorization: `Bearer ${token}` } : {}
+        }
+
+        const fetchProbe = async (path, headers = {}) => {
           const controller = new AbortController()
           const abort = setTimeout(() => controller.abort(), TIMEOUT_MS)
           const started = performance.now()
           try {
-            const res = await fetch(path, { cache: 'no-store', signal: controller.signal })
+            const res = await fetch(path, { cache: 'no-store', signal: controller.signal, headers })
             const ms = performance.now() - started
             const body = await res.json().catch(() => null)
             return { ok: res.ok, code: res.status, ms, body }
@@ -734,6 +758,9 @@
           setText($('pg-conn'), pc ? `${pc.current} open` : '—')
           setText($('pg-active'), pc?.active)
           setText($('pg-free'), pc?.available)
+          const pp = m.postgres?.pool
+          setText($('pg-pool'), pp ? `${pp.inUse} / ${pp.max}` : '—')
+          setText($('pg-waiting'), pp?.waiting)
           const bytes = Number(m.postgres?.databaseSizeBytes)
           setText($('pg-size'), Number.isFinite(bytes) && bytes > 0 ? fmtMb(bytes / 1024 / 1024) : '—')
 
@@ -870,6 +897,8 @@
             const pct = document.createElement('small')
             pct.textContent = '%'
             cpuNode.append(pct)
+            pushHistory(history.cpu, cpuPct)
+            drawSpark($('spark-cpu'), history.cpu)
           } else {
             cpuNode.textContent = '—'
           }
@@ -941,7 +970,7 @@
               fetchProbe('/health/live'),
               fetchProbe('/health/startup'),
               fetchProbe('/health/ready'),
-              fetchProbe('/health/metrics')
+              fetchProbe('/health/metrics', authHeaders())
             ])
 
             renderProbe('live', live, typeof live.body?.uptime === 'number' ? fmtUptime(live.body.uptime) : '—')
@@ -964,6 +993,10 @@
 
             if ([live, startup, ready].every((r) => r.code === null)) {
               showBanner('Could not reach the API. Retrying on the next refresh.')
+            } else if (metrics.code === 401) {
+              showBanner('Provide a valid Bearer token (missing or expired) to view the metrics.')
+            } else if (metrics.code === 403) {
+              showBanner('The token does not have the health:metrics permission.')
             } else if (!m) {
               showBanner(`/health/metrics failed (${metrics.code ?? 'no response'}). Showing probe data only.`)
             } else {
@@ -985,6 +1018,10 @@
           }
         }
 
+        $('token').addEventListener('change', () => {
+          sessionStorage.setItem(TOKEN_KEY, $('token').value)
+          refresh()
+        })
         $('refresh').addEventListener('click', refresh)
         $('interval').addEventListener('change', schedule)
         document.addEventListener('visibilitychange', () => {

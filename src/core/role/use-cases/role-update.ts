@@ -3,31 +3,40 @@
  */
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { RoleEntity, RoleEntitySchema, RoleExistsException, RoleNotFoundException } from './../entity/role'
 
-export const RoleUpdateSchema = RoleEntitySchema.pick({
+export const RoleUpdateSchema = RoleEntitySchema.pick({ name: true }).partial()
+
+export const RoleUpdateParamsSchema = RoleEntitySchema.pick({
   id: true
-}).and(RoleEntitySchema.pick({ name: true }).partial())
+}).required()
 
+export type RoleUpdateUsecaseArgs = {
+  readonly repository: IRoleRepository
+  readonly logger: ILoggerAdapter
+}
+
+@WithErrorOperation()
 export class RoleUpdateUsecase implements IUsecase {
-  constructor(
-    private readonly roleRepository: IRoleRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: RoleUpdateUsecaseArgs
 
-  @ValidateSchema(RoleUpdateSchema)
-  async execute(input: RoleUpdateInput): Promise<RoleUpdateOutput> {
-    const role = await this.roleRepository.findById(input.id)
+  constructor(args: RoleUpdateUsecaseArgs) {
+    this.args = args
+  }
+
+  @ValidateSchema(RoleUpdateSchema, RoleUpdateParamsSchema)
+  async execute(input: RoleUpdateInput, params: RoleUpdateParamsInput): Promise<RoleUpdateOutput> {
+    const role = await this.args.repository.findById(params.id)
 
     if (!role) {
-      throw new RoleNotFoundException({ identifier: input.id })
+      throw new RoleNotFoundException({ identifier: params.id })
     }
 
-    const roleExists = await this.roleRepository.existsOnUpdate({ name: input.name }, input.id)
+    const roleExists = await this.args.repository.existsOnUpdate({ name: input.name }, params.id)
 
     if (roleExists) {
       throw new RoleExistsException({ identifier: input.name })
@@ -35,15 +44,17 @@ export class RoleUpdateUsecase implements IUsecase {
 
     role.merge(input)
 
-    await this.roleRepository.create(role.toData())
+    await this.args.repository.create(role.toData())
 
-    this.loggerService.info({ message: 'role updated.', metadata: { roles: input } })
+    this.args.logger.info({ message: 'role updated.', metadata: { roles: input } })
 
-    const updated = await this.roleRepository.findById(role.id)
+    const updated = await this.args.repository.findById(role.id)
 
     return updated!.toData()
   }
 }
 
 export type RoleUpdateInput = InferSchema<typeof RoleUpdateSchema>
+export type RoleUpdateParamsInput = InferSchema<typeof RoleUpdateParamsSchema>
+
 export type RoleUpdateOutput = RoleEntity

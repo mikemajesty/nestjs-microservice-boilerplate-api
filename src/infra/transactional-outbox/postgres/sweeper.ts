@@ -6,20 +6,19 @@ import type {
   TransactionalOutboxPostgresModel,
   TransactionalOutboxPostgresModelRepository
 } from '@/infra/database/postgres/schemas/transactional-outbox'
-import { TransactionalOutboxSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
-import type { ILoggerAdapter } from '@/infra/logger'
-import { TypeORMRepository } from '@/infra/repository/postgres/repository'
-import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
+import { TransactionalOutboxPostgresSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
+import { PostgresRepository } from '@/infra/repository/postgres/repository'
 import { WithErrorOperation } from '@/utils/decorators'
+import { OmitProperties } from '@/utils/types'
 
 import type { ITransactionalOutboxSweeperAdapter } from '../adapter'
 import { TransactionalOutboxEntity, TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from '../entity'
-import type { OutboxSweptEvent, TransactionalOutboxSweeperConfig } from '../types'
+import type { OutboxSweptEvent, TransactionalOutboxSweeperRepositoryArgs } from '../types'
 import { TransactionalOutboxSweeperConfigSchema, TransactionOutboxLifecycleEventEnum } from '../types'
 import { TransactionalOutboxUtils } from '../utils'
 
 /** Constant table name inserted as raw SQL by the `sql` tag (never user input). */
-const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
+const TABLE = () => TransactionalOutboxPostgresSchema.TABLE_NAME
 
 /**
  * Terminalizes events that reached `maxAttempts` but remained in
@@ -27,28 +26,28 @@ const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
  */
 @WithErrorOperation()
 export class TransactionalOutboxPostgresSweeperRepository
-  extends TypeORMRepository<TransactionalOutboxPostgresModel, TransactionalOutboxEntity>
+  extends PostgresRepository<TransactionalOutboxPostgresModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxSweeperAdapter
 {
+  private readonly args: OmitProperties<
+    TransactionalOutboxSweeperRepositoryArgs<TransactionalOutboxPostgresModelRepository>,
+    `config`
+  >
   readonly batchSize: number
 
   private readonly maxAttempts: number
 
-  constructor(
-    private readonly event: IInProcessEventEmitterAdapter,
-    readonly repository: TransactionalOutboxPostgresModelRepository,
-    private readonly logger: ILoggerAdapter,
-    config: TransactionalOutboxSweeperConfig
-  ) {
-    super(repository, TransactionalOutboxEntity)
+  constructor(args: TransactionalOutboxSweeperRepositoryArgs<TransactionalOutboxPostgresModelRepository>) {
+    super({ repository: args.repository, entity: TransactionalOutboxEntity })
 
-    const { maxAttempts, batchSize } = TransactionalOutboxSweeperConfigSchema.parse(config)
+    const { maxAttempts, batchSize } = TransactionalOutboxSweeperConfigSchema.parse(args.config)
     this.maxAttempts = maxAttempts
     this.batchSize = batchSize
+    this.args = args
   }
 
   async sweepExhausted(): Promise<OutboxSweptEvent[]> {
-    const [rows] = await this.repository.sql<[OutboxSweptEvent[], number]>`
+    const [rows] = await this.args.repository.sql<[OutboxSweptEvent[], number]>`
       WITH to_sweep AS (
         SELECT t.id
         FROM ${TABLE} t
@@ -72,7 +71,7 @@ export class TransactionalOutboxPostgresSweeperRepository
     `
 
     for (const row of rows) {
-      TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+      TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
         type: TransactionOutboxLifecycleEventEnum.EXHAUSTED,
         outboxId: row.outboxId,
         eventId: row.eventId,

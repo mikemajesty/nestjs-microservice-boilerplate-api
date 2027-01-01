@@ -2,8 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/schema.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import { DynamicModule } from '@nestjs/common'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { getRepositoryToken } from '@nestjs/typeorm'
 import {
   BaseEntity,
   Column,
@@ -16,15 +15,15 @@ import {
 } from 'typeorm'
 
 import { UserPasswordEntity } from '@/core/user/entity/user-password'
-import { AnyFunction, IPostgresSchema } from '@/utils/types'
+import { AnyFunction } from '@/utils/types'
 
-import { PostgresConnectionName } from '../../types'
+import { IPostgresSchema, PostgresConnectionName } from '../../types'
 
 @Entity({ name: 'users_password' })
 @Index('idx_users_password_not_deleted', ['id'], {
   where: '"deleted_at" IS NULL'
 })
-export class UserPasswordSchema extends BaseEntity implements IPostgresSchema {
+export class UserPasswordPostgresSchema extends BaseEntity implements IPostgresSchema {
   @Column({ type: 'uuid', primary: true })
   id!: string
 
@@ -41,13 +40,11 @@ export class UserPasswordSchema extends BaseEntity implements IPostgresSchema {
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(UserPasswordSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(UserPasswordPostgresSchema, this.connectionName)
   }
+
+  connectionName = PostgresConnectionName.PRIMARY
 }
 
-export type UserPasswordPostgresModel = UserPasswordSchema & UserPasswordEntity
+export type UserPasswordPostgresModel = UserPasswordPostgresSchema & UserPasswordEntity
 export type UserPasswordPostgresModelRepository = Repository<UserPasswordPostgresModel>
-export const TypeOrmUserPasswordModule: DynamicModule = TypeOrmModule.forFeature(
-  [UserPasswordSchema],
-  PostgresConnectionName.PRIMARY
-)

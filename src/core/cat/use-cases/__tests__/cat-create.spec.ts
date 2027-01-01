@@ -7,12 +7,12 @@ import type { CreatedModel } from '@/infra/repository'
 import { ICatCreate } from '@/modules/cat/interfaces'
 import { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
 import type { CatCreateInput } from '../cat-create'
-import { CatCreateUsecase } from '../cat-create'
+import { CatCreateSchema, CatCreateUsecase } from '../cat-create'
 
 describe(CatCreateUsecase.name, () => {
   let usecase: ICatCreate
@@ -22,11 +22,11 @@ describe(CatCreateUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(ICatRepository),
+        MockUtils.mockProvider(ICatRepository),
         {
           provide: ICatCreate,
-          useFactory: (catRepository: ICatRepository) => {
-            return new CatCreateUsecase(catRepository)
+          useFactory: (repository: ICatRepository) => {
+            return new CatCreateUsecase({ repository })
           },
           inject: [ICatRepository]
         }
@@ -41,20 +41,7 @@ describe(CatCreateUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as CatCreateInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<CatCreateInput>('name')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<CatCreateInput>('breed')
-          },
-          {
-            message: 'Invalid input: expected number, received undefined',
-            path: TestUtils.nameOf<CatCreateInput>('age')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(CatCreateSchema)
       }
     )
   })
@@ -62,13 +49,13 @@ describe(CatCreateUsecase.name, () => {
   const input = Schema.mock(CatEntitySchema).generate({ factory: (data) => new CatEntity(data) })
 
   test('when cat created successfully, should expect a cat created', async () => {
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>(input)
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>(input)
 
     await expect(usecase.execute(input)).resolves.toEqual(input)
   })
 
   test('when transaction throw an error, should expect an error', async () => {
-    repository.create = TestUtils.mockRejectedValue(new ApiInternalServerException())
+    repository.create = MockUtils.mockRejectedValue(new ApiInternalServerException())
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiInternalServerException)
   })

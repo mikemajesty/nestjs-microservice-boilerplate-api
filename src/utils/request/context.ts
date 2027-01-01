@@ -3,6 +3,8 @@
  */
 import { AsyncContext } from '../async-context'
 
+export const CORRELATION_ID_HEADER = 'x-correlation-id'
+
 export class RequestContextStore {
   private static readonly storage = new AsyncContext<RequestContext>()
 
@@ -13,7 +15,7 @@ export class RequestContextStore {
   }
 
   /**
-   * Runs a background task (for example, a NestJS cron handler) with its own traceId.
+   * Runs a background task with a correlation ID. This does not create an OpenTelemetry trace or span.
    * AsyncLocalStorage keeps concurrent task executions isolated. This does not acquire a
    * distributed lock or prevent duplicate executions; use a lock separately when needed.
    */
@@ -22,16 +24,7 @@ export class RequestContextStore {
   }
 
   static getCurrent(): RequestContext {
-    return (
-      RequestContextStore.storage.getCurrent() ??
-      ({
-        correlationId: null,
-        authorization: undefined,
-        requestId: undefined,
-        spanId: undefined,
-        traceId: undefined
-      } as RequestContext)
-    )
+    return RequestContextStore.storage.getCurrent() ?? ({} as RequestContext)
   }
 }
 

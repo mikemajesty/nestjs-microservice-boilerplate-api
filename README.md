@@ -45,10 +45,10 @@ For infrastructure setup and deployment instructions, see the
 - [The Pragmatic Principle](#the-pragmatic-principle)
 - [Architecture Comparison](#architecture-comparison)
 - [Design Decisions](#design-decisions)
-- [Interface Naming Taxonomy](#interface-naming-taxonomy)
+- [Contract Naming Taxonomy](#contract-naming-taxonomy)
 - [What to Avoid in Core](#what-to-avoid-in-core)
 - [Entities, Sub-entities, and Value Objects](#entities-sub-entities-and-value-objects)
-- [Layer Communication Rules](#layer-communication-rules)
+- [Layer Boundaries and Collaboration](#layer-boundaries-and-collaboration)
 - [Project Structure](#project-structure)
 - [Quick Start](#quick-start)
 - [User Flow](#user-flow)
@@ -62,13 +62,13 @@ For infrastructure setup and deployment instructions, see the
 
 ## Architecture Overview
 
-This project combines ideas from Clean Architecture, Onion Architecture, Domain-Driven Design (DDD), and Hexagonal Architecture without strictly following any of them. It aims to be **powerful enough for enterprise applications, yet simple enough for any developer to understand and maintain**.
+This project borrows ideas from Clean Architecture, Onion Architecture, Domain-Driven Design (DDD), and Hexagonal Architecture without implementing any one of them strictly. Its organization is pragmatic: contracts, use cases, and implementations are separated, but the folder layout does not enforce a textbook dependency rule.
 
 ### The Core Philosophy
 
-The architecture is built around one fundamental principle: **protect your business logic**. Your domain rules should never depend on frameworks, databases, or external services. If you decide to switch from PostgreSQL to MongoDB, or from Redis to Memcached, your core business logic remains untouched.
+The architecture is built around one fundamental principle: **protect your business logic**. Core code should depend on contracts rather than concrete database or service implementations. Some shared contracts currently live under `infra/`, so the project does not enforce strict inward-only imports by folder.
 
-![Architecture Diagram](OnionGraph.jpg)
+![Architecture Diagram](.img/OnionGraph.jpg)
 
 ---
 
@@ -86,7 +86,7 @@ Where the classical patterns do not pay for their cost, this project makes its o
 
 | Decision                   | Classical pattern says                                      | This project does                                                                                        | Why                                                                                                 |
 | -------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Where "Adapter" lives      | On the implementation class                                 | On the contract (interface)                                                                              | The class has no identity without the contract                                                      |
+| Where "Adapter" lives      | On the implementation class                                 | On the contract                                                                                           | The class has no identity without the contract                                                      |
 | Validation location        | Controller / Validator layer                                | Use Case (via `@ValidateSchema`)                                                                         | Validation is business logic; must be unit-testable                                                 |
 | Service layer              | Domain Service + Application Service                        | Unified in `UseCase`                                                                                     | The split adds boilerplate without benefit here                                                     |
 | Value Objects              | Separate classes in `value-objects/`, even without behavior | Live in `entity/{domain}-{subdomain}.ts`, extend `BaseValueObject`, **only when the value has behavior** | The Zod schema already covers validation; the base class and the `ValueObject` suffix mark the role |
@@ -145,7 +145,7 @@ The patterns are guides, not mandates.
 | Use Cases validating transport in Controller        | > 20% of Use Cases  | Revisit whether validation should leave the Use Case |
 | Sub-entities with their own repository              | > 10% of domains    | Introduce a Unit of Work pattern                     |
 | `any` with `eslint-disable`                         | > 5 occurrences     | Revisit typing or create a wrapper                   |
-| `I*Adapter` interfaces with a single implementation | > 6 months          | Evaluate whether the contract is premature           |
+| `I*Adapter` contracts with a single implementation | > 6 months          | Evaluate whether the contract is premature           |
 | External libraries in Core                          | > 1 (currently Zod) | Require an ADR for each addition                     |
 | Same helper function around a schema field          | > 2 Use Cases       | Move the behavior into a Value Object                |
 
@@ -159,12 +159,16 @@ The patterns are guides, not mandates.
 
 Clean Architecture organizes code into concentric circles where dependencies point inward. The innermost circle contains business rules, and outer circles contain implementation details.
 
-**How we implement it:**
+**How this project borrows from it:**
 
-- **Entities** live in `src/core/*/entity` — pure business objects
+- **Entities** live in `src/core/*/entity` and use shared schema/domain utilities; they are not an isolated framework-free package.
 - **Use Cases** live in `src/core/*/use-cases` — application-specific business rules
-- **Interfaces** live in `src/core/*/repository` — contracts for external dependencies
-- **Frameworks** live in `src/modules` and `src/infra` — NestJS controllers and database implementations
+- **Domain repository contracts** live in `src/core/*/repository`; the shared generic `IRepository` contract lives under `src/infra/repository`
+- **NestJS and concrete infrastructure** are primarily composed in `src/modules`, `src/middlewares`, `src/main.ts`, and `src/infra`
+
+Core avoids concrete database and service implementations, but some contracts
+and shared exceptions are framework-coupled. This is not strict Clean
+Architecture dependency isolation.
 
 **What we simplified:**
 
@@ -177,8 +181,8 @@ Clean Architecture organizes code into concentric circles where dependencies poi
 
 **How we implement it:**
 
-- **The `core/` folder is the Application Core.** The name comes from Palermo: it holds the domain model and the contracts, and nothing in it depends on the outside.
-- **Repository interfaces live in the core, implementations live at the edge.** `core/*/repository` declares the contracts; `modules/` and `infra/` implement them. This is the central point of Onion: only the interface belongs to the core, because saving objects involves a database.
+- **The `core/` folder holds the domain model and use cases.** Some shared contracts used by Core live under `infra/`, so the folder structure is not a strict Onion dependency boundary.
+- **Domain repository contracts live in `core/`; implementations live at the edge.** The shared generic `IRepository` and several service contracts currently live under `infra/`.
 - **The database is external.** The application uses a database through an implementation of a core contract; it is not built around it.
 
 **What we simplified:**
@@ -192,9 +196,9 @@ DDD focuses on modeling your business domain. It introduces concepts like Entiti
 **How we implement it:**
 
 - **Entities**: Objects with identity that persist over time (`UserEntity`, `RoleEntity`)
-- **Repository Pattern**: Abstract interfaces defining data access contracts
+- **Repository Pattern**: Abstract-class contracts defining data access
 - **Use Cases**: Encapsulate business operations (similar to Application Services in DDD)
-- **Bounded Contexts**: Each module represents a bounded context
+- **Domain grouping**: Features are grouped under domain folders and Nest modules. This organization does not by itself define or enforce DDD bounded contexts.
 
 **What we simplified:**
 
@@ -218,7 +222,7 @@ This simplification reduces boilerplate and cognitive overhead, while still main
 
 ### Hexagonal Architecture (Ports and Adapters)
 
-Hexagonal Architecture separates the application from external concerns through Ports (interfaces) and Adapters (implementations).
+Hexagonal Architecture separates the application from external concerns through Ports (contracts) and Adapters (implementations).
 
 **How we implement it:**
 
@@ -233,7 +237,7 @@ Hexagonal Architecture separates the application from external concerns through 
 │         ▼                ▼                    ▼              │
 │  ┌─────────────────────────────────────────────────────────┐ │
 │  │                      PORTS                              │ │
-│  │            (core/*/repository interfaces)               │ │
+│  │       (contracts; domain repositories in core/)         │ │
 │  └─────────────────────────┬───────────────────────────────┘ │
 │                            │                                 │
 │                            ▼                                 │
@@ -245,7 +249,7 @@ Hexagonal Architecture separates the application from external concerns through 
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**Ports (Interfaces):**
+**Contracts used as ports:**
 
 - `ICatRepository` — defines what operations are available
 - `IHttpAdapter` — defines HTTP client contract
@@ -307,13 +311,13 @@ This project inverts the perspective: **the point of adaptation is the contract 
 
 | Aspect                         | Classical Hexagonal                           | This Project                                           |
 | ------------------------------ | --------------------------------------------- | ------------------------------------------------------ |
-| Where the name "Adapter" lives | On the concrete class                         | On the contract (interface)                            |
+| Where the name "Adapter" lives | On the concrete class                         | On the contract                                      |
 | What "Adapter" describes       | The class that adapts                         | The point of adaptation                                |
 | Implementation naming          | `PostgresUserRepository`, `RedisCacheService` | `HttpService`, `RedisService` (technology-descriptive) |
-| Signal to new developers       | "This class is an adapter"                    | "This interface is a plug point"                       |
+| Signal to new developers       | "This class is an adapter"                    | "This contract is a plug point"                        |
 | Consistency with DDD           | Port/Adapter split                            | Adapter = infra plug; Repository = domain contract     |
 
-**Important:** This rescope applies **only to infrastructure contracts** (`I*Adapter`). Domain contracts (`I*Repository`) and application contracts (`I*Usecase`) follow their own naming semantics. See [Interface Naming Taxonomy](#interface-naming-taxonomy) for the full rule.
+**Important:** This rescope applies **only to infrastructure contracts** (`I*Adapter`). Domain contracts (`I*Repository`) and application contracts (`I*Usecase`) follow their own naming semantics. See [Contract Naming Taxonomy](#contract-naming-taxonomy) for the full rule.
 
 ---
 
@@ -325,16 +329,16 @@ This project inverts the perspective: **the point of adaptation is the contract 
 
 ### Why We Call Interfaces "Adapters"
 
-You may notice that some interfaces in this project use the word "Adapter" (e.g., `IHttpAdapter`, `ICacheAdapter`). This is a **deliberate rescope** of the term, not an inversion of classical Hexagonal Architecture.
+You may notice that some contracts in this project use the word "Adapter" (e.g., `IHttpAdapter`, `ICacheAdapter`). These are abstract classes used as DI tokens. This is a **deliberate rescope** of the term, not an inversion of classical Hexagonal Architecture.
 
 **The key distinction:**
 
 - In classical Hexagonal, the **Adapter is the concrete class** that adapts to a Port.
-- In this project, the **Adapter is the contract (interface)** — the point where implementations adapt.
+- In this project, the **Adapter is the contract** — the point where implementations plug in.
 
 **Why?**
 
-An implementation without an interface is just a class. It has no architectural identity. The implementation exists _in relation to_ the contract, not the other way around. So the name "Adapter" belongs on the boundary — the place where adaptation happens — not on the class that happens to implement it today.
+An implementation without its contract is just a class. It has no architectural identity. The implementation exists _in relation to_ the contract, not the other way around. So the name "Adapter" belongs on the boundary — the place where adaptation happens — not on the class that happens to implement it today.
 
 ```typescript
 // Classical Hexagonal naming
@@ -365,13 +369,13 @@ The word "Adapter" is a concrete noun in English — it reads as "a thing that a
 2. It is **consistent** — every infra contract follows `I*Adapter`
 3. It **signals pluggability** more strongly than `I*Client` or `I*Service` would
 
-**The rule that makes this falsifiable:** see [Interface Naming Taxonomy](#interface-naming-taxonomy). If a contract does not fit one of the three categories, it does not get a suffix from this taxonomy.
+**The rule that makes this falsifiable:** see [Contract Naming Taxonomy](#contract-naming-taxonomy). If a contract does not fit one of the three categories, it does not get a suffix from this taxonomy.
 
 ---
 
 ### Why We Use Abstract Classes Instead of Interfaces
 
-You may notice that repository contracts use `abstract class` instead of TypeScript `interface`:
+Repository, infrastructure-adapter, and operation contracts use `abstract class` when Nest needs the contract itself as a runtime DI token. `IUsecase`, the common use-case shape, is a TypeScript `interface`:
 
 ```typescript
 // What we use
@@ -385,26 +389,33 @@ export interface ICatRepository extends IRepository<CatEntity> {
 }
 ```
 
-**Why?** This is a **NestJS/Node.js limitation**.
+**Why?** NestJS dependency injection needs a runtime token. An abstract class is one option: it exists at runtime and can be used as the provider token. This is a project choice, not a NestJS limitation; symbol, string, and other class tokens are also possible.
 
-TypeScript interfaces are erased at runtime — they don't exist in the compiled JavaScript. NestJS dependency injection relies on runtime tokens to resolve providers. If we used interfaces, we would need to pass a string token:
+TypeScript interfaces are erased at runtime, so an interface by itself cannot be the DI token. It can still be paired with a separate runtime token, such as a symbol, and `@Inject`. This project uses abstract classes where it wants the type contract and runtime token to be the same value:
 
 ```typescript
-// ❌ With interface — requires string token
+// Interface plus a separate symbol token
+const CAT_REPOSITORY = Symbol('CAT_REPOSITORY')
+
 @Module({
   providers: [
     {
-      provide: 'ICatRepository',  // String token (error-prone, no type safety)
+      provide: CAT_REPOSITORY,
       useClass: CatRepository,
     },
   ],
 })
+class CatModule {}
 
-// ✅ With abstract class — class itself is the token
+class CatUsecase {
+  constructor(@Inject(CAT_REPOSITORY) private readonly repository: ICatRepository) {}
+}
+
+// Abstract class — the class itself is the token
 @Module({
   providers: [
     {
-      provide: ICatRepository,    // Class reference (type-safe, refactorable)
+      provide: ICatRepository,
       useClass: CatRepository,
     },
   ],
@@ -413,12 +424,12 @@ TypeScript interfaces are erased at runtime — they don't exist in the compiled
 
 **Benefits of abstract classes:**
 
-1. **Type safety** — No magic strings, refactoring tools work correctly
+1. **Type safety** — The contract is used directly as the token, avoiding duplicated string tokens
 2. **Runtime existence** — The class exists in compiled JavaScript
-3. **Same behavior** — Acts as a contract just like an interface
+3. **Contract behavior** — Can declare required methods like an interface
 4. **Better DX** — IDE autocomplete and "Go to Definition" work properly
 
-**The trade-off:** Abstract classes can have implementation details (which interfaces cannot). We simply don't use that feature — our abstract classes are pure contracts.
+**The trade-off:** Abstract classes can contain implementation details. In this project they are used as contracts, not as shared implementations.
 
 ---
 
@@ -462,7 +473,9 @@ This is a fundamental difference from many Clean Architecture implementations.
 Controller → Validates Input → Use Case → Business Logic
 ```
 
-In traditional Clean Architecture, input validation happens in the Controller or a dedicated Validation layer before reaching the Use Case. The Use Case assumes it receives valid data.
+Some Clean Architecture implementations validate at the Controller or an
+input-boundary layer before reaching the Use Case. Clean Architecture itself
+does not prescribe one universal validation location.
 
 **Our approach:**
 
@@ -479,12 +492,16 @@ A naive implementation would call `schema.parse()` directly inside `execute()`:
 ```typescript
 // ❌ WRONG - Inline validation pollutes the Use Case body
 export class CatCreateUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatCreateUsecaseArgs
+
+  constructor(args: CatCreateUsecaseArgs) {
+    this.args = args
+  }
 
   async execute(input: CatCreateInput): Promise<CatCreateOutput> {
     const validated = CatCreateSchema.parse(input) // ← mechanical noise
     const entity = new CatEntity({ id: UUIDUtils.v4(), ...validated })
-    return await this.catRepository.create(entity.toData())
+    return await this.args.repository.create(entity.toData())
   }
 }
 ```
@@ -496,18 +513,27 @@ This works, but it mixes **declaration** (what is valid) with **mechanics** (how
 ```typescript
 // ✅ CORRECT - Validation is declared, not implemented inline
 export class CatCreateUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatCreateUsecaseArgs
+
+  constructor(args: CatCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatCreateSchema)
-  async execute(input: CatCreateInput, { tracing, user }: ApiTracingInput): Promise<CatCreateOutput> {
+  async execute(input: CatCreateInput): Promise<CatCreateOutput> {
     const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
-
-    const created = await this.catRepository.create(entity.toData())
-
-    tracing.logEvent('cat-created', { action: 'created', by: user.id, entity: created.id })
-
-    return created
+    return await this.args.repository.create(entity.toData())
   }
+}
+```
+
+For an update with separate body and route-parameter rules, pass a schema and
+input type for each argument:
+
+```typescript
+@ValidateSchema(RoleUpdateSchema, RoleUpdateParamsSchema)
+async execute(input: RoleUpdateInput, params: RoleUpdateParamsInput): Promise<RoleUpdateOutput> {
+  // input is the body; params contains the separately validated route ID.
 }
 ```
 
@@ -515,12 +541,10 @@ export class CatCreateUsecase implements IUsecase {
 
 1. **Validates** each argument against its Zod schema (supports multiple schemas for multiple arguments)
 2. **Accumulates** all validation errors instead of failing on the first one
-3. **Cleans** `undefined` fields so they don't overwrite defaults downstream
-4. **Throws** a `ValidationException` with structured details (path, message, context)
+3. **Removes** top-level object properties whose parsed value is `undefined`
+4. **Throws** an `ApiBadRequestException` with code `VALIDATE_SCHEMA` and structured issue details
 
-**Why this is not a framework dependency:**
-
-`@ValidateSchema` is a **plain TypeScript method decorator** defined in `utils/decorators`. It wraps the method and runs the Zod schema before the original body. It does **not** depend on NestJS, Express, or any runtime framework. The Use Case remains framework-agnostic — the decorator is just a composition technique, the same way `@decorator` works in plain TypeScript.
+**Framework coupling:** `@ValidateSchema` is a project-owned method decorator, not Nest's `ValidationPipe`. It parses arguments with Zod before calling the method. On failure it throws the project's `ApiBadRequestException`, which is based on Nest's `HttpException`; this choice preserves the same API error model when use cases are invoked from different entry points.
 
 > 📖 **Full implementation and behavior:** [Validate Schema Guide](guides/decorators/validate-schema.md)
 
@@ -532,11 +556,11 @@ export class CatCreateUsecase implements IUsecase {
 
    ```typescript
    // Unit test covers validation — no e2e needed
-   it('should throw validation error for invalid breed', async () => {
-     const useCase = new CatCreateUsecase(mockRepository)
-     const input = { name: 'Tom', breed: 'invalid-breed', age: 3 }
+   it('should throw validation error for invalid input', async () => {
+     const useCase = new CatCreateUsecase({ repository: mockRepository })
+     const input = { name: '', breed: 'Siamese', age: 3 }
 
-     await expect(useCase.execute(input, mockTracing)).rejects.toThrow(ValidationException)
+     await expect(useCase.execute(input)).rejects.toThrow(ApiBadRequestException)
    })
    ```
 
@@ -615,9 +639,9 @@ async createFromInternal(input: InternalUserInput): Promise<UserCreateOutput> {
 
 ---
 
-## Interface Naming Taxonomy
+## Contract Naming Taxonomy
 
-This project uses **three categories of interface contracts**, each with its own naming convention. The suffix (or absence of one) is not cosmetic — it declares the contract's architectural role.
+This project uses **three categories of contracts**, each with its own naming convention. The suffix (or absence of one) is not cosmetic — it declares the contract's architectural role.
 
 ### The Three Categories
 
@@ -671,8 +695,8 @@ Because the generic `IUsecase` already carries the role. Every use case contract
 
 ```typescript
 // The generic contract carries the role
-export interface IUsecase<TInput = unknown, TOutput = unknown> {
-  execute(input: TInput): Promise<TOutput>
+export interface IUsecase {
+  execute(...input: unknown[]): Promise<unknown>
 }
 
 // The specific contract carries the operation
@@ -701,7 +725,9 @@ Adding `Usecase` to every specific name (`ICatCreateUsecase`) would be redundant
 
 ## What to Avoid in Core
 
-The `core/` folder is sacred — it contains your business logic and must remain **pure and independent**. Here are the key rules to follow:
+The `core/` folder contains domain and application logic. Keep it independent
+of concrete infrastructure implementations, while following the actual
+project conventions for shared schemas, exceptions, utilities, and contracts.
 
 ### Entities: Avoid Anemic Models
 
@@ -765,9 +791,9 @@ export class CatEntity {
 import { BaseEntity } from '@/utils/domain'
 
 export class CatEntity extends BaseEntity<CatEntity>() {
-  name!: Cat['name']
-  breed!: Cat['breed']
-  age!: Cat['age']
+  readonly name!: Cat['name']
+  readonly breed!: Cat['breed']
+  readonly age!: Cat['age']
 
   constructor(entity: Cat) {
     super(CatEntitySchema)
@@ -778,7 +804,7 @@ export class CatEntity extends BaseEntity<CatEntity>() {
 
 // ✅ CORRECT - Sub-entity: extends BaseEntity + ensureID(), but is not the aggregate root
 export class UserPasswordEntity extends BaseEntity<UserPasswordEntity>() {
-  hash!: UserPassword['hash']
+  readonly hash!: UserPassword['hash']
 
   constructor(entity: UserPassword) {
     super(UserPasswordEntitySchema)
@@ -868,13 +894,13 @@ constructor(value: ValueType) {
 
 ### Use Cases: Never Know Implementations
 
-A Use Case must **never, absolutely never** know about concrete implementations. It should only work with **abstractions (interfaces)**.
+A Use Case must **never, absolutely never** know about concrete implementations. It should only work with **contracts**.
 
 This is the most important rule: **the Use Case receives abstractions, never implementations**.
 
 - ✅ Entities (`core/*/entity`)
-- ✅ Repository interfaces (`core/*/repository`)
-- ✅ Adapter interfaces (`IHttpAdapter`, `ICacheAdapter`, etc.)
+- ✅ Repository contracts (`core/*/repository`)
+- ✅ Adapter contracts (`IHttpAdapter`, `ICacheAdapter`, etc.)
 - ✅ Utils and decorators (`utils/`)
 - ✅ Types and interfaces
 
@@ -882,8 +908,8 @@ This is the most important rule: **the Use Case receives abstractions, never imp
 | ---------------------------------------------------------- | ------------------------------------------------------------ |
 | `import { Controller } from '@nestjs/common'`              | No framework imports                                         |
 | `import { UserRepository } from 'modules/user/repository'` | `import { IUserRepository } from 'core/user/repository'`     |
-| `import { HttpService } from 'infra/http'`                 | `import { IHttpAdapter } from 'infra/http'` (interface only) |
-| Direct database calls (TypeORM, Mongoose)                  | Repository interface methods                                 |
+| `import { HttpService } from 'infra/http'`                 | `import { IHttpAdapter } from 'infra/http'` (contract only) |
+| Direct database calls (TypeORM, Mongoose)                  | Repository contract methods                                  |
 | `new RedisService()`                                       | Receive `ICacheAdapter` via constructor                      |
 
 **The golden rule:**
@@ -904,7 +930,7 @@ class MyUseCase implements IUsecase {
 }
 ```
 
-**Why?** The Use Case should work identically whether:
+**Why?** The Use Case should apply the same input schema whether:
 
 - Called from a REST controller, GraphQL resolver, CLI, or message queue
 - Using Redis or Memcached for cache
@@ -933,7 +959,7 @@ export class CatCreateUsecase {
 }
 
 // ✅ CORRECT - Implements IUsecase
-import { IUsecase } from '@/utils/usecase'
+import { IUsecase } from '@/utils/domain/usecase'
 
 export class CatCreateUsecase implements IUsecase {
   constructor(private readonly catRepository: ICatRepository) {}
@@ -957,7 +983,7 @@ export class CatCreateUsecase implements IUsecase {
 
 ### Repository Interfaces: Avoid Duplicating Generic Methods
 
-The repository interface should **only declare methods that don't exist** in the generic `IRepository<T>`. The generic repository already provides 20+ methods:
+The repository contract should **only declare methods that don't exist** in the generic `IRepository<T>`. The generic repository already provides 20+ methods:
 
 | ❌ Avoid                                       | ✅ Prefer                               |
 | ---------------------------------------------- | --------------------------------------- |
@@ -1034,17 +1060,21 @@ async create(@Req() { body }: ApiRequest): Promise<CatCreateOutput> {
 
 ---
 
-### Core: Avoid External Libraries
+### Core: Avoid Concrete External Dependencies
 
-The `core/` folder must remain **pure and framework-agnostic**. **Avoid** importing external libraries directly into entities or use cases — but understand this is a principle, not an absolute dogma.
+Core is not a completely isolated, framework-free package: it uses the shared
+Zod schema API and project-owned exceptions, and some service contracts it
+consumes are defined under `infra/`. The rule is narrower: avoid coupling
+entities and use cases to **concrete vendor implementations** such as Axios,
+TypeORM, Mongoose, or Redis clients.
 
 | ❌ Avoid in Core                       | ✅ Prefer                                |
 | -------------------------------------- | ---------------------------------------- |
-| `import axios from 'axios'`            | Use `IHttpAdapter` interface             |
-| `import { Repository } from 'typeorm'` | Use `IRepository<T>` interface           |
+| `import axios from 'axios'`            | Use the `IHttpAdapter` contract          |
+| `import { Repository } from 'typeorm'` | Use the `IRepository<T>` contract         |
 | `import moment from 'moment'`          | Use `utils/date` or native Date          |
 | `import _ from 'lodash'`               | Use `utils/collection` or native methods |
-| `import Redis from 'ioredis'`          | Use `ICacheAdapter` interface            |
+| `import Redis from 'ioredis'`          | Use the `ICacheAdapter` contract         |
 
 **Why?**
 
@@ -1065,65 +1095,43 @@ export class GetExternalDataUseCase {
   }
 }
 
-// ✅ CORRECT - Use abstraction
+// ✅ CORRECT - Use the project contract
 import { IHttpAdapter } from '@/infra/http/adapter'
-import { IUsecase } from '@/utils/usecase'
+import { IUsecase } from '@/utils/domain/usecase'
 
 export class GetExternalDataUseCase implements IUsecase {
-  constructor(private readonly http: IHttpAdapter) {}
+  private readonly args: { readonly http: IHttpAdapter }
+
+  constructor(args: { readonly http: IHttpAdapter }) {
+    this.args = args
+  }
 
   async execute(): Promise<ExternalData> {
-    const response = await this.http.get({ url: 'https://api.example.com/data' })
-    return response.data
+    return await this.args.http.request().get<ExternalData>('https://api.example.com/data').execute()
   }
 }
 ```
 
-**Allowed in Core:**
+**Current Core dependencies and conventions:**
 
-- ✅ Zod (validation is part of domain logic — see the conscious exception below)
+- ✅ The shared Zod `Schema` and `InferSchema` APIs
+- ✅ Project-owned utilities and contracts, including contracts currently located under `infra/`
 - ✅ Native Node.js/JavaScript APIs
-- ✅ Your own `utils/` functions
+- ⚠️ Shared API exceptions inherit from Nest's `HttpException`; this is an existing framework coupling
 
-**Need an external library?** If you need functionality from an external library, **create a centralized wrapper** in `libs/` or `utils/`:
+Prefer an existing project utility over adding a dependency. For example,
+`CollectionUtils.groupBy()` already provides grouping without importing a
+third-party collection library:
 
 ```typescript
-// ❌ WRONG - Using lodash directly in Use Case
-import _ from 'lodash'
+import { CollectionUtils } from '@/utils/collection'
 
-export class MyUseCase {
-  execute(data: Product[]): Record<string, Product[]> {
-    return _.groupBy(data, 'category') // Direct lodash usage
-  }
-}
-
-// ✅ CORRECT - Create a centralized wrapper
-// utils/collection.ts
-import _ from 'lodash'
-
-export const CollectionUtil = {
-  groupBy: <T>(array: T[], key: keyof T) => _.groupBy(array, key),
-  uniqBy: <T>(array: T[], key: keyof T) => _.uniqBy(array, key)
-  // ... expose only what you need
-}
-
-// Then in Use Case
-import { CollectionUtil } from '@/utils/collection'
-import { IUsecase } from '@/utils/usecase'
-
-export class MyUseCase implements IUsecase {
-  execute(data: Product[]): Record<string, Product[]> {
-    return CollectionUtil.groupBy(data, 'category') // ✅ Uses wrapper
+class GroupProductsUsecase {
+  execute(data: Product[]): Map<Product['category'], Product[]> {
+    return CollectionUtils.groupBy(data, 'category')
   }
 }
 ```
-
-**Benefits of centralization:**
-
-- Single point of change if you need to swap libraries
-- Easier to mock in tests
-- Controls which functions are exposed
-- Documents which external libs are used in the project
 
 #### Conscious Exceptions: When Breaking the Rule Pays Off
 
@@ -1131,7 +1139,7 @@ export class MyUseCase implements IUsecase {
 
 **The criterion for a conscious exception:**
 
-1. **The library solves more than one problem.** Zod is not only a validator — it also generates Input/Output types via `z.infer` and enables automatic mock generation from schemas. That is three problems solved by one dependency.
+1. **The library solves more than one problem.** Zod provides runtime validation and inferred types through the project's `InferSchema` helper. The separate `Schema.mock()` helper integrates schema-based test-data generation.
 2. **The library is mature and actively maintained.** Check release cadence, open issues, maintainer responsiveness, and adoption. A library with 1 maintainer and 6 months of inactivity is not a safe exception.
 3. **The coupling is contained.** If the library is swapped tomorrow, the blast radius is known and bounded (schemas live in `core/`, mechanics live in `utils/`).
 4. **The alternative is worse.** Writing a custom validator + type generator + mock generator would be more code, more bugs, and more maintenance.
@@ -1140,7 +1148,7 @@ export class MyUseCase implements IUsecase {
 
 | Library | Where                    | Why it is allowed                                                                                                     |
 | ------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| **Zod** | `core/` (schemas, types) | Generates validation, types (`z.infer`), and mocks from a single schema. Mature, widely adopted, actively maintained. |
+| **Zod** | `core/` (schemas, types) | Provides schema validation and inferred types. `Schema.mock()` is a project helper for test-data generation. |
 
 **What is _not_ a conscious exception:**
 
@@ -1154,9 +1162,9 @@ export class MyUseCase implements IUsecase {
 
 ### Types: Use Entity Composition and Proper Naming
 
-When creating Input/Output types, **always derive them from the Entity**. This is mandatory to avoid property duplication.
+When an input or output mirrors entity fields, compose its schema or type from the entity rather than duplicating field definitions. For validated method arguments, make the schema the source of truth and infer the type with `InferSchema<typeof Schema>`. Not every input is an entity: list filters, transport parameters, and operation-specific data may need their own schemas.
 
-#### Rule 1: Compose from Entity
+#### Rule 1: Reuse entity fields where they fit
 
 ```typescript
 // ❌ WRONG - Duplicating properties that exist in Entity
@@ -1167,18 +1175,26 @@ type UserCreateInput = {
 }
 
 // ✅ CORRECT - Compose from Entity
-type UserCreateInput = PickProperties<UserEntity, 'name' | 'email' | 'password'>
+const UserCreateSchema = UserEntitySchema.pick({
+  name: true,
+  email: true,
+  password: true
+})
+type UserCreateInput = InferSchema<typeof UserCreateSchema>
 
 // ✅ CORRECT - Extend when needed
-type UserUpdateInput = PickProperties<UserEntity, 'id'> & Partial<PickProperties<UserEntity, 'name' | 'email'>>
+const UserUpdateSchema = UserEntitySchema.pick({ name: true, email: true }).partial()
+type UserUpdateInput = InferSchema<typeof UserUpdateSchema>
 
 // ✅ CORRECT - Omit sensitive fields for output
-type UserOutput = OmitProperties<UserEntity, 'password' | 'deletedAt'>
+const UserOutputSchema = UserEntitySchema.omit({ password: true, deletedAt: true })
+type UserOutput = InferSchema<typeof UserOutputSchema>
 ```
 
-#### Rule 2: Use `z.infer` for Validated Types
+#### Rule 2: Infer types from validated schemas
 
-When you need runtime validation, use Zod schema with `z.infer`. Zod has built-in `pick` and `omit` methods for composition:
+When you need runtime validation, compose a Zod schema and infer its type with
+the project's `InferSchema` helper. Schemas support `pick` and `omit`:
 
 ```typescript
 // ✅ Schema with validation using pick (cleaner)
@@ -1195,8 +1211,8 @@ const UserOutputSchema = UserEntitySchema.omit({
 })
 
 // ✅ Infer type from schema
-type UserCreateInput = z.infer<typeof UserCreateSchema>
-type UserOutput = z.infer<typeof UserOutputSchema>
+type UserCreateInput = InferSchema<typeof UserCreateSchema>
+type UserOutput = InferSchema<typeof UserOutputSchema>
 ```
 
 📖 **See detailed patterns:** [Entity Guide](guides/core/entity.md) — includes schema composition examples
@@ -1212,16 +1228,16 @@ type UserOutput = z.infer<typeof UserOutputSchema>
 | `UserViewModel`    | `UserOutput`       |
 | `GetUserRequest`   | `UserGetInput`     |
 | `UserListResponse` | `UserListOutput`   |
+| `UpdateUserParams` | `UserUpdateParamsInput` |
 
-**Pattern:** `{Entity}{Action}{Input|Output}`
+**Pattern:** `{Entity}{Action}{Input|Output}`. When route params have their
+own schema, use `{Entity}{Action}ParamsInput` for that separate argument.
 
 ```typescript
 // Naming examples
-type UserCreateInput = PickProperties<UserEntity, 'name' | 'email' | 'password'>
-type UserCreateOutput = PickProperties<UserEntity, 'id' | 'name' | 'email' | 'createdAt'>
-
-type UserUpdateInput = PickProperties<UserEntity, 'id'> & Partial<PickProperties<UserEntity, 'name'>>
-type UserUpdateOutput = PickProperties<UserEntity, 'id' | 'name' | 'updatedAt'>
+type UserCreateInput = InferSchema<typeof UserCreateSchema>
+type UserUpdateInput = InferSchema<typeof UserUpdateSchema>
+type UserUpdateParamsInput = InferSchema<typeof UserUpdateParamsSchema>
 
 type UserListInput = { pagination: PaginationInput; search?: string }
 type UserListOutput = { data: UserOutput[]; pagination: PaginationOutput }
@@ -1278,7 +1294,7 @@ const handleLegacyApi = (response: any): ProcessedData => {
 // ✅ OK - Type assertion after validation
 const processExternalData = (data: unknown): UserData => {
   if (!isValidUserData(data)) {
-    throw new ApiBadGatewayException('invalidUserData')
+    throw new ApiBadGatewayException({ message: 'invalidUserData' })
   }
   return data as UserData
 }
@@ -1350,156 +1366,56 @@ const calculateTotal = (items: OrderItem[]): number => {
 
 ## Entities, Sub-entities, and Value Objects
 
-This project **does not have separate `value-objects/` or `aggregates/` folders**. Everything lives in `core/{domain}/entity/`, and the distinction between types is made by base class, class suffix, and identity management.
+The project keeps these types under `core/{domain}/entity/` rather than
+creating separate `value-objects/` or `aggregates/` folders. The base class and
+class name communicate the intended role:
 
-### The Three Types
+| Type | Typical file | Class convention | Base class | Identity |
+| --- | --- | --- | --- | --- |
+| Root entity | `{domain}.ts` | `{Domain}Entity` | `BaseEntity` | Yes |
+| Sub-entity | `{domain}-{subdomain}.ts` | `{Domain}{Subdomain}Entity` | `BaseEntity` | Yes |
+| Value Object | `{domain}-{subdomain}.ts` | `{Domain}{Subdomain}ValueObject` | `BaseValueObject` | No |
 
-| Type                             | File pattern              | Class pattern                    | Base class        | Calls `ensureID()`? | Has `id`? |
-| -------------------------------- | ------------------------- | -------------------------------- | ----------------- | ------------------- | --------- |
-| **Root Entity** (Aggregate Root) | `{domain}.ts`             | `{Domain}Entity`                 | `BaseEntity`      | Yes                 | Yes       |
-| **Sub-entity**                   | `{domain}-{subdomain}.ts` | `{Domain}{Subdomain}Entity`      | `BaseEntity`      | Yes                 | Yes       |
-| **Value Object**                 | `{domain}-{subdomain}.ts` | `{Domain}{Subdomain}ValueObject` | `BaseValueObject` | No                  | No        |
+The project convention treats the root entity as the aggregate root. A
+sub-entity has its own identity but is not the root; a Value Object is defined
+by its values and has no entity lifecycle or identity.
 
-**The decisive rule:**
+`BaseEntity.ensureID()` only generates an ID when `id` is empty. It is called
+after `validate()`, so the schema must permit a missing ID if the entity is
+expected to generate one. Current use cases may instead supply an ID before
+constructing the entity.
 
-- **Root Entity:** Represents the aggregate root and generates its own `id` through `ensureID()`.
-- **Sub-entity:** Has its own identity within the aggregate and also generates its `id` through `ensureID()`. Unlike the Root Entity, it is not the aggregate root.
-- **Value Object:** Has no identity or `id`. It is defined entirely by its attributes, extends `BaseValueObject`, and its class name **ends with `ValueObject`**. Two Value Objects with the same attributes are equal (`equals()`).
+Parent schemas can embed a nested entity or Value Object schema, which
+validates the nested data when the parent is parsed. This does **not**
+automatically construct the nested class: the parent retains schema-parsed
+data. Recreate the class explicitly when its behavior is needed, then pass
+its `toData()` back to the parent.
 
-### Examples
-
-- `UserEntity`: Root Entity. Generates its own `id`.
-- `UserPasswordEntity`: Sub-entity. Generates its own `id`.
-- `RolePermissionValueObject`: Value Object. Extends `BaseValueObject`. Has no `id`.
-
-### The Convention
-
-Start with a single Root Entity per domain. Introduce Sub-entities when a concept needs its own identity within the aggregate, and Value Objects when a concept has no identity and is defined entirely by its attributes.
-
-Both Sub-entities and Value Objects live in `{domain}-{subdomain}.ts`. Their base class and suffix distinguish their roles: `BaseEntity` + `Entity` for entities, `BaseValueObject` + `ValueObject` for Value Objects.
-
-The suffix goes on the **class name only**, never on the file name. `RolePermissionValueObject` lives in `role-permission.ts`, not `role-permission-value-object.ts`, just as `UserPasswordEntity` lives in `user-password.ts`.
-
-**In short:** Root Entities and Sub-entities extend `BaseEntity`, have identity, and call `ensureID()`. Value Objects extend `BaseValueObject`, have no identity, and are compared by value.
-
-### How Validation Works
-
-The **child's schema is imported into the parent's schema**. The child is validated as part of the parent's schema when the parent is parsed.
-
-This allows the parent to validate its entire structure, including nested entities and Value Objects, in a single operation.
-
-### Why This Simplification Exists
-
-Classical DDD has separate folders for `entities/`, `value-objects/`, and `aggregates/`. This project unifies everything in `entity/` because:
-
-1. **Less folder complexity.** Developers only need to know where to put the file and how to name it.
-2. **The distinction is explicit.** Entities extend `BaseEntity`, have an `id`, and call `ensureID()`. Value Objects extend `BaseValueObject` and end with `ValueObject`.
-3. **The Root Entity is the aggregate root.** There is no separate `AggregateRoot` class. The root entity encapsulates the aggregate, and its sub-entities and Value Objects belong to it.
-
-**Don't over-engineer:** Not every domain needs Sub-entities or Value Objects. Start with a single Root Entity. Introduce other types only when the domain model requires them.
-
-### How Validation Works
-
-The **child's schema is imported into the parent's schema**. The child does **not** validate itself in isolation — it is validated when the parent schema is parsed:
-
-```typescript
-// In user.ts — the parent schema includes the child schema
-const Password = UserPasswordEntitySchema
-
-export const UserEntitySchema = Schema.object({
-  // ...
-  password: Password.optional() // ← child validation happens here
-})
-```
-
-This means:
-
-- `UserPasswordEntitySchema` can be used standalone, if needed.
-- When a `UserEntity` is validated, its `password` field is validated **as part of the parent's schema**.
-- The child schema does not need a separate parsing step when it is already included in the parent's schema.
-
-### Why This Simplification Exists
-
-Classical DDD commonly separates `entities/`, `value-objects/`, and `aggregates/`. This project keeps everything in `entity/` to reduce folder complexity and make the conventions explicit.
-
-1. **Simple organization.** Developers only need to know:
-   - Where to put the file → `entity/`
-   - How to name it → `{domain}.ts` for the Root Entity and `{domain}-{subdomain}.ts` for Sub-entities and Value Objects.
-   - How identity works → Root Entities and Sub-entities extend `BaseEntity`, have an `id`, and call `ensureID()`. Value Objects extend `BaseValueObject` and have no `id`.
-
-2. **Explicit distinction.** The presence or absence of identity determines whether a class is an Entity or a Value Object. The Root Entity is distinguished from a Sub-entity by its role in the aggregate, not by ID generation.
-
-3. **The Root Entity is the Aggregate Root.** There is no separate `AggregateRoot` class. The Root Entity encapsulates the aggregate, while Sub-entities and Value Objects belong to it.
-
-**Don't over-engineer:** Not every domain needs Sub-entities or Value Objects. Start with a single Root Entity. Introduce a Sub-entity when a concept needs its own identity within the aggregate, or a Value Object when a concept is defined entirely by its attributes.
+See the [Entity Guide](guides/core/entity.md) and
+[Value Object Guide](guides/utils/value-object.md) for implementation details.
 
 ---
 
-## Layer Communication Rules
+## Layer Boundaries and Collaboration
 
-Understanding which layers can communicate with which is crucial for maintaining the architecture.
+The code separates use cases and contracts from concrete database and service
+implementations, but it is **not a strict inward-only dependency graph**.
+Domain repositories live under `core/`, while shared contracts such as
+`IRepository` and service adapters are currently located under `infra/`.
+Core use cases import those contracts and shared utilities; they should not
+import concrete database drivers or infrastructure implementations.
 
-### The Golden Rule
+Nest modules compose the runtime graph by binding use-case and repository
+contracts to their implementations. For example, the Cat controller calls a
+use-case contract directly; the Cat module provides `CatCreateUsecase` and
+binds `ICatRepository` to a repository backed by the MongoDB adapter. There is
+no separate `modules/cat/adapter.ts` in this flow.
 
-> **Dependencies always point inward.** Inner layers never know about outer layers.
-
-### Communication Matrix
-
-| Layer                   | Can Access                      | Cannot Access                            |
-| ----------------------- | ------------------------------- | ---------------------------------------- |
-| **Core (Entities)**     | Nothing                         | Everything else                          |
-| **Core (Use Cases)**    | Entities, Repository Interfaces | Modules, Infra, Libs                     |
-| **Core (Repositories)** | Entities                        | Everything else (it's just an interface) |
-| **Modules**             | Core (all), Infra, Libs         | —                                        |
-| **Infra**               | Core Interfaces                 | Core Use Cases, Modules                  |
-| **Libs**                | Nothing from src/               | —                                        |
-
-### Visual Representation
-
-```
-                    ┌─────────────────────┐
-                    │      MODULES        │
-                    │   (Controllers,     │
-                    │    Adapters)        │
-                    └──────────┬──────────┘
-                               │ uses
-                               ▼
-┌──────────────┐      ┌─────────────────────┐      ┌──────────────┐
-│    INFRA     │◄─────│       CORE          │─────►│     LIBS     │
-│  (Database,  │      │  (Entities, Use     │      │  (Tokens,    │
-│   Cache,     │      │   Cases, Repo       │      │   Events,    │
-│   HTTP)      │      │   Interfaces)       │      │   i18n)      │
-└──────────────┘      └─────────────────────┘      └──────────────┘
-        │                      ▲
-        │                      │
-        └──────────────────────┘
-              implements
-```
-
-### Practical Example
-
-When a user creates a new cat:
-
-```
-1. Controller (modules/cat/controller.ts)
-   └── receives HTTP request
-
-2. Adapter (modules/cat/adapter.ts)
-   └── transforms request, calls use case
-
-3. Use Case (core/cat/use-cases/cat-create.ts)
-   └── contains business logic
-   └── calls repository interface
-
-4. Repository Interface (core/cat/repository/cat.ts)
-   └── defines contract (what, not how)
-
-5. Repository Implementation (modules/cat/repository.ts)
-   └── implements the interface
-   └── uses TypeORM/Mongoose to persist data
-```
-
-The use case never knows if data goes to PostgreSQL, MongoDB, or a mock. It only knows it has a repository that can `create()`, `update()`, `delete()`, and `findById()`.
+This is a pragmatic project structure, not a claim that the repository
+implements Clean, Onion, DDD, or Hexagonal Architecture in a strict textbook
+form. See [Architecture Overview](#architecture-overview) and the
+[Use Case Guide](guides/core/usecase.md) for the current contract and
+validation conventions.
 
 ---
 
@@ -1507,53 +1423,57 @@ The use case never knows if data goes to PostgreSQL, MongoDB, or a mock. It only
 
 ```
 src/
-├── core/                    # 🧠 Business Logic (Framework-agnostic)
+├── core/                    # 🧠 Domain entities, repository contracts, use cases
 │   └── [domain]/
-│       ├── entity/          # Domain entities with Zod validation
-│       │   ├── {domain}.ts              # Root entity (extends BaseEntity, ensureID)
-│       │   └── {domain}-{subdomain}.ts  # Sub-entity (BaseEntity) or Value Object (BaseValueObject)
-│       ├── repository/      # Repository interfaces (contracts)
-│       └── use-cases/       # Business rules and operations
-│           └── __tests__/   # Unit tests for use cases
+│       ├── entity/          # Entities and Value Objects
+│       ├── repository/      # Domain-specific repository contracts
+│       └── use-cases/       # Application operations and unit tests
 │
-├── modules/                 # 🔌 NestJS Application Layer
+├── modules/                 # 🔌 Nest modules, controllers, and DI composition
 │   └── [module]/
-│       ├── adapter.ts       # Connects controllers to use cases
-│       ├── controller.ts    # HTTP endpoints
-│       ├── module.ts        # NestJS module definition
-│       ├── repository.ts    # Repository implementation
-│       └── swagger.ts       # API documentation
+│       ├── controller.ts    # HTTP endpoints and transport normalization
+│       ├── interfaces.ts    # Runtime tokens for use-case contracts
+│       ├── module.ts        # NestJS providers and module wiring
+│       └── repository.ts    # Repository implementation, where applicable
 │
 ├── infra/                   # 🔧 Infrastructure Layer
-│   ├── database/            # Database connections and schemas
-│   ├── cache/               # Redis and in-memory cache
-│   ├── http/                # HTTP client with circuit breaker
-│   ├── logger/              # Pino logger configuration
-│   ├── secrets/             # Environment variables management
-│   └── repository/          # Base repository implementations
+│   ├── database/            # PostgreSQL and MongoDB connections and schemas
+│   ├── cache/               # Redis, in-memory cache, and cache-aside
+│   ├── http/                # HTTP adapter, retries, and circuit breakers
+│   ├── repository/          # Generic and database-specific repository support
+│   ├── ...                  # Logging, secrets, email, locks, outbox, idempotency
 │
 ├── libs/                    # 📚 Shared Libraries
-│   ├── event/               # Event emitter system
+│   ├── event-emitter/       # Event emitter system
 │   ├── i18n/                # Internationalization
-│   ├── token/               # JWT management
-│   └── metrics/             # Prometheus metrics
+│   ├── session/             # Session management
+│   └── token/               # JWT management
 │
-└── utils/                   # 🛠️ Utility Functions
+├── middlewares/             # HTTP guards, interceptors, and filters
+└── utils/                   # 🛠️ Shared utilities
     ├── decorators/          # Custom decorators (including @ValidateSchema)
-    ├── middlewares/         # HTTP middlewares, guards, interceptors, filters
-    ├── entity/              # BaseEntity and entity utilities
-    └── validator/           # Zod-based Schema
+    ├── domain/              # BaseEntity, BaseValueObject, and IUsecase
+    ├── request/             # Request context and timeout helpers
+    ├── test/                # Test, mock, fixture, and e2e utilities
+    └── *.ts                 # Shared utility modules
 ```
+
+Metrics hooks are configured in `src/main.ts`; they are not a `src/libs/metrics`
+package. The TypeSpec API specification lives in `api-spec/`.
 
 ### Folder Responsibilities
 
-| Folder     | Responsibility                                                 | Can Import From            |
-| ---------- | -------------------------------------------------------------- | -------------------------- |
-| `core/`    | Pure business logic, entities, use cases, repository contracts | Only itself                |
-| `modules/` | NestJS controllers, dependency injection, route handling       | `core/`, `infra/`, `libs/` |
-| `infra/`   | External services, databases, cache, HTTP clients              | `core/` (interfaces only)  |
-| `libs/`    | Reusable libraries, framework-agnostic utilities               | Nothing from `src/`        |
-| `utils/`   | Helper functions, decorators, entity utilities, validators     | Anything                   |
+| Folder | Responsibility |
+| --- | --- |
+| `core/` | Domain entities, domain repository contracts, and use cases. Core uses project-owned utilities and contracts, not concrete database drivers or provider implementations. |
+| `modules/` | NestJS controllers, providers, and dependency-injection composition. |
+| `infra/` | Shared infrastructure contracts and concrete adapters for databases, cache, HTTP, logging, and other services. |
+| `libs/` | Shared application capabilities such as events, i18n, sessions, and tokens. |
+| `middlewares/` | HTTP guards, interceptors, filters, and related request-pipeline components. |
+| `utils/` | Shared schema, domain, request, decorator, and testing helpers. |
+
+These are responsibilities, not a strict import whitelist. In particular,
+some contracts used by Core currently live under `infra/`.
 
 ---
 
@@ -1561,7 +1481,7 @@ src/
 
 ### Prerequisites
 
-- **Node.js** >= 22.0.0
+- **Node.js** 26.13.1 (see `.nvmrc`; package engine requires `>=26`)
 - **Docker** >= 22.x
 - **Docker Compose** >= 2.x
 
@@ -1574,8 +1494,8 @@ cd nestjs-microservice-boilerplate-api
 # Use correct Node version
 nvm install && nvm use
 
-# Install dependencies
-npm install
+# Install the locked dependencies
+npm ci
 ```
 
 ### 2. Start Infrastructure
@@ -1584,7 +1504,12 @@ npm install
 npm run setup
 ```
 
-This starts PostgreSQL, MongoDB (replica set), Redis, Zipkin, Prometheus, Grafana, and more.
+> **Warning:** `npm run setup` first runs `docker-compose down -v`, which
+> removes Compose volumes and deletes persisted local database and service
+> data. Do not rerun it if you need to keep that data.
+
+This starts PostgreSQL, a three-node MongoDB replica set, Redis, Zipkin,
+Prometheus, Grafana, and supporting local services.
 
 ### 3. Run the Application
 
@@ -1592,7 +1517,9 @@ This starts PostgreSQL, MongoDB (replica set), Redis, Zipkin, Prometheus, Grafan
 npm run start:dev
 ```
 
-The API will be available at `http://localhost:5000`
+This command type-checks the project, stops an existing Nest process/listener
+on port 5000, runs PostgreSQL and MongoDB migrations, and starts Nest in watch
+mode. The API will be available at `http://localhost:5000`.
 
 ### 4. Test the API
 
@@ -1619,16 +1546,16 @@ Open Swagger documentation: `http://localhost:5000/api-docs`
 
 The following diagram illustrates how a request flows through the system:
 
-![User Flow Diagram](diagram.png)
+![User Postgres Flow Diagram](.img/postgres-diagram.png)
+![User Mongo Flow Diagram](.img/mongo-diagram.png)
 
 **Flow explanation:**
 
-1. **Client** sends HTTP request
-2. **Controller** receives and validates transport input
-3. **Adapter** transforms request and calls use case
-4. **Use Case** validates business input (`@ValidateSchema`) and executes business logic
-5. **Repository** (via interface) persists/retrieves data
-6. **Response** flows back through the same layers
+1. **Client** sends an HTTP request
+2. **Controller** validates and normalizes transport input, then calls the use-case contract
+3. **Use Case** validates its input with `@ValidateSchema` and executes the operation
+4. **Repository** (through its contract) persists or retrieves data
+5. **Response** returns to the client
 
 ---
 
@@ -1644,7 +1571,7 @@ Business logic layer documentation.
 | --------------------------------------- | ----------------------------------- |
 | [Entity](guides/core/entity.md)         | Domain entities with Zod validation |
 | [Use Case](guides/core/usecase.md)      | Business rules and operations       |
-| [Repository](guides/core/repository.md) | Repository interface patterns       |
+| [Repository](guides/core/repository.md) | Repository contract patterns         |
 | [Test](guides/core/test.md)             | Testing use cases                   |
 
 ### 📂 [Modules](guides/modules/)
@@ -1662,7 +1589,8 @@ NestJS application layer documentation.
 
 ### 📂 [Infrastructure](guides/infra/)
 
-External services and integrations.
+External services and integrations. See the [infrastructure index](guides/infra/README.md)
+for all available guides.
 
 | Guide                                    | Description                      |
 | ---------------------------------------- | -------------------------------- |
@@ -1678,11 +1606,12 @@ External services and integrations.
 
 Shared libraries and utilities.
 
-| Guide                         | Description          |
-| ----------------------------- | -------------------- |
-| [Token](guides/libs/token.md) | JWT management       |
-| [Event](guides/libs/event.md) | Event emitter system |
-| [i18n](guides/libs/i18n.md)   | Internationalization |
+| Guide | Description |
+| --- | --- |
+| [Token](guides/libs/token.md) | JWT management |
+| [Event Emitter](guides/libs/event-emitter.md) | Event emitter system |
+| [i18n](guides/libs/i18n.md) | Internationalization |
+| [Session](guides/libs/session.md) | Session management |
 
 ### 📂 [Decorators](guides/decorators/)
 
@@ -1695,28 +1624,30 @@ Custom decorators for common patterns.
 | [Public](guides/decorators/public.md)                                       | Public authentication metadata                       |
 | [Request Timeout](guides/decorators/request-timeout.md)                     | Per-route HTTP timeout                               |
 | [Validate Schema](guides/decorators/validate-schema.md)                     | Zod input validation                                 |
-| [With Error Context](guides/decorators/with-error-context.md)               | Error context enrichment                             |
-| [Normalize Mongo Filter](guides/decorators/normalize-mongo-filter.md)       | Mongo filter normalization                           |
+| [With Error Operation](guides/decorators/with-error-operation.md)            | Error operation metadata                             |
+| [Normalize Mongo Filter](guides/decorators/normalize-mongoose-filter.md)    | Mongo filter normalization                           |
 | [Transform Mongoose Search](guides/decorators/transform-mongoose-search.md) | Mongoose search conversion                           |
 | [Normalize TypeORM Filter](guides/decorators/normalize-typeorm-filter.md)   | TypeORM soft-delete filter                           |
-| [Transform TypeORM Search](guides/decorators/transform-type-orm-search.md)  | TypeORM search conversion                            |
+| [Transform TypeORM Search](guides/decorators/transform-typeorm-search.md)   | TypeORM search conversion                            |
 | [Transform Sort](guides/decorators/transform-sort.md)                       | Repository sort validation                           |
 
-### 📂 [Middlewares](guides/middlewares/)
+### 📂 [Middlewares & Request Hooks](guides/middlewares/)
 
-HTTP middleware components.
+HTTP guards, interceptors, filters, and Fastify request hooks.
 
-| Guide                                                               | Description              |
-| ------------------------------------------------------------------- | ------------------------ |
-| [Authentication](guides/middlewares/authentication.middleware.md)   | JWT authentication       |
-| [Authorization](guides/middlewares/authorization.guard.md)          | Role-based access        |
-| [HTTP Logger](guides/middlewares/http-logger.interceptor.md)        | Request/response logging |
-| [Tracing](guides/middlewares/tracing.interceptor.md)                | Distributed tracing      |
-| [Exception Handler](guides/middlewares/exception-handler.filter.md) | Error handling           |
+| Guide                                                                       | Description                                |
+| --------------------------------------------------------------------------- | ------------------------------------------ |
+| [Authentication Guard](guides/middlewares/authentication.guard.md)          | JWT authentication and active sessions     |
+| [Authorization Guard](guides/middlewares/authorization.guard.md)             | Role-based access                          |
+| [Tracing Interceptor](guides/middlewares/tracing.interceptor.md)             | Distributed tracing                        |
+| [Request Timeout Interceptor](guides/middlewares/request-timeout.interceptor.md) | Request deadlines                          |
+| [HTTP Metrics Hooks](guides/middlewares/metrics.interceptor.md)              | Fastify request metrics configured in main |
+| [Exception Handler Filter](guides/middlewares/exception-handler.filter.md)   | Error handling                             |
 
 ### 📂 [Tests](guides/tests/)
 
-Testing utilities and patterns.
+Testing utilities and patterns. See the [tests index](guides/tests/README.md)
+for authentication, fixtures, and standards.
 
 | Guide                                    | Description          |
 | ---------------------------------------- | -------------------- |
@@ -1741,12 +1672,13 @@ Deployment and CI/CD documentation.
 
 | Guide                             | Description               |
 | --------------------------------- | ------------------------- |
-| [Readme](guides/deploy/readme.md) | Complete deployment guide |
+| [README](guides/deploy/README.md) | Complete deployment guide |
 | [Action](guides/deploy/action.md) | GitHub Actions workflows  |
 
 ### 📂 [Utils](guides/utils/)
 
-Utility functions and helpers.
+Utility functions and helpers. See the [utils index](guides/utils/README.md)
+for the complete list.
 
 | Guide                                        | Description               |
 | -------------------------------------------- | ------------------------- |
@@ -1754,7 +1686,7 @@ Utility functions and helpers.
 | [Exception](guides/utils/exception.md)       | Exception handling        |
 | [Crypto](guides/utils/crypto.md)             | Encryption utilities      |
 | [Date](guides/utils/date.md)                 | Date manipulation         |
-| [Validator](guides/utils/validator.md)       | Validation helpers        |
+| [Schema](guides/utils/schema.md)             | Shared Zod validation     |
 | [Collection](guides/utils/collection.md)     | Array utilities           |
 | [Search](guides/utils/search.md)             | Search utilities          |
 | [Entity](guides/utils/entity.md)             | BaseEntity utilities      |
@@ -1803,7 +1735,7 @@ Utility functions and helpers.
 
 | Category          | Technologies                                           |
 | ----------------- | ------------------------------------------------------ |
-| **Framework**     | NestJS 11.x, TypeScript 5.9.3                          |
+| **Framework**     | NestJS 12.8.x, TypeScript 7.1.2 (hybrid compatibility setup) |
 | **Databases**     | PostgreSQL (TypeORM), MongoDB (Mongoose), Redis        |
 | **Observability** | OpenTelemetry, Zipkin, Pino, Prometheus, Grafana, Loki |
 | **Testing**       | Jest, Supertest, Testcontainers                        |
@@ -1815,7 +1747,7 @@ Utility functions and helpers.
 
 ## Contributing
 
-Contributions are welcome! Please read our contributing guidelines before submitting a PR.
+Contributions are welcome. Use the steps below to open a pull request.
 
 1. Fork the repository
 2. Create your feature branch (`git checkout -b feature/amazing-feature`)

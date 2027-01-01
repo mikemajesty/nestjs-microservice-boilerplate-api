@@ -27,12 +27,12 @@ import { name, version } from '../package.json'
 import { AppModule } from './app.module'
 import { EnvEnum } from './infra/secrets/types'
 import { GracefulCrashUtils } from './utils/graceful-crash'
+import { initI18n } from './utils/i18n'
 import { Locale } from './utils/locale'
 import { PasswordUtils } from './utils/password'
 import { CORRELATION_ID_HEADER, REQUEST_ID_HEADER, TRACE_ID_HEADER } from './utils/request'
-import type { RequestContext} from './utils/request/context';
+import type { RequestContext } from './utils/request/context'
 import { RequestContextStore } from './utils/request/context'
-import { initI18n } from './utils/schema'
 
 const gracefulCrash = new GracefulCrashUtils().register()
 
@@ -74,7 +74,9 @@ async function bootstrap() {
   app.enableShutdownHooks()
   app.enableVersioning({ type: VersioningType.URI })
 
-  await initI18n('en-US')
+  const { locale } = initI18n('en-US')
+
+  loggerService.info({ message: `Zod locale: '${locale}' initialized` })
 
   const secret = app.get(ISecretsAdapter)
 
@@ -238,6 +240,7 @@ const setupRequestHooks = (fastify: FastifyInstance) => {
 
       reply.header(CORRELATION_ID_HEADER, requestContext.correlationId)
       reply.header(REQUEST_ID_HEADER, requestContext.requestId)
+      request.id = rawRequest[REQUEST_ID_HEADER]
 
       Locale.runRequest(request, () =>
         RequestContextStore.run(requestContext, () => {

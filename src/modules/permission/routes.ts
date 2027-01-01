@@ -4,40 +4,46 @@ import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core'
 
 import { PERMISSION_GUARD } from '@/utils/decorators'
 
+export type RoutesExplorerArgs = {
+  readonly discovery: DiscoveryService
+  readonly scanner: MetadataScanner
+  readonly reflector: Reflector
+}
+
 @Injectable()
 export class RoutesExplorer {
-  constructor(
-    private readonly discovery: DiscoveryService,
-    private readonly scanner: MetadataScanner,
-    private readonly reflector: Reflector
-  ) {}
+  private readonly args: RoutesExplorerArgs
+
+  constructor(args: RoutesExplorerArgs) {
+    this.args = args
+  }
 
   extractRoutes(): RouteInfo[] {
     const routes: RouteInfo[] = []
 
-    for (const wrapper of this.discovery.getControllers()) {
+    for (const wrapper of this.args.discovery.getControllers()) {
       const { instance, metatype } = wrapper
       if (!instance || !metatype) continue
 
-      const controllerPath = this.reflector.get<string>(PATH_METADATA, metatype) ?? ''
+      const controllerPath = this.args.reflector.get<string>(PATH_METADATA, metatype) ?? ''
 
-      const controllerVersion = this.reflector.get<string | string[]>(VERSION_METADATA, metatype) ?? undefined
+      const controllerVersion = this.args.reflector.get<string | string[]>(VERSION_METADATA, metatype) ?? undefined
 
       const prototype = Object.getPrototypeOf(instance)
 
-      for (const methodName of this.scanner.getAllMethodNames(prototype)) {
+      for (const methodName of this.args.scanner.getAllMethodNames(prototype)) {
         const handler = instance[methodName]
         if (typeof handler !== 'function') continue
 
-        const httpMethodCode = this.reflector.get<number>(METHOD_METADATA, handler)
+        const httpMethodCode = this.args.reflector.get<number>(METHOD_METADATA, handler)
 
         if (httpMethodCode === undefined) continue
 
-        const methodPath = this.reflector.get<string>(PATH_METADATA, handler) ?? ''
+        const methodPath = this.args.reflector.get<string>(PATH_METADATA, handler) ?? ''
 
-        const methodVersion = this.reflector.get<string | string[]>(VERSION_METADATA, handler) ?? controllerVersion
+        const methodVersion = this.args.reflector.get<string | string[]>(VERSION_METADATA, handler) ?? controllerVersion
 
-        const permission = this.reflector.get<string>(PERMISSION_GUARD, handler) ?? null
+        const permission = this.args.reflector.get<string>(PERMISSION_GUARD, handler) ?? null
 
         if (permission === null) continue
 

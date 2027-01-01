@@ -25,6 +25,7 @@ import { DEFAULT_RETRY_STATUS, NETWORK_RETRY_CODES } from '@/utils/http-status'
 import { ObjectUtils } from '@/utils/object'
 import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
+import { OmitProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import type { ILoggerAdapter } from '../logger'
@@ -35,35 +36,39 @@ import type { HttpCircuitBreakerInput, HttpRetryInput, HttpSendInput } from './t
 
 const RETRY_DELAY_BUDGET_FRACTION = 0.8
 
+export type HttpResilienceServiceArgs = {
+  readonly loggerService: ILoggerAdapter
+  readonly circuitBreakerEvents?: CircuitBreakerHttpEvents
+  readonly options?: CreateAxiosDefaults
+}
+
 @WithErrorOperation()
 export class HttpResilienceService implements IHttpAdapter {
-  static readonly DEFAULT_MAX_RESPONSE_SIZE_BYTES = ByteSize.fromMegabytes(10)
+  private readonly args!: OmitProperties<HttpResilienceServiceArgs, `options`>
 
+  static readonly DEFAULT_MAX_RESPONSE_SIZE_BYTES = ByteSize.fromMegabytes(10)
   static readonly DEFAULT_MAX_REQUEST_SIZE_BYTES = ByteSize.fromMegabytes(10)
 
   private axios: AxiosInstance
+
   private readonly circuitBreakerServiceId = UUIDUtils.v4()
   private readonly circuitBreakers = new Map<string, CircuitBreakerPolicy>()
-  private readonly recordCircuitBreakerOutcome = (error: unknown): boolean => {
-    const isLocalRequestLimit =
-      error instanceof Error && AxiosUtils.getPayloadLimitExceeded(error as CustomAxiosError) === 'request'
-    return !isLocalRequestLimit && !isClientError(error)
-  }
 
-  constructor(
-    private readonly loggerService: ILoggerAdapter,
-    private readonly circuitBreakerEvents: CircuitBreakerHttpEvents = new CircuitBreakerHttpEvents(loggerService),
-    options: CreateAxiosDefaults = {}
-  ) {
+  constructor(args: HttpResilienceServiceArgs) {
+    this.args = {
+      circuitBreakerEvents: args.circuitBreakerEvents ?? new CircuitBreakerHttpEvents(args.loggerService),
+      loggerService: args.loggerService
+    }
+
     const defaults: CreateAxiosDefaults = {
-      proxy: options.proxy ?? false,
-      httpsAgent: options.httpsAgent ?? new https.Agent({ keepAlive: true }),
+      proxy: args.options?.proxy ?? false,
+      httpsAgent: args.options?.httpsAgent ?? new https.Agent({ keepAlive: true }),
       timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
       maxContentLength: HttpResilienceService.DEFAULT_MAX_RESPONSE_SIZE_BYTES,
       maxBodyLength: HttpResilienceService.DEFAULT_MAX_REQUEST_SIZE_BYTES
     }
 
-    this.axios = axios.create(ObjectUtils.mergeShallow(defaults, options))
+    this.axios = axios.create(ObjectUtils.mergeShallow(defaults, args?.options ?? {}))
 
     axiosBetterStacktrace(this.axios)
 
@@ -151,7 +156,7 @@ export class HttpResilienceService implements IHttpAdapter {
     }
 
     this.circuitBreakers.set(input.name, candidate)
-    this.circuitBreakerEvents.registerBreaker(candidate.name, input.name)
+    this.args.circuitBreakerEvents!.registerBreaker(candidate.name, input.name)
     return candidate
   }
 
@@ -210,7 +215,9 @@ export class HttpResilienceService implements IHttpAdapter {
     const retryAfter = AxiosUtils.parseRetryAfterMs(error.response?.headers?.['retry-after'])
     const naturalDelay = retryAfter ?? Math.random() * 2 ** attempt * 1000
 
-    if (naturalDelay >= remainingBudget) {
+    const limit = retryAfter === undefined ? remainingBudget : remainingBudget * RETRY_DELAY_BUDGET_FRACTION
+
+    if (naturalDelay >= remainingBudget || naturalDelay > limit) {
       this.warnRetryBudgetExhausted({ error, context, remainingBudget, nextRetryDelay: naturalDelay, retryAfter })
       return false
     }
@@ -246,7 +253,7 @@ export class HttpResilienceService implements IHttpAdapter {
     remainingBudget,
     retryAfter
   }: WarnRetryBudgetExhaustedInput): void {
-    this.loggerService.warn({
+    this.args.loggerService.warn({
       message: 'Retry budget exhausted',
       metadata: {
         code: 'HTTP_RETRY_BUDGET_EXHAUSTED',
@@ -261,7 +268,7 @@ export class HttpResilienceService implements IHttpAdapter {
   }
 
   private warnRetryScheduled({ attempt, context, error }: WarnRetryScheduledInput): void {
-    this.loggerService.warn({
+    this.args.loggerService.warn({
       message: `Retry scheduled: attempt ${attempt}`,
       metadata: {
         code: 'HTTP_RETRY_SCHEDULED',
@@ -275,12 +282,18 @@ export class HttpResilienceService implements IHttpAdapter {
     })
   }
 
+  private readonly recordCircuitBreakerOutcome = (error: unknown): boolean => {
+    const isLocalRequestLimit =
+      error instanceof Error && AxiosUtils.getPayloadLimitExceeded(error as CustomAxiosError) === 'request'
+    return !isLocalRequestLimit && !isClientError(error)
+  }
+
   private warnRetryExhausted(context: RetryContext, error: unknown): void {
     if (!context.lastRetryScheduled) return
 
     const axiosError = error as CustomAxiosError
 
-    this.loggerService.warn({
+    this.args.loggerService.warn({
       message: `All retry attempts failed after ${context.retries} retries`,
       metadata: {
         code: 'HTTP_RETRY_ATTEMPTS_EXHAUSTED',
@@ -299,7 +312,7 @@ export class HttpResilienceService implements IHttpAdapter {
 
     if (!unlimited.length) return
 
-    this.loggerService.warn({
+    this.args.loggerService.warn({
       message: 'HTTP request without payload size limit',
       metadata: {
         code: 'HTTP_PAYLOAD_LIMIT_DISABLED',

@@ -1,94 +1,174 @@
-# MockUtils, MockInfraUtils and Schema.mock
+# MockUtils and Schema.mock
 
-`src/utils/test/mock.ts` provides generated values (`MockUtils`),
-infrastructure test doubles (`MockInfraUtils`), and
-[`Schema.mock`](../utils/schema.md) generates schema-based test data.
-Import the test helpers through the project's barrel:
+`src/utils/test/mock.ts` provides generated values and test doubles through
+`MockUtils`. [`Schema.mock`](../utils/schema.md) generates data from Zod
+schemas. Import test helpers through the project's barrel:
 
 ```typescript
-import { MockInfraOutput, MockInfraUtils, MockUtils } from '@/utils/test'
+import { MockUtils } from '@/utils/test'
 import { Schema } from '@/utils/schema'
 ```
 
 Use `Schema.mock()` in tests rather than importing the underlying
 `ZodMockSchema` implementation directly.
 
-## MockUtils
+## Generated values
 
 `MockUtils` provides shared generated values:
 
-| Helper                 | Returns                                                                |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `UUID()`               | UUID string                                                            |
-| `ObjectId()`           | 24-character lowercase hexadecimal Mongo ObjectId                      |
-| `Date()` / `ISODate()` | Faker date in the past, as `Date` / ISO string                         |
-| `Text(length?)`        | Faker lorem words (default 10)                                         |
-| `Number(min?, max?)`   | Faker integer in the inclusive range (default 0–100)                   |
-| `Boolean()`            | Faker boolean                                                          |
-| `Array(item, length?)` | Array repeating the given item (default length 3)                      |
-| `User()`               | `UserRequest` with generated `id` and `sid`, and `test` name/email     |
-| `Tracing()`            | `ApiTracingInput` with a no-op tracing object and a generated `User()` |
-| `faker`                | The shared Faker instance, for values not covered above                |
+| Helper                 | Returns                                                |
+| ---------------------- | ------------------------------------------------------ |
+| `UUID()`               | UUID string                                            |
+| `ObjectId()`           | 24-character lowercase hexadecimal Mongo ObjectId     |
+| `Date()` / `ISODate()` | Faker date / ISO string                                |
+| `Text(length?)`        | Alphabetic string (default length 10)                  |
+| `Number(min?, max?)`   | Faker integer in the inclusive range (default 0–100)  |
+| `Boolean()`            | Faker boolean                                          |
+| `Array(length, make)`  | Array built by calling `make` once per element        |
+| `User(overrides?)`     | `UserRequest` with generated fields, test session ID and every `RoleEnum` role |
+| `SESSION_ID`           | Shared test session ID used by `User()`                |
+| `Tracing()`            | `ApiTracingInput` with a deep-mocked tracing object and generated user |
+| `faker`                | Shared Faker instance, for values not covered above   |
 
 ```typescript
 const id = MockUtils.UUID()
 const email = MockUtils.faker.internet.email()
 const tracing = MockUtils.Tracing()
+const users = MockUtils.Array(3, () => MockUtils.User())
 ```
+
+`TestEnd2EndUtils.SESSION_ID` is an alias of `MockUtils.SESSION_ID`; use the
+`MockUtils` constant as the shared source of the test session ID.
 
 - Generated values are not fixed constants. If the exact value matters to a
   scenario, use a literal or an override; for deterministic time, use a fixed
-  date or freeze `Date.now()` with `TestUtils.spyOn`.
-- `Array(item)` repeats the **same reference**; it does not copy objects. Use
-  `.map` or generate/clone separate entities when elements must be
-  independent.
+  date or freeze `Date.now()` with `MockUtils.spyOn`.
+- `Array(length, factory)` calls the factory for every element. Use it to
+  create independent objects rather than repeating the same reference.
+- Prefer these helpers before reaching for `MockUtils.faker`.
 
-## MockInfraUtils
+## Creating mocks
 
-`MockInfraUtils` builds test doubles for infrastructure ports. Use them
-instead of building and casting partial adapters by hand.
+All Jest mocks in tests are created through `MockUtils`, not directly through
+`jest.*`.
 
-Every helper accepts an optional partial input, `MockInfraInput<Port>`, whose
-properties override the defaults, and returns `MockInfraOutput<Port>`
-(`jest.Mocked<Port>`), so the test can read `.mock.calls` without casts.
+### Mock functions
 
-| Helper                    | Port                                                        | Defaults                                                |
-| ------------------------- | ----------------------------------------------------------- | ------------------------------------------------------- |
-| `Logger(input?)`          | `ILoggerAdapter`                                            | every method silenced, `logger` mocked from `pino-http` |
-| `Cache(input?)`           | `ICacheAdapter`                                             | `connect` and `client`                                  |
-| `Email(input?)`           | `IEmailAdapter`                                             | `send` resolves                                         |
-| `Database(input?)`        | `IDatabaseAdapter`                                          | `getConnection` and `getDatabase`                       |
-| `Secret(input?)`          | `ISecretsAdapter`                                           | `ENV` is always `EnvEnum.TEST`                          |
-| `Http(input?)`            | `IHttpAdapter`                                              | `request()` returns the input as the `IHttpBuilder`     |
-| `Repository<R>(input?)`   | the given repository                                        | none                                                    |
-| `Idempotency<I>(input?)`  | `IIdempotencyAdapter` or `IIdempotencyTransactionalAdapter` | none                                                    |
-| `DistributedLock(input?)` | `IDistributedLockAdapter`                                   | none                                                    |
-| `CacheAside(input?)`      | `ICacheAsideAdapter`                                        | none                                                    |
+Use the typed value helpers for dependency methods and callbacks:
 
 ```typescript
-let logger: MockInfraOutput<ILoggerAdapter>
-let cache: MockInfraOutput<ICacheAdapter>
-
-beforeEach(() => {
-  logger = MockInfraUtils.Logger()
-  cache = MockInfraUtils.Cache({ client: { eval: TestUtils.mockResolvedValue<unknown>() } })
-})
-
-test('...', async () => {
-  cache.get = TestUtils.mockResolvedValue<string | null>(null)
-  // ...
-  expect(logger.error).toHaveBeenCalledTimes(1)
-})
+const find = MockUtils.mockResolvedValue<UserEntity>(null)
+const create = MockUtils.mockResolvedValue<CreatedModel>({ created: true, id: MockUtils.UUID() })
+const verify = MockUtils.mockRejectedValue<UserRequest>(new ApiUnauthorizedException({ message: 'invalidToken' }))
+const emit = MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
 ```
 
-- Helpers without defaults only contain the methods passed in the input.
-  Calling a method that was not mocked fails with `... is not a function`;
-  configure every method the scenario reaches, in the input or in the test.
-- Generic helpers take the port as type argument:
-  `MockInfraUtils.Repository<IUserRepository>()`,
-  `MockInfraUtils.Idempotency<IIdempotencyAdapter>({ acquire: ... })`.
-- Values passed in the input are created with `TestUtils`, like any other
-  mock.
+| Helper                                      | Creates                                                         |
+| ------------------------------------------- | --------------------------------------------------------------- |
+| `fn<T>()`                                   | Bare mock function                                              |
+| `mockResolvedValue<T>(value?)`              | Async mock that always resolves `value`                         |
+| `mockResolvedValueOnce<T>(value?)`           | Async mock that resolves `value` on the next call only          |
+| `mockRejectedValue<T>(error)` / `...Once<T>` | Async mock that rejects with an `Error` or `BaseException`      |
+| `mockReturnValue<T>(value?)`                | Sync mock that returns `value`                                  |
+| `mockImplementation<R, A>(fn?)`              | Mock that runs a scenario-specific implementation               |
+| `mockResolvedImplementation<R, A>(fn?)`      | Async mock that awaits a scenario-specific implementation      |
+| `spyOn(object, method)`                      | Spy on an existing method                                       |
+
+- Pass the generic type explicitly; it is the contract for the mocked value.
+- The value helpers accept partial values, so set only the fields the
+  scenario reads.
+- Chain `Once` variants for sequential results:
+
+  ```typescript
+  const loader = MockUtils.mockRejectedValueOnce<CachedRole>(databaseError).mockResolvedValueOnce(loaded)
+  ```
+
+- Prefer the value helpers. Use `mockImplementation` when behavior depends on
+  arguments or timing.
+
+### `Mock` and `MockArgs`
+
+- `MockUtils.mockProvider(Port, methods?)` registers a typed partial mock as a
+  Nest provider. Configure methods reached by the scenario:
+
+  ```typescript
+  providers: [
+    MockUtils.mockProvider(IUserRepository),
+    MockUtils.mockProvider(IInProcessEventEmitterAdapter, {
+      emit: MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
+    })
+  ]
+  ```
+
+- `MockUtils.Mock<T>(overrides?)` creates a deep mock when constructing a unit
+  directly or mocking a typed object:
+
+  ```typescript
+  const repository = MockUtils.Mock<IUserRepository>()
+  ```
+
+- Use `MockUtils.Mock<T>()` for an object or dependency that is not being used
+  to assemble a class's constructor arguments. This is appropriate for complex
+  objects, native classes, third-party libraries, and infrastructure
+  dependencies.
+- Use `MockUtils.MockArgs(Unit)` to create the object-shaped argument for a
+  constructor. It infers the type from the class, so changes to that constructor
+  are reflected in the test. The class is only used for type inference; it is
+  not instantiated by the helper. The project convention is one object
+  argument; additional constructor arguments are ignored.
+
+  ```typescript
+  import type { CacheAsideServiceArgs } from '@/infra/cache/aside/service'
+
+  let args: CacheAsideServiceArgs
+  let service: CacheAsideService
+
+  beforeEach(() => {
+    args = MockUtils.MockArgs(CacheAsideService)
+    service = new CacheAsideService(args)
+  })
+  ```
+
+  `MockArgs` returns runtime deep mocks but exposes the constructor's argument
+  types, with top-level `readonly` removed. This lets tests assign either a
+  typed mock or a real dependency without casts:
+
+  ```typescript
+  import NodeCache from 'node-cache'
+
+  const args = MockUtils.MockArgs(CacheMemoryService)
+
+  args.client = new NodeCache()
+  args.logger = MockUtils.Infra.Logger()
+
+  const service = new CacheMemoryService(args)
+  ```
+
+  For a constructor with several dependencies, this keeps their contract tied
+  to the class instead of manually duplicating the argument shape:
+
+  ```typescript
+  import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
+
+  const args = MockUtils.MockArgs(TransactionalOutboxMongoRepository)
+  args.event = MockUtils.Mock<IInProcessEventEmitterAdapter>()
+  args.repository = createModelMock().repository
+  args.logger = MockUtils.Infra.Logger()
+  args.config = { maxAttempts: 3 }
+
+  const repository = new TransactionalOutboxMongoRepository(args)
+  ```
+
+- Prefer the helper matching the intent: use `MockArgs` to construct the unit
+  under test, and `Mock` to create standalone dependencies or nested objects.
+  Do not replace every mock indiscriminately; `mockProvider`, `Mock`, and
+  infrastructure helpers are still preferable when they express the test more
+  clearly.
+
+- `MockUtils.Infra.Logger()` and `MockUtils.Infra.Secret()` provide configured
+  deep mocks for `ILoggerAdapter` and `ISecretsAdapter`. These are the only
+  infrastructure-specific helpers; use `MockUtils.Mock<T>` or
+  `MockUtils.mockProvider(...)` for other ports.
 
 ## Schema.mock
 
@@ -114,12 +194,6 @@ const password = Schema.mock(UserPasswordEntitySchema).generate({
   factory: (data) => new UserPasswordEntity(data)
 })
 ```
-
-For example, `UserChangePassword` calls `verifyPassword()` and
-`changePassword()` on the password entity returned through the user
-repository. Without the factory, the generated plain object has neither
-method, so the test fails at runtime. If the scenario only reads or asserts
-the generated data, a factory is unnecessary.
 
 For collections of entity fixtures, the same rule applies:
 
@@ -159,5 +233,5 @@ const order = Schema.mock(OrderCreateSchema).generate({
 Do not assert arbitrary Faker values. Assert the contract, or capture the
 generated value used as input and assert against it.
 
-See [TestUtils](./utils.md) for typed mocks and validation assertions, and
+See [TestUtils](./utils.md) for assertions and mock-call inspection, and
 [Test Standards](./standards.md) for the rules of each test type.

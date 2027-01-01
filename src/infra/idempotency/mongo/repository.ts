@@ -31,14 +31,22 @@ type IdempotencyResponseState = IdempotencyEntity & { expired: boolean }
 type IdempotencyReadState = { record: IdempotencyEntity; expired: boolean }
 type IdempotencyAcquireAttempt = { kind: 'RESULT'; output: IdempotencyTryAcquireOutput } | { kind: 'RETRY' }
 
+export type IdempotencyMongoRepositoryArgs = {
+  readonly repository: IdempotencyMongoModelRepository
+}
+
 @WithErrorOperation()
 export class IdempotencyMongoRepository
   extends MongoRepository<IdempotencyMongoModel, IdempotencyEntity>
   implements IIdempotencyRepository, IIdempotencyTransactionRepository<ClientSession>
 {
+  private readonly args: IdempotencyMongoRepositoryArgs
+
   static readonly TRY_ACQUIRED_RETRY_POLICY = 'mongo-idempotency-acquire'
-  constructor(private readonly idempotencyModel: IdempotencyMongoModelRepository) {
-    super(idempotencyModel, IdempotencyEntity)
+
+  constructor(args: IdempotencyMongoRepositoryArgs) {
+    super({ repository: args.repository, entity: IdempotencyEntity })
+    this.args = args
   }
 
   /**
@@ -77,7 +85,7 @@ export class IdempotencyMongoRepository
       headers: input.response.headers,
       ...(input.response.body !== undefined ? { body: input.response.body } : {})
     }
-    const result = await this.idempotencyModel.updateOne(
+    const result = await this.args.repository.updateOne(
       {
         ...this.identity(input),
         owner: input.owner,
@@ -112,7 +120,7 @@ export class IdempotencyMongoRepository
   }
 
   async release(input: IdempotencyReleaseInput): Promise<boolean> {
-    const result = await this.idempotencyModel.deleteOne({
+    const result = await this.args.repository.deleteOne({
       ...this.identity(input),
       owner: input.owner,
       status: IdempotencyStatusEnum.PROCESSING,
@@ -129,7 +137,7 @@ export class IdempotencyMongoRepository
           ...(input.error.body !== undefined ? { body: input.error.body } : {})
         }
       : null
-    const result = await this.idempotencyModel.updateOne(
+    const result = await this.args.repository.updateOne(
       {
         ...this.identity(input),
         owner: input.owner,
@@ -179,7 +187,7 @@ export class IdempotencyMongoRepository
   }
 
   private async takeExpiredRecord(input: IdempotencyTryAcquireInput, session?: ClientSession): Promise<boolean> {
-    const result = await this.idempotencyModel.updateOne(
+    const result = await this.args.repository.updateOne(
       {
         ...this.identity(input),
         $expr: { $lte: ['$expiresAt', '$$NOW'] }
@@ -231,7 +239,7 @@ export class IdempotencyMongoRepository
       }
     ] as UpdateWithAggregationPipeline
 
-    const record = await this.idempotencyModel.findOneAndUpdate(this.identity(input), pipeline, {
+    const record = await this.args.repository.findOneAndUpdate(this.identity(input), pipeline, {
       upsert: true,
       returnDocument: 'after',
       session,
@@ -252,7 +260,7 @@ export class IdempotencyMongoRepository
     identity: IdempotencyIdentity,
     session?: ClientSession
   ): Promise<IdempotencyReadState | null> {
-    const [responseState] = await this.idempotencyModel
+    const [responseState] = await this.args.repository
       .aggregate<IdempotencyResponseState>([
         { $match: identity },
         { $set: { expired: { $lte: ['$expiresAt', '$$NOW'] } } }

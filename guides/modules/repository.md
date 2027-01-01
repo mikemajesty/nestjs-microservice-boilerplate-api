@@ -8,14 +8,14 @@ The Repository in `modules/` is the **concrete implementation** of the abstract 
 Core (abstraction)                    →  Modules (implementation)
 ─────────────────────────────────────────────────────────────────
 ICatRepository extends IRepository    →  CatRepository extends MongoRepository
-IUserRepository extends IRepository   →  UserRepository extends TypeORMRepository
+IUserRepository extends IRepository   →  UserRepository extends PostgresRepository
 ```
 
 The Module then binds them together:
 
 ```typescript
 // module.ts
-{ provide: ICatRepository, useFactory: ... → new CatRepository(...) }
+{ provide: ICatRepository, useFactory: ... → new CatRepository({ repository }) }
 ```
 
 ---
@@ -39,7 +39,7 @@ The Module then binds them together:
 export class CatRepository extends MongoRepository<CatMongoModel> implements ICatRepository
 
 // PostgreSQL
-export class UserRepository extends TypeORMRepository<Model> implements IUserRepository
+export class UserRepository extends PostgresRepository<Model> implements IUserRepository
 ```
 
 This is **mandatory** because:
@@ -66,8 +66,8 @@ import { FilterQuery } from '@/utils/mongoose'
 
 @Injectable()
 export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> implements ICatRepository {
-  constructor(readonly entity: CatMongoModelRepository) {
-    super(entity, CatEntity)
+  constructor(args: CatRepositoryArgs) {
+    super({ repository: args.repository, entity: CatEntity })
   }
 
   @TransformSort<CatEntity>({ name: 'createdAt' }, { name: 'breed' })
@@ -80,6 +80,10 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
     return this.applyPagination(input)
   }
 }
+
+export type CatRepositoryArgs = {
+  readonly repository: CatMongoModelRepository
+}
 ```
 
 **Key elements:**
@@ -87,7 +91,7 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
 - `extends MongoRepository<CatMongoModel, CatEntity>` — Generic Mongo operations with domain entity hydration
 - `implements ICatRepository` — Core abstraction contract
 - `CatMongoModelRepository` — Schema-exported alias for the paginated Mongoose model
-- Constructor receives the Mongoose model
+- Constructor receives an args object containing the Mongoose model
 
 ---
 
@@ -101,17 +105,17 @@ import { UserEntity } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import { UserListInput, UserListOutput } from '@/core/user/use-cases/user-list'
 import { UserSchema } from '@/infra/database/postgres/schemas/user'
-import { TypeORMRepository } from '@/infra/repository/postgres/repository'
-import { TransformTypeOrmSearch, SearchTypeEnum, TransformSort } from '@/utils/decorators'
+import { PostgresRepository } from '@/infra/repository/postgres/repository'
+import { TransformTypeormSearch, SearchTypeEnum, TransformSort } from '@/utils/decorators'
 import { PaginationUtils } from '@/utils/pagination'
 
 @Injectable()
-export class UserRepository extends TypeORMRepository<Model> implements IUserRepository {
-  constructor(readonly repository: Repository<Model>) {
-    super(repository)
+export class UserRepository extends PostgresRepository<Model> implements IUserRepository {
+  constructor(args: UserRepositoryArgs) {
+    super({ repository: args.repository, entity: UserEntity })
   }
 
-  @TransformTypeOrmSearch<UserEntity>([
+  @TransformTypeormSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal },
     { name: 'name', type: SearchTypeEnum.like }
   ])
@@ -129,11 +133,15 @@ export class UserRepository extends TypeORMRepository<Model> implements IUserRep
     return { docs: docs as UserEntity[], limit: input.limit, page: input.page, total }
   }
 }
+
+export type UserRepositoryArgs = {
+  readonly repository: Repository<Model>
+}
 ```
 
 **Key elements:**
 
-- `extends TypeORMRepository<Model>` — Generic TypeORM operations
+- `extends PostgresRepository<Model>` — Generic TypeORM operations
 - `implements IUserRepository` — Core abstraction contract
 - Constructor receives the TypeORM `Repository`
 
@@ -141,10 +149,10 @@ export class UserRepository extends TypeORMRepository<Model> implements IUserRep
 
 ## Constructor Differences
 
-| Database       | Constructor Parameter | Type                                                       |
-| -------------- | --------------------- | ---------------------------------------------------------- |
-| **MongoDB**    | `entity`              | `CatMongoModelRepository` |
-| **PostgreSQL** | `repository`          | `Repository<Schema>`                                       |
+| Database       | Constructor Parameter | Type                      |
+| -------------- | --------------------- | ------------------------- |
+| **MongoDB**    | `{ repository }`      | `CatMongoModelRepository` |
+| **PostgreSQL** | `{ repository }`      | `Repository<Schema>`      |
 
 ---
 
@@ -175,18 +183,18 @@ Converts search input to Mongoose query format:
 
 See [TransformMongooseSearch](../decorators/transform-mongoose-search.md).
 
-### `@TransformTypeOrmSearch`
+### `@TransformTypeormSearch`
 
 Converts search input to TypeORM query format:
 
 ```typescript
-@TransformTypeOrmSearch<UserEntity>([
+@TransformTypeormSearch<UserEntity>([
   { name: 'email', type: SearchTypeEnum.equal },
   { name: 'name', type: SearchTypeEnum.like }
 ])
 ```
 
-See [TransformTypeOrmSearch](../decorators/transform-type-orm-search.md).
+See [TransformTypeormSearch](../decorators/transform-typeorm-search.md).
 
 ---
 
@@ -201,7 +209,7 @@ The Module binds the abstract `ICatRepository` to the concrete `CatRepository`:
   useFactory: async (connection: Connection) => {
     const repository = connection.model<CatMongoModel, Model>(Cat.name, CatSchema as Schema)
     repository.connection = connection
-    return new CatRepository(repository)
+    return new CatRepository({ repository })
   },
   inject: [getConnectionToken(ConnectionName.CATS)]
 }
@@ -210,7 +218,7 @@ The Module binds the abstract `ICatRepository` to the concrete `CatRepository`:
 {
   provide: IUserRepository,
   useFactory: (repository: UserPostgresModel) => {
-    return new UserRepository(repository)
+    return new UserRepository({ repository })
   },
   inject: [new UserSchema().repository()]
 }
@@ -225,7 +233,7 @@ See [Module](./module.md) for full details.
 - [Repository (Core)](../core/repository.md) — Abstract interface
 - [Module](./module.md) — Where binding happens
 - [MongoRepository](../infra/repository.md) — Generic MongoDB repository
-- [TypeORMRepository](../infra/repository.md) — Generic PostgreSQL repository
+- [PostgresRepository](../infra/repository.md) — Generic PostgreSQL repository
 - [TransformSort](../decorators/transform-sort.md) — Sort validation
 - [TransformMongooseSearch](../decorators/transform-mongoose-search.md) — Mongoose filter conversion
-- [TransformTypeOrmSearch](../decorators/transform-type-orm-search.md) — TypeORM filter conversion
+- [TransformTypeormSearch](../decorators/transform-typeorm-search.md) — TypeORM filter conversion

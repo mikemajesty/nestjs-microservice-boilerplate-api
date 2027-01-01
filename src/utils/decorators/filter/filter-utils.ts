@@ -14,71 +14,56 @@ export const convertFilterValue = (
     value: string | Date | boolean | number | ObjectId | FindOperator<IEntity>
   }
 ): string | Date | boolean | number | ObjectId => {
-  if (input.format === 'String') {
-    return `${input.value as string}`
+  const { value, format } = input
+  const fail = (type: string): never => {
+    throw new DatabaseConvertFilterException({ message: `invalid ${type} filter` })
   }
 
-  if (input.format === 'Date' || input.format === 'DateIso') {
-    if (!(input.value instanceof Date) && (typeof input.value !== 'string' || !input.value.trim())) {
-      throw new DatabaseConvertFilterException({
-        message: 'invalid date filter'
-      })
-    }
-
-    const date = new Date(input.value instanceof Date ? input.value.getTime() : input.value)
-    if (!Number.isFinite(date.getTime())) {
-      throw new DatabaseConvertFilterException({
-        message: 'invalid date filter'
-      })
-    }
-
-    return input.format === 'DateIso' ? date.toISOString() : date
+  if (format === 'String') {
+    return `${value as string}`
   }
 
-  if (input.format === 'Boolean') {
-    if (input.value === 'true') {
-      return true
+  if (format === 'Date' || format === 'DateIso') {
+    if (!(value instanceof Date) && (typeof value !== 'string' || !value.trim())) return fail('date')
+
+    const date = new Date(value instanceof Date ? value.getTime() : value)
+    if (!Number.isFinite(date.getTime())) return fail('date')
+
+    if (typeof value === 'string') {
+      const day = value.trim().slice(0, 10)
+      const parsedDay = new Date(day)
+
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+        Number.isNaN(parsedDay.getTime()) ||
+        !parsedDay.toISOString().startsWith(day)
+      ) {
+        return fail('date')
+      }
     }
 
-    if (input.value === 'false') {
-      return false
-    }
-    throw new DatabaseConvertFilterException({
-      message: 'invalid boolean filter'
-    })
+    return format === 'DateIso' ? date.toISOString() : date
   }
 
-  if (input.format === 'Number') {
-    if (
-      (typeof input.value !== 'number' && typeof input.value !== 'string') ||
-      (typeof input.value === 'string' && !input.value.trim())
-    ) {
-      throw new DatabaseConvertFilterException({
-        message: 'invalid number filter'
-      })
-    }
-
-    const number = Number(input.value)
-    if (!Number.isFinite(number)) {
-      throw new DatabaseConvertFilterException({
-        message: 'invalid number filter'
-      })
-    }
-    return number
+  if (format === 'Boolean') {
+    if (value === true || value === 'true') return true
+    if (value === false || value === 'false') return false
+    return fail('boolean')
   }
 
-  if (input.format === 'ObjectId') {
-    const isObjectId = MongoUtils.isObjectId(`${input.value as string}`)
+  if (format === 'Number') {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return fail('number')
 
-    if (!isObjectId) {
-      throw new DatabaseConvertFilterException({
-        message: 'invalid objectId filter'
-      })
-    }
-    return new Types.ObjectId(`${input.value as string}`)
+    const number = Number(value)
+    return Number.isFinite(number) ? number : fail('number')
   }
 
-  return input.value as string
+  if (format === 'ObjectId') {
+    const id = `${value as string}`
+    return MongoUtils.isObjectId(id) ? new Types.ObjectId(id) : fail('objectId')
+  }
+
+  return value as string
 }
 
 export class DatabaseConvertFilterException extends ApiBadRequestException {

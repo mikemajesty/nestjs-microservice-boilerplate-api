@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing'
 import { RoleEntity, RoleEntitySchema } from '@/core/role/entity/role'
 import { IUserList } from '@/modules/user/interfaces'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils } from '@/utils/test'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
@@ -21,11 +21,11 @@ describe(UserListUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IUserRepository),
         {
           provide: IUserList,
-          useFactory: (userRepository: IUserRepository) => {
-            return new UserListUsecase(userRepository)
+          useFactory: (repository: IUserRepository) => {
+            return new UserListUsecase({ repository })
           },
           inject: [IUserRepository]
         }
@@ -54,7 +54,7 @@ describe(UserListUsecase.name, () => {
 
   test('when users are found, should expect an user list', async () => {
     const output: UserListOutput = { docs: users, page: 1, limit: 1, total: 1, totalPages: 1 }
-    repository.paginate = TestUtils.mockResolvedValue<UserListOutput>(output)
+    repository.paginate = MockUtils.mockResolvedValue<UserListOutput>(output)
 
     await expect(usecase.execute(input)).resolves.toEqual({
       docs: users,
@@ -67,7 +67,7 @@ describe(UserListUsecase.name, () => {
 
   test('when users not found, should expect an empty list', async () => {
     const output: UserListOutput = { docs: [], page: 1, limit: 1, total: 1, totalPages: 1 }
-    repository.paginate = TestUtils.mockResolvedValue<UserListOutput>(output)
+    repository.paginate = MockUtils.mockResolvedValue<UserListOutput>(output)
 
     await expect(usecase.execute(input)).resolves.toEqual(output)
   })

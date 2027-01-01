@@ -19,7 +19,7 @@ const REQUEST_SIZE_EXCEEDED_REGEX = /Request body larger than maxBodyLength limi
 export type PayloadLimit = 'request' | 'response'
 
 const SENSITIVE_CURL_DATA =
-  SecretsService.Environment === EnvEnum.PRD
+  SecretsService.Environment === EnvEnum.PRD || EnvEnum.TEST
     ? {
         body: ['password', 'cpf', 'authorization', 'token'],
         headers: ['authorization', 'proxy-authorization', 'cookie', 'x-api-key'],

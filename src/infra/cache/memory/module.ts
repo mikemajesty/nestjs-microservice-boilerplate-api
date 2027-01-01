@@ -4,20 +4,17 @@
  */
 import { Module } from '@nestjs/common'
 
+import { LoggerModule } from '@/infra/logger'
+
 import { ICacheAdapter } from '../adapter'
 import { CacheMemoryService } from './service'
 
 @Module({
-  imports: [],
+  imports: [LoggerModule],
   providers: [
     {
       provide: ICacheAdapter,
-      useFactory: () => {
-        const cacheService = new CacheMemoryService()
-        cacheService.connect()
-        return cacheService
-      },
-      inject: []
+      useValue: CacheMemoryService
     }
   ],
   exports: [ICacheAdapter]

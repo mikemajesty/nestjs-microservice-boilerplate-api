@@ -5,7 +5,7 @@ import { ISessionAdapter } from '@/libs/session'
 import { ILogin } from '@/modules/login/interfaces'
 import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { PasswordFixture } from '@/utils/test/e2e'
 
 import { UserEntity, UserEntitySchema } from '../../entity/user'
@@ -23,12 +23,12 @@ describe(LoginUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(ISessionAdapter, { start: TestUtils.mockResolvedValue<LoginOutput>(tokens) }),
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(ISessionAdapter, { start: MockUtils.mockResolvedValue<LoginOutput>(tokens) }),
         {
           provide: ILogin,
-          useFactory: (userRepository: IUserRepository, session: ISessionAdapter) => {
-            return new LoginUsecase(userRepository, session)
+          useFactory: (repository: IUserRepository, session: ISessionAdapter) => {
+            return new LoginUsecase({ repository, session })
           },
           inject: [IUserRepository, ISessionAdapter]
         }
@@ -44,16 +44,7 @@ describe(LoginUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as LoginInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<LoginInput>('email')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<LoginInput>('password')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(LoginSchema)
       }
     )
   })
@@ -88,14 +79,14 @@ describe(LoginUsecase.name, () => {
   })
 
   test('when user not found, should expect the same error as a wrong password', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
     expect(session.start).not.toHaveBeenCalled()
   })
 
   test('when password is incorrect, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute({ ...input, password: 'wrong-password' })).rejects.toThrow(ApiUnauthorizedException)
     expect(session.start).not.toHaveBeenCalled()
@@ -104,14 +95,14 @@ describe(LoginUsecase.name, () => {
   test('when user password not available, should expect an error', async () => {
     const userWithoutPassword = user.clone()
     userWithoutPassword.set(`password`, undefined)
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(userWithoutPassword)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(userWithoutPassword)
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
     expect(session.start).not.toHaveBeenCalled()
   })
 
   test('when user login successfully, should expect a token', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute(input)).resolves.toEqual(tokens)
     TestUtils.expectToHaveBeenCalledWith(session.start, { id: user.id })

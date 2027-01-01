@@ -43,11 +43,13 @@ export const SearchSchema = Schema.object({
 })
 
 const isValidSearch = (value: string): boolean => {
-  const separatorIndex = value.indexOf(':')
-  if (separatorIndex === -1) return false
+  return value.split(',').every((filter) => {
+    const separatorIndex = filter.indexOf(':')
+    if (separatorIndex === -1) return false
 
-  const field = value.slice(0, separatorIndex)
-  const terms = value.slice(separatorIndex + 1).split('|')
+    const field = filter.slice(0, separatorIndex)
+    const terms = filter.slice(separatorIndex + 1).split('|')
 
-  return /^[a-zA-Z_$][\w$]*$/.test(field) && terms.every((term) => term !== '' && !term.includes(':'))
+    return /^[a-zA-Z_$][\w$]*$/.test(field) && terms.every((term) => term.trim() !== '' && !term.includes(':'))
+  })
 }

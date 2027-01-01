@@ -7,7 +7,7 @@ import { HttpException, HttpStatus } from '@nestjs/common'
 import type { $ZodCustomDef } from 'zod/v4/core'
 
 import { ObjectUtils } from './object'
-import { CORRELATION_ID_HEADER } from './request'
+import { CORRELATION_ID_HEADER } from './request/context'
 import type { ZodExceptionIssue } from './schema'
 import type { AnyType } from './types'
 
@@ -29,9 +29,13 @@ export type ParametersType = {
 }
 
 export type ApiObservabilityError = {
+  /** OpenTelemetry trace ID shared by spans in the distributed trace. */
   traceId: string
+  /** Application-level ID used to correlate one operation across components. */
   correlationId: string
+  /** OpenTelemetry ID for the specific span handling this operation. */
   spanId: string
+  /** ID for this individual HTTP request. */
   requestId: string
 }
 
@@ -78,6 +82,7 @@ export class BaseException extends HttpException {
       }
 
       this.cause = cause
+      delete this.metadata?.cause
     }
 
     Object.setPrototypeOf(this, actualProto)
@@ -262,11 +267,23 @@ const hasStringMessage = (value: object): value is { message: string } =>
   'message' in value && typeof (value as { message: unknown }).message === 'string'
 
 /**
+ * Converts any thrown value into an `Error`, to be used as `cause` or in logs.
+ *
+ * An `Error` input is returned as the same instance. Any other value is wrapped,
+ * keeping the original in `error.cause`.
+ *
+ * Note: mutates the returned instance, making `name`, `message`, `stack` and
+ * `operation` enumerable when present. They will show up in `JSON.stringify`
+ * and object spread, so do not send the result directly in API responses.
+ */
+export const toError = (error: unknown): Error => exposeProps(normalizeError(error))
+
+/**
  * Normalizes anything thrown into an `Error`, to be used as `cause` or in logs.
  * Never throws. Returns the same instance when the input is already an `Error`;
  * otherwise wraps it and keeps the original value in `error.cause`.
  */
-export const toError = (error: unknown): Error => {
+const normalizeError = (error: unknown): Error => {
   if (error instanceof Error) return error
 
   const wrap = (message: string) => new Error(message.slice(0, MAX_MESSAGE_LENGTH), { cause: error })
@@ -290,4 +307,19 @@ export const toError = (error: unknown): Error => {
   } catch {
     return wrap(inspect(error, { depth: 2 }))
   }
+}
+
+const exposeProps = (error: Error): Error => {
+  for (const key of [
+    ObjectUtils.nameOf<BaseException>(`name`),
+    ObjectUtils.nameOf<BaseException>(`message`),
+    ObjectUtils.nameOf<BaseException>(`stack`),
+    ObjectUtils.nameOf<BaseException>(`operation`)
+  ]) {
+    const value = Reflect.get(error, key)
+    if (value === undefined) continue
+
+    Reflect.defineProperty(error, key, { value, enumerable: true, writable: true, configurable: true })
+  }
+  return error
 }

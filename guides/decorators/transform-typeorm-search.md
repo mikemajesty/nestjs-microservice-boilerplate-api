@@ -1,4 +1,4 @@
-# TransformTypeOrmSearch Decorator (Repository Layer)
+# TransformTypeormSearch Decorator (Repository Layer)
 
 Transforms **manual, complex TypeORM WHERE clause construction** into elegant, type-safe, automatic filter object generation for **Repository layer** with built-in type conversion, PostgreSQL optimizations, and security validations.
 
@@ -8,7 +8,7 @@ Numeric equality inputs, including `0`, are converted just like numeric strings.
 Equality arrays match any listed value; an empty array matches no rows.
 Empty `like` arrays retain their existing behavior of adding no condition.
 
-Both `TransformTypeOrmSearch` and `TransformMongooseSearch` use `convertFilterValue`.
+Both `TransformTypeormSearch` and `TransformMongooseSearch` use `convertFilterValue`.
 `Number` accepts finite numbers and nonblank numeric strings; invalid values
 produce HTTP 400. `Date` returns a JavaScript `Date`, while `DateIso` returns a
 complete UTC ISO timestamp with millisecond precision, independently of locale and host timezone. Invalid or blank date values produce HTTP 400 rather than an internal server error. `Boolean` accepts the strings `'true'` and `'false'`; `ObjectId`
@@ -19,7 +19,7 @@ independently of search text, to avoid collisions between conditions.
 
 ## The Problem: Manual TypeORM Filter Hell
 
-### ❌ **Without TransformTypeOrmSearch - Manual Nightmare**
+### ❌ **Without TransformTypeormSearch - Manual Nightmare**
 
 ```typescript
 // UGLY: Manual TypeORM WHERE clause construction
@@ -36,7 +36,7 @@ export class UserRepository {
       Object.keys(input.search).forEach((key) => {
         // ❌ Manual check for each field
         if (!allowedFilterFields.includes(key)) {
-          throw new ApiBadRequestException(`Filter field '${key}' not allowed`)
+          throw new ApiBadRequestException({ message: `Filter field '${key}' not allowed` })
         }
       })
 
@@ -95,7 +95,7 @@ export class UserRepository {
         // Convert string to number with validation
         const age = Number(input.search.age)
         if (isNaN(age)) {
-          throw new ApiBadRequestException('Invalid age format')
+          throw new ApiBadRequestException({ message: 'Invalid age format' })
         }
         where.age = age
       }
@@ -130,14 +130,14 @@ export class UserRepository {
 7. **Performance Issues** - Inefficient LIKE queries without proper escaping
 8. **Maintenance Nightmare** - Change entity? Update filters in 10+ places
 
-## ✅ **The Elegant Solution: TransformTypeOrmSearch**
+## ✅ **The Elegant Solution: TransformTypeormSearch**
 
 ```typescript
-import { TransformTypeOrmSearch, SearchTypeEnum } from '@/utils/decorators'
+import { TransformTypeormSearch, SearchTypeEnum } from '@/utils/decorators'
 
 export class UserRepository {
   // ✅ BEAUTIFUL: Single decorator with complete automation!
-  @TransformTypeOrmSearch<UserEntity>([
+  @TransformTypeormSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal }, // Auto: In() or exact match
     { name: 'name', type: SearchTypeEnum.like }, // Auto: Raw() with unaccent
     { name: 'status', type: SearchTypeEnum.equal, format: 'String' }, // Auto: type conversion
@@ -165,7 +165,7 @@ export class UserRepository {
   }
 
   // ✅ Same validation automatically applied to all methods!
-  @TransformTypeOrmSearch<UserEntity>([
+  @TransformTypeormSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal },
     { name: 'name', type: SearchTypeEnum.like },
     { name: 'department', type: SearchTypeEnum.equal, map: 'department_name' } // ✅ Custom mapping
@@ -188,7 +188,7 @@ export class UserRepository {
 
 ```typescript
 export class ProductRepository {
-  @TransformTypeOrmSearch<ProductEntity>([
+  @TransformTypeormSearch<ProductEntity>([
     { name: 'name', type: SearchTypeEnum.like }, // String (no conversion)
     { name: 'price', type: SearchTypeEnum.equal, format: 'Number' }, // String → Number
     { name: 'inStock', type: SearchTypeEnum.equal, format: 'Boolean' }, // String → Boolean
@@ -213,7 +213,7 @@ export class ProductRepository {
 
 ```typescript
 export class BlogRepository {
-  @TransformTypeOrmSearch<BlogPostEntity>([
+  @TransformTypeormSearch<BlogPostEntity>([
     // EQUAL: Exact match or IN() for arrays
     { name: 'status', type: SearchTypeEnum.equal },
     { name: 'authorId', type: SearchTypeEnum.equal },
@@ -247,7 +247,7 @@ export class BlogRepository {
 
 ```typescript
 export class OrderRepository {
-  @TransformTypeOrmSearch<OrderEntity>([
+  @TransformTypeormSearch<OrderEntity>([
     { name: 'customerEmail', type: SearchTypeEnum.equal, map: 'customer_email' }, // Frontend → DB mapping
     { name: 'status', type: SearchTypeEnum.equal }, // Direct mapping
     { name: 'totalAmount', type: SearchTypeEnum.equal, map: 'total_price', format: 'Number' }, // Map + convert
@@ -273,7 +273,7 @@ export class OrderRepository {
 
 ```typescript
 export class UserRepository {
-  @TransformTypeOrmSearch<UserEntity>([
+  @TransformTypeormSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal },
     { name: 'name', type: SearchTypeEnum.like },
     { name: 'status', type: SearchTypeEnum.equal, format: 'String' },
@@ -309,7 +309,7 @@ export class UserRepository {
 
 ```typescript
 export class ProductRepository {
-  @TransformTypeOrmSearch<ProductEntity>([
+  @TransformTypeormSearch<ProductEntity>([
     { name: 'name', type: SearchTypeEnum.like },
     { name: 'description', type: SearchTypeEnum.like },
     { name: 'category', type: SearchTypeEnum.equal },
@@ -348,7 +348,7 @@ export class ProductRepository {
 
 ```typescript
 export class AnalyticsRepository {
-  @TransformTypeOrmSearch<AnalyticsEntity>([
+  @TransformTypeormSearch<AnalyticsEntity>([
     { name: 'userId', type: SearchTypeEnum.equal, format: 'Number' },
     { name: 'eventType', type: SearchTypeEnum.equal },
     { name: 'platform', type: SearchTypeEnum.equal },
@@ -421,7 +421,7 @@ const input = {
   }
 }
 
-// After TransformTypeOrmSearch transformation
+// After TransformTypeormSearch transformation
 const transformedInput = {
   search: {
     name: Raw((alias) => `unaccent(${alias}) ilike unaccent(:value)`, { value: '%john%' }),
@@ -496,7 +496,7 @@ SELECT * FROM users
 WHERE unaccent(name) ILIKE unaccent('%john''s%')  -- SQL injection safe
 ```
 
-## Why TransformTypeOrmSearch is Revolutionary
+## Why TransformTypeormSearch is Revolutionary
 
 ### **🎯 Zero Boilerplate**
 
@@ -526,4 +526,4 @@ WHERE unaccent(name) ILIKE unaccent('%john''s%')  -- SQL injection safe
 - **Auto-complete** for allowed filter fields
 - **Easy maintenance** - change entity, decorator validates automatically
 
-**TransformTypeOrmSearch transforms complex, error-prone TypeORM WHERE clause construction into elegant, type-safe, automatic filter generation that's secure, performant, and PostgreSQL-optimized!** 🚀
+**TransformTypeormSearch transforms complex, error-prone TypeORM WHERE clause construction into elegant, type-safe, automatic filter generation that's secure, performant, and PostgreSQL-optimized!** 🚀

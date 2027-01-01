@@ -8,11 +8,11 @@ import type { CreatedModel } from '@/infra/repository'
 import { IRoleUpdate } from '@/modules/role/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { IRoleRepository } from '../../repository/role'
-import type { RoleUpdateInput } from '../role-update'
-import { RoleUpdateSchema, RoleUpdateUsecase } from '../role-update'
+import type { RoleUpdateInput, RoleUpdateParamsInput } from '../role-update'
+import { RoleUpdateParamsSchema, RoleUpdateSchema, RoleUpdateUsecase } from '../role-update'
 import { RoleEntity, RoleEntitySchema, RoleExistsException } from './../../entity/role'
 
 describe(RoleUpdateUsecase.name, () => {
@@ -22,14 +22,14 @@ describe(RoleUpdateUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IRoleRepository),
-        TestUtils.mockProvider(ILoggerAdapter, {
-          info: TestUtils.mockReturnValue<void>()
+        MockUtils.mockProvider(IRoleRepository),
+        MockUtils.mockProvider(ILoggerAdapter, {
+          info: MockUtils.mockReturnValue<void>()
         }),
         {
           provide: IRoleUpdate,
-          useFactory: (roleRepository: IRoleRepository, logger: ILoggerAdapter) => {
-            return new RoleUpdateUsecase(roleRepository, logger)
+          useFactory: (repository: IRoleRepository, logger: ILoggerAdapter) => {
+            return new RoleUpdateUsecase({ repository, logger })
           },
           inject: [IRoleRepository, ILoggerAdapter]
         }
@@ -42,24 +42,20 @@ describe(RoleUpdateUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as RoleUpdateInput),
+      () => usecase.execute({} as RoleUpdateInput, {} as RoleUpdateParamsInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<RoleUpdateInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(RoleUpdateSchema, RoleUpdateParamsSchema)
       }
     )
   })
 
-  const input: RoleUpdateInput = Schema.mock(RoleUpdateSchema).generate()
+  const input = Schema.mock(RoleUpdateSchema).generate()
+  const params = Schema.mock(RoleUpdateParamsSchema).generate()
 
   test('when role not found, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<RoleEntity>(null)
+    repository.findById = MockUtils.mockResolvedValue<RoleEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   const role: RoleEntity = Schema.mock(RoleEntitySchema).generate({
@@ -70,17 +66,17 @@ describe(RoleUpdateUsecase.name, () => {
   })
 
   test('when role already exists, should expect an exception', async () => {
-    repository.findById = TestUtils.mockResolvedValueOnce<RoleEntity>(role.clone()).mockResolvedValue(role.clone())
-    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
+    repository.findById = MockUtils.mockResolvedValueOnce<RoleEntity>(role.clone()).mockResolvedValue(role.clone())
+    repository.existsOnUpdate = MockUtils.mockResolvedValue<boolean>(true)
 
-    await expect(usecase.execute(input)).rejects.toThrow(RoleExistsException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(RoleExistsException)
   })
 
   test('when role updated successfully, should expect a role updated', async () => {
-    repository.findById = TestUtils.mockResolvedValueOnce<RoleEntity>(role.clone()).mockResolvedValue(role.clone())
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>(null)
-    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(null)
+    repository.findById = MockUtils.mockResolvedValueOnce<RoleEntity>(role.clone()).mockResolvedValue(role.clone())
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>(null)
+    repository.existsOnUpdate = MockUtils.mockResolvedValue<boolean>(null)
 
-    await expect(usecase.execute(input)).resolves.toEqual(role.toData())
+    await expect(usecase.execute(input, params)).resolves.toEqual(role.toData())
   })
 })

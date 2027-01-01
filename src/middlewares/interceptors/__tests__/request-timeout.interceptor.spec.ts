@@ -10,7 +10,7 @@ import { EMPTY, firstValueFrom, Observable } from 'rxjs'
 import { ApiBadGatewayException, ApiTimeoutException } from '@/utils/exception'
 import { Deadline } from '@/utils/request/deadline'
 import { TimeoutBudget } from '@/utils/request/timeout-budget'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils } from '@/utils/test'
 import type { DeepPartial } from '@/utils/types'
 
 import { RequestTimeoutInterceptor } from '../request-timeout.interceptor'
@@ -39,18 +39,14 @@ describe(RequestTimeoutInterceptor.name, () => {
   let interceptor: RequestTimeoutInterceptor
 
   beforeEach(() => {
-    reflector.getAllAndOverride = TestUtils.mockReturnValue<number | undefined>(undefined)
-    TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+    reflector.getAllAndOverride = MockUtils.mockReturnValue<number | undefined>(undefined)
+    MockUtils.spyOn(Date, 'now').mockReturnValue(now)
     interceptor = new RequestTimeoutInterceptor(reflector)
     activeDeadline = undefined
   })
 
-  afterEach(() => {
-    TestUtils.restoreMocks()
-  })
-
   test('when the upstream deadline is shorter than the route timeout, should use the upstream deadline', async () => {
-    reflector.getAllAndOverride = TestUtils.mockReturnValue<number | undefined>(5000)
+    reflector.getAllAndOverride = MockUtils.mockReturnValue<number | undefined>(5000)
 
     await firstValueFrom(interceptor.intercept(createExecutionContext(String(now + 1000)), handler))
 
@@ -58,7 +54,7 @@ describe(RequestTimeoutInterceptor.name, () => {
   })
 
   test('when the upstream deadline is longer than the route timeout, should keep the route timeout', async () => {
-    reflector.getAllAndOverride = TestUtils.mockReturnValue<number | undefined>(5000)
+    reflector.getAllAndOverride = MockUtils.mockReturnValue<number | undefined>(5000)
 
     await firstValueFrom(interceptor.intercept(createExecutionContext(String(now + 10_000)), handler))
 
@@ -78,7 +74,7 @@ describe(RequestTimeoutInterceptor.name, () => {
   })
 
   test('when the deadline already expired, should expect an error before running the handler', () => {
-    const handle = TestUtils.mockReturnValue<Observable<unknown>>(EMPTY)
+    const handle = MockUtils.mockReturnValue<Observable<unknown>>(EMPTY)
 
     expect(() => interceptor.intercept(createExecutionContext(String(now)), { handle })).toThrow(ApiTimeoutException)
     expect(handle).not.toHaveBeenCalled()

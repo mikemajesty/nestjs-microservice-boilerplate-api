@@ -4,9 +4,10 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/database/README.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import type { Db} from 'mongodb';
+import type { Db } from 'mongodb'
 import { Long } from 'mongodb'
 
+import { TestUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'
 
 import { CreateFencingTokenSequence } from '../migrations/20261205044352767_createFencingTokenSequence'
@@ -23,7 +24,7 @@ describe(CreateFencingTokenSequence.name, () => {
     await mongo.start()
 
     const database = mongo.getConnection().db
-    if (!database) throw new Error('Expected the MongoDB test database to be available')
+    if (!database) throw TestUtils.thirdPartyError('Expected the MongoDB test database to be available')
 
     db = database
   })

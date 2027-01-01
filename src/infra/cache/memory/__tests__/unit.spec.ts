@@ -3,19 +3,23 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+
+import type NodeCache from 'node-cache'
+
 import { ApiBadRequestException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 
+import type { ICacheAdapter } from '../../adapter'
 import { CacheMemoryService } from '../service'
 import { CacheMemoryConnectConfigSchema, CacheMemorySetConfigSchema, CacheMemorySetSchema } from '../types'
 
 describe(CacheMemoryService.name, () => {
-  let service: CacheMemoryService
+  let service: ICacheAdapter<NodeCache>
 
-  beforeEach(() => {
-    service = new CacheMemoryService()
-    service.connect()
+  beforeEach(async () => {
+    service = new CacheMemoryService(MockUtils.MockArgs(CacheMemoryService))
+    await service.connect()
   })
 
   afterEach(() => {
@@ -28,12 +32,12 @@ describe(CacheMemoryService.name, () => {
     )
   })
 
-  test('when set input is generated from the schema, should store the value with its TTL', () => {
+  test('when set input is generated from the schema, should store the value with its TTL', async () => {
     const input = Schema.mock(CacheMemorySetSchema).generate({
       overrides: { key: 'memory:key', value: 'value', config: { ttlSeconds: 60 } }
     })
 
-    service.set(input)
+    await service.set(input)
 
     expect(service.get('memory:key')).toBe('value')
     expect(service.getTtl('memory:key')).toBeDefined()

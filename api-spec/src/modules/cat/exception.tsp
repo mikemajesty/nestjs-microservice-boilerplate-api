@@ -4,7 +4,7 @@ import "@typespec/http";
 import "@typespec/versioning";
 
 using TypeSpec.Http;
-using Utils.Exception;
+using api.Utils.Exception;
 
 namespace api.Cat;
 

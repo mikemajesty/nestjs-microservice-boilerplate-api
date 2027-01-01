@@ -1,7 +1,8 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/pagination.md
  */
-import type { InferSchema} from './schema';
+import { ApiInternalServerException } from './exception'
+import type { InferSchema } from './schema'
 import { Schema } from './schema'
 import type { SearchInput } from './search'
 import type { SortInput } from './sort'
@@ -39,12 +40,21 @@ export const PaginationSchema = Schema.object({
   })
 
 export class PaginationUtils {
-  static calculateSkip = (input: InferSchema<typeof PaginationSchema>) => {
-    return (input.page - 1) * input.limit
+  static calculateSkip = ({ page, limit }: InferSchema<typeof PaginationSchema>) => {
+    return (page - 1) * limit
   }
 
   static calculateTotalPages = ({ limit, total }: { limit: number; total: number }) => {
-    return Number(Math.ceil(total / limit))
+    if (limit <= 0) {
+      throw new ApiInternalServerException({
+        message: 'Pagination limit must be greater than zero',
+        metadata: {
+          code: 'INVALID_PAGINATION_LIMIT'
+        }
+      })
+    }
+
+    return Math.ceil(total / limit)
   }
 }
 

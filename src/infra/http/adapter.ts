@@ -5,7 +5,7 @@
 import type { AxiosRequestConfig } from 'axios'
 import type { Observable } from 'rxjs'
 
-import type { BaseZodType, InferSchema, InferSchemaInput } from '@/utils/schema'
+import type { BaseZodType, InferSchema } from '@/utils/schema'
 
 import type { CircuitBreakerEvent, HttpCircuitBreakerInput, HttpData, HttpFallbackInput, HttpRetryInput } from './types'
 
@@ -184,28 +184,16 @@ export abstract class IHttpBuilder<Response = unknown, FallbackData = Response> 
    * Configures automatic retries for failed HTTP requests.
    *
    * @param input - Retry configuration.
-   * @returns The current builder instance for method chaining.
+   * @returns A new builder with the retry configuration applied.
    *
    * @remarks
-   * **Warning:** Use automatic retries with caution when dealing with
-   * non-idempotent operations. If the server processes a request but the
-   * response is lost or times out, retrying may execute the operation more
-   * than once.
+   * **Warning:** retries apply to every HTTP method, including `POST` and `PATCH`.
+   * A request that timed out or failed may already have been processed, so
+   * retrying it can execute the operation more than once.
    *
-   * Methods requiring special attention:
-   * - `POST` - May create duplicate resources or trigger repeated actions.
-   * - `PATCH` - Idempotency depends on the operation being performed.
-   * - `PUT` - Generally idempotent, but implementations may produce repeated side effects.
-   *
-   * Generally idempotent HTTP methods:
-   * - `GET`
-   * - `HEAD`
-   * - `OPTIONS`
-   * - `PUT`
-   * - `DELETE`
-   *
-   * For non-idempotent operations, consider using idempotency keys or
-   * server-side deduplication mechanisms.
+   * `GET`, `PUT` and `DELETE` are idempotent by HTTP semantics, as long as the
+   * server implements them that way. For `POST` and `PATCH`, enable retries only
+   * if the dependency deduplicates requests, e.g. through an `Idempotency-Key` header.
    *
    * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/idempotency.md
    */
@@ -266,9 +254,7 @@ export abstract class IHttpBuilder<Response = unknown, FallbackData = Response> 
    * `ApiBadGatewayException`; invalid fallback data throws
    * `ApiInternalServerException`.
    */
-  abstract schema<Schema extends BaseZodType>(
-    schema: Schema
-  ): IHttpBuilder<InferSchema<Schema>, InferSchemaInput<Schema>>
+  abstract schema<Schema extends BaseZodType>(schema: Schema): IHttpBuilder<InferSchema<Schema>, InferSchema<Schema>>
 
   /**
    * Executes the configured HTTP request.

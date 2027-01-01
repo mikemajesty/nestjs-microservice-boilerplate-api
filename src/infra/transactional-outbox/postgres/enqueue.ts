@@ -7,7 +7,7 @@ import type { EntityManager, QueryDeepPartialEntity } from 'typeorm'
 import { QueryFailedError } from 'typeorm'
 
 import type { TransactionalOutboxPostgresModel } from '@/infra/database/postgres/schemas/transactional-outbox'
-import { TransactionalOutboxSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
+import { TransactionalOutboxPostgresSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 
 import type { ITransactionalOutboxEnqueuerAdapter } from '../adapter'
@@ -43,7 +43,7 @@ export class TransactionalOutboxPostgresEnqueuer implements ITransactionalOutbox
       publishedAt: data.publishedAt
     } as QueryDeepPartialEntity<TransactionalOutboxPostgresModel>
 
-    const repository = manager.getRepository<TransactionalOutboxPostgresModel>(TransactionalOutboxSchema)
+    const repository = manager.getRepository<TransactionalOutboxPostgresModel>(TransactionalOutboxPostgresSchema)
 
     try {
       await repository.insert(row)

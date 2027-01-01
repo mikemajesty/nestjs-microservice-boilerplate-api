@@ -36,7 +36,7 @@ import { CacheRedisService } from './service'
           lazyConnect: false
         })
 
-        const cacheService = new CacheRedisService(logger, client)
+        const cacheService = new CacheRedisService({ logger, client })
         await cacheService.connect()
         return cacheService
       },

@@ -1,18 +1,25 @@
-# HTTP Metrics
+# HTTP Metrics (Fastify Hooks)
 
-Global Fastify hooks collect **HTTP request metrics** for every endpoint, including requests rejected by guards. The metrics are sent to **Prometheus** for storage and **Grafana** for visualization.
+`main.ts` registers Fastify lifecycle hooks that record **HTTP request metrics**
+for matched routes, including requests rejected by guards. Root, health, and
+API documentation routes are excluded. Requests aborted by the client decrement
+the active-request gauge but do not record a completed request or duration.
+
+The metrics use the OpenTelemetry meter and are exported through the configured
+OTLP metric exporter. A telemetry collector can expose them to Prometheus and
+Grafana.
 
 ## Metrics Collected
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `http_server_requests_count` | Counter | Total number of HTTP requests |
+| `http_server_requests_count` | Counter | Completed requests for matched routes |
 | `http_server_requests_duration` | Histogram | Request duration in milliseconds |
 | `http_server_requests_active` | UpDownCounter | Number of active HTTP requests |
 
 ## Labels (Dimensions)
 
-Each metric includes these labels for filtering:
+The completed-request counter and duration histogram include:
 
 | Label | Example | Use Case |
 |-------|---------|----------|
@@ -20,6 +27,8 @@ Each metric includes these labels for filtering:
 | `http.route` | `/api/users/:id` | Route pattern (for grouping) |
 | `http.status_code` | `200`, `404`, `500` | Exact status code |
 | `http.status_class` | `2xx`, `4xx`, `5xx` | Status family |
+
+The active-request up/down counter uses `http.method` and `http.route`.
 
 ## Prometheus Queries
 
@@ -85,7 +94,7 @@ histogram_quantile(0.99, sum(rate(http_server_requests_duration_bucket[5m])) by 
 |---------|-------------|
 | **Counter** | `http_server_requests_count` - total requests |
 | **Histogram** | `http_server_requests_duration` - latency distribution |
-| **Labels** | method, url, route, status_code, status_class |
-| **Destination** | Prometheus → Grafana |
+| **Labels** | method, route, status_code, status_class |
+| **Implementation** | Fastify hooks in `src/main.ts`, exported through OpenTelemetry |
 
-**Metrics Interceptor** - *Automatic HTTP metrics for observability dashboards.*
+**HTTP Metrics** - *Automatic HTTP metrics for observability dashboards.*

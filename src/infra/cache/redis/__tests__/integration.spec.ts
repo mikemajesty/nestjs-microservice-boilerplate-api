@@ -4,7 +4,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestRedisContainer } from '@/utils/test/e2e'
 
 import type { ICacheAdapter } from '../../adapter'
@@ -18,7 +18,7 @@ describe(CacheRedisService.name, () => {
 
   beforeAll(async () => {
     await redisContainer.start()
-    service = new CacheRedisService(MockInfraUtils.Logger(), redisContainer.getClient())
+    service = new CacheRedisService({ logger: MockUtils.Infra.Logger(), client: redisContainer.getClient() })
   })
 
   afterEach(async () => {

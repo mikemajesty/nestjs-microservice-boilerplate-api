@@ -12,13 +12,13 @@ import type {
   TransactionalOutboxMongoModel,
   TransactionalOutboxMongoModelRepository
 } from '@/infra/database/mongo/schemas/transactional-outbox'
-import { TransactionalOutboxMongoRecord } from '@/infra/database/mongo/schemas/transactional-outbox'
+import { TransactionalOutboxMongo } from '@/infra/database/mongo/schemas/transactional-outbox'
 import type { ILoggerAdapter } from '@/infra/logger'
 import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
 import type { ApiInternalServerException } from '@/utils/exception'
 import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestMongoContainer } from '@/utils/test/e2e'
 import type { OmitProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
@@ -52,7 +52,7 @@ import { TransactionalOutboxMongoSweeperRepository } from '../sweeper'
 const MAX_ATTEMPTS = 3
 const SWEEP_BATCH_SIZE = 2
 
-type SeedOutboxRow = OmitProperties<TransactionalOutboxMongoRecord, 'repository'>
+type SeedOutboxRow = OmitProperties<TransactionalOutboxMongo, 'repository'>
 
 type LifecycleSignal = { event: string; payload: unknown }
 
@@ -84,6 +84,7 @@ const createEnqueueInput = (overrides: Partial<OutboxEnqueueInput> = {}): Outbox
 
 const createSeedRow = async (overrides: Partial<SeedOutboxRow> = {}): Promise<SeedOutboxRow> => {
   const row: SeedOutboxRow = {
+    connectionName: new TransactionalOutboxMongo().connectionName,
     id: MockUtils.UUID(),
     eventId: MockUtils.UUID(),
     eventType: 'orders.created',
@@ -142,39 +143,48 @@ const countRows = (): Promise<number> => model.countDocuments()
 
 const aggregateCollection = () => {
   const database = mongo.getConnection().db
-  if (!database) throw new Error('Expected the MongoDB test database to be available')
+  if (!database) throw TestUtils.thirdPartyError('Expected the MongoDB test database to be available')
   return database.collection('transactional_outbox_test_aggregates')
 }
 
 beforeAll(async () => {
   await mongo.start()
   const database = mongo.getConnection().db
-  if (!database) throw new Error('Expected the MongoDB test database to be available')
+  if (!database) throw TestUtils.thirdPartyError('Expected the MongoDB test database to be available')
   await database.createCollection('transactional_outbox_test_aggregates')
   await new CreateTransactionalOutboxIndexes().up(database)
 
-  model = new TransactionalOutboxMongoRecord().repository(mongo.getConnection())
+  model = new TransactionalOutboxMongo().repository(mongo.getConnection())
   model.connection = mongo.getConnection()
 })
 
 beforeEach(() => {
-  logger = MockInfraUtils.Logger()
+  logger = MockUtils.Infra.Logger()
   emitter = new EventEmitter2()
   lifecycleSignals = []
   emitter.onAny((eventName, ...args) => lifecycleSignals.push({ event: String(eventName), payload: args[0] }))
 
   enqueuer = new TransactionalOutboxMongoEnqueuer(model)
-  repository = new TransactionalOutboxMongoRepository(eventEmitter(), model, logger, {
-    maxAttempts: MAX_ATTEMPTS
+  repository = new TransactionalOutboxMongoRepository({
+    event: eventEmitter(),
+    repository: model,
+    logger,
+    config: {
+      maxAttempts: MAX_ATTEMPTS
+    }
   })
-  sweeper = new TransactionalOutboxMongoSweeperRepository(eventEmitter(), model, logger, {
-    maxAttempts: MAX_ATTEMPTS,
-    batchSize: SWEEP_BATCH_SIZE
+  sweeper = new TransactionalOutboxMongoSweeperRepository({
+    event: eventEmitter(),
+    repository: model,
+    logger,
+    config: {
+      maxAttempts: MAX_ATTEMPTS,
+      batchSize: SWEEP_BATCH_SIZE
+    }
   })
 })
 
 afterEach(async () => {
-  TestUtils.restoreMocks()
   await model.deleteMany({})
   await aggregateCollection().deleteMany({})
   emitter.removeAllListeners()
@@ -434,7 +444,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
   test('propagates duplicate entity id conflicts without translating them to eventId conflicts', async () => {
     const duplicateId = MockUtils.UUID()
     const seed = await createSeedRow({ id: duplicateId })
-    TestUtils.spyOn(UUIDUtils, 'v4').mockReturnValue(duplicateId)
+    MockUtils.spyOn(UUIDUtils, 'v4').mockReturnValue(duplicateId)
     const session = await mongo.getConnection().startSession()
     try {
       session.startTransaction()
@@ -451,7 +461,7 @@ describe(TransactionalOutboxMongoEnqueuer.name, () => {
 
   test('propagates a non-duplicate Mongo error without translating it to an eventId conflict', async () => {
     const error = new MongoServerError({ message: 'outbox insert failed' })
-    TestUtils.spyOn(model, 'create').mockRejectedValue(error)
+    MockUtils.spyOn(model, 'create').mockRejectedValue(error)
     const session = await mongo.getConnection().startSession()
     try {
       session.startTransaction()
@@ -661,9 +671,15 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     })
 
     test('uses bounded exponential backoff when deferring invalid claimed documents', async () => {
-      const backoffRepository = new TransactionalOutboxMongoRepository(eventEmitter(), model, logger, {
-        maxAttempts: 10
+      const backoffRepository = new TransactionalOutboxMongoRepository({
+        event: eventEmitter(),
+        repository: model,
+        logger,
+        config: {
+          maxAttempts: 10
+        }
       })
+
       const rows = await Promise.all(
         Array.from({ length: 5 }, (_, attempts) =>
           createSeedRow({
@@ -713,7 +729,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
       const row = await model.collection.findOne({ eventId })
       expect(row).toMatchObject({ status: TransactionOutboxStatusEnum.PROCESSING, attempts: 1 })
       expect(row?.claimToken).toEqual(expect.any(String))
-      const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
+      const logged = TestUtils.getMockCalls(logger, `error`).first().params(0)
       expect(logged.Medatada.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
     })
 
@@ -726,12 +742,12 @@ describe(TransactionalOutboxMongoRepository.name, () => {
         leaseUntil: null
       })
       const error = TestUtils.thirdPartyError('defer invalid row failed')
-      TestUtils.spyOn(model, 'findOneAndUpdate').mockReturnValue({
+      MockUtils.spyOn(model, 'findOneAndUpdate').mockReturnValue({
         lean: () => Promise.reject(error)
       } as never)
 
       await expect(repository.claimPending(claimInput({ limit: 1 }))).resolves.toEqual({ events: [] })
-      const loggedCodes = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`)
+      const loggedCodes = TestUtils.getMockCalls(logger, `error`)
         .all()
         .map(([logged]) => (logged as ApiInternalServerException).Medatada.code)
       expect(loggedCodes).toContain('OUTBOX_DEFER_INVALID_ROW_FAILED')
@@ -899,7 +915,7 @@ describe(TransactionalOutboxMongoRepository.name, () => {
     test('accepts retry timestamps within clock-skew tolerance', async () => {
       const row = await createSeedRow()
       const now = Date.now()
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+      MockUtils.spyOn(Date, 'now').mockReturnValue(now)
       const nextAttemptAt = new Date(now - 500)
       const input = markFailedInput(row.eventId, row.claimToken!, { nextAttemptAt })
 
@@ -1176,10 +1192,16 @@ describe(TransactionalOutboxMongoSweeperRepository.name, () => {
         })
       )
     )
-    const competing = new TransactionalOutboxMongoSweeperRepository(eventEmitter(), model, logger, {
-      maxAttempts: MAX_ATTEMPTS,
-      batchSize: 4
+    const competing = new TransactionalOutboxMongoSweeperRepository({
+      event: eventEmitter(),
+      repository: model,
+      logger,
+      config: {
+        maxAttempts: MAX_ATTEMPTS,
+        batchSize: 4
+      }
     })
+
     const results = await Promise.all([sweeper.sweepExhausted(), competing.sweepExhausted()])
     const ids = results.flatMap((batch) => batch.map(({ outboxId }) => outboxId))
     expect(new Set(ids).size).toBe(ids.length)

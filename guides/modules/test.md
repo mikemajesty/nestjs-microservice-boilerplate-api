@@ -18,49 +18,45 @@ isolated controller unit tests.
 See [Test Standards](../tests/standards.md) for shared conventions, response
 assertions, and `TestUtils.nameOf` usage.
 
+## VS Code snippet
+
+The [controller-test snippet](../../.vscode/controller-test.code-snippets)
+scaffolds the authenticated E2E setup. In
+`src/modules/{domain}/__tests__/controller.spec.ts`, type `teste2e` and press
+Tab. It adds the `AuthTestContext` lifecycle and a starter request that checks
+the unauthenticated response. Replace its route placeholders and add the
+authenticated scenarios required by the module. See
+[Authenticated E2E tests](../tests/auth.md) for the setup and behavior.
+
 ## Nest application and infrastructure
 
-Use the real module, guards, and infrastructure needed by the endpoint. Use
-`TestEnd2EndUtils` for project-specific Fastify, tracing, and PostgreSQL setup:
+Use `AuthTestContext` for the shared guards, PostgreSQL/Redis containers, and
+authentication setup. It adds the common auth fixtures and returns the
+compiled module, running application, and authenticated/public request helpers.
+See [Authenticated E2E tests](../tests/auth.md) for the setup and lifecycle.
 
-- `getPostgresModule(container, config)` configures the named PostgreSQL
-  connection and the container's data source.
-- `createApp(moduleRef)` creates the Fastify Nest application, installs the
-  tracing hook, and waits until Fastify is ready.
-- `AUTHORIZATION_HEADER` provides the shared test authorization header.
-
-Override providers only when a test intentionally replaces an external
-boundary, such as token verification or a repository backed by a test database.
-Use `TestUtils` to create typed test doubles; keep other module providers and
-guards real. For authenticated requests, set the shared authorization header:
-
-```typescript
-const response = await request(app.getHttpServer())
-  .get('/users')
-  .set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)
-  .expect(200)
-```
-
-Start only the containers and clients the module needs. Follow
-[Testcontainer lifecycle and cleanup guidance](../tests/containers.md) for
-starting resources, closing clients/connections, and stopping containers.
+Use `configure` for a test-specific provider override, such as connecting a
+Mongo-backed repository to a test-owned Mongo container. Keep the remaining
+module providers and guards real. The auth context owns its PostgreSQL and
+Redis containers; start and stop any additional container separately. Follow
+[Testcontainer lifecycle and cleanup guidance](../tests/containers.md).
 
 ## Database fixtures
 
 Use the shared fixture classes in `src/utils/test/e2e/fixtures/` for database
-records. Use `FixtureUtils.addBaseSeeds(...)` when the endpoint depends on
-related users, roles, or permissions. Keep fixture setup scoped to the records
-needed by each scenario; follow [Test Standards](../tests/standards.md) for
-test isolation and [Testcontainers](../tests/containers.md) for resource
-cleanup.
+records. `AuthTestContext.up(module)` and `.down()` manage the common user,
+role, and permission fixtures around each test. Keep additional fixture setup
+scoped to the records needed by each scenario; follow
+[Test Standards](../tests/standards.md) for isolation and
+[Testcontainers](../tests/containers.md) for resource cleanup.
 
 ## Requests and payloads
 
-Use Supertest with `app.getHttpServer()` to exercise the actual route. Omit
-the authorization header only in cases specifically testing unauthenticated
-behavior. Generate schema-valid request payloads with `Schema.mock()` when a
-Zod schema describes the input; use explicit overrides for scenario-defining
-values. See [MockUtils, MockInfraUtils and Schema.mock](../tests/mock.md).
+Use `context.request.authenticated(method, path)` for protected routes and
+`context.request.public(method, path)` for public routes or requests expected
+to fail authentication. Generate schema-valid request payloads with
+`Schema.mock()` when a Zod schema describes the input; use explicit overrides
+for scenario-defining values. See [MockUtils and Schema.mock](../tests/mock.md).
 
 Assert the HTTP status and the response fields relevant to the endpoint's
 contract. Follow [Test Standards](../tests/standards.md) for the required

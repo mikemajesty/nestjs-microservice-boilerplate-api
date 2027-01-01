@@ -4,11 +4,10 @@
 import { Test } from '@nestjs/testing'
 
 import type { CatDeleteInput } from '@/core/cat/use-cases/cat-delete'
-import { CatDeleteUsecase } from '@/core/cat/use-cases/cat-delete'
+import { CatDeleteSchema, CatDeleteUsecase } from '@/core/cat/use-cases/cat-delete'
 import { ICatDelete } from '@/modules/cat/interfaces'
 import { Schema } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
@@ -21,11 +20,11 @@ describe(CatDeleteUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(ICatRepository),
+        MockUtils.mockProvider(ICatRepository),
         {
           provide: ICatDelete,
-          useFactory: (catRepository: ICatRepository) => {
-            return new CatDeleteUsecase(catRepository)
+          useFactory: (repository: ICatRepository) => {
+            return new CatDeleteUsecase({ repository })
           },
           inject: [ICatRepository]
         }
@@ -40,18 +39,13 @@ describe(CatDeleteUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as CatDeleteInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<CatDeleteInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(CatDeleteSchema)
       }
     )
   })
 
   test('when cat not found, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<CatEntity>(null)
+    repository.findById = MockUtils.mockResolvedValue<CatEntity>(null)
 
     await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(CatNotFoundException)
   })
@@ -60,8 +54,8 @@ describe(CatDeleteUsecase.name, () => {
   const input = mock.generate({ factory: (data) => new CatEntity(data) })
 
   test('when cat deleted successfully, should expect a cat deleted', async () => {
-    repository.findById = TestUtils.mockResolvedValue<CatEntity>(input.clone())
-    repository.softRemove = TestUtils.mockResolvedValue<CatEntity>()
+    repository.findById = MockUtils.mockResolvedValue<CatEntity>(input.clone())
+    repository.softRemove = MockUtils.mockResolvedValue<CatEntity>()
 
     await expect(usecase.execute({ id: MockUtils.UUID() })).resolves.toEqual({
       ...input.toData(),

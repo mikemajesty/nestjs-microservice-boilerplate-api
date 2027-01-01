@@ -5,7 +5,7 @@
 import { PermissionEntity } from '@/core/permission/entity/permission'
 import { UUIDUtils } from '@/utils/uuid'
 import { MigrationInterface, QueryDeepPartialEntity, QueryRunner } from 'typeorm'
-import { PermissionSchema } from '../schemas/permission'
+import { PermissionPostgresSchema } from '../schemas/permission'
 
 export const userPermissions = [
   'cat:create',
@@ -29,6 +29,7 @@ export const backofficePermissions = [
   'permission:delete',
   'permission:routes-view',
   'role:create',
+  `health:metrics`,
   'role:update',
   'role:getbyid',
   'role:list',
@@ -41,11 +42,14 @@ export class insertPermissions1727654555722 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     for (const permission of userPermissions.concat(backofficePermissions)) {
       const entity = new PermissionEntity({ id: UUIDUtils.v4(), name: permission })
-      await queryRunner.manager.insert(PermissionSchema, entity as QueryDeepPartialEntity<PermissionSchema>)
+      await queryRunner.manager.insert(
+        PermissionPostgresSchema,
+        entity as QueryDeepPartialEntity<PermissionPostgresSchema>
+      )
     }
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.manager.remove(PermissionSchema)
+    await queryRunner.manager.remove(PermissionPostgresSchema)
   }
 }

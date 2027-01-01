@@ -8,6 +8,37 @@ import { TestUtils } from '@/utils/test'
 import { ValidateSchema } from '../validate-schema.decorator'
 
 describe(ValidateSchema.name, () => {
+  test('when a schema throws a non-Zod error, should rethrow it', () => {
+    const failure = TestUtils.thirdPartyError('unexpected')
+    const schema = Schema.string().transform(() => {
+      throw failure
+    })
+
+    class Input {
+      @ValidateSchema(schema)
+      execute(value: string) {
+        return value
+      }
+    }
+
+    expect(() => new Input().execute('a')).toThrow(failure)
+  })
+
+  test('when only the second argument is invalid, should report its index', () => {
+    class Input {
+      @ValidateSchema(Schema.string(), Schema.number())
+      execute(first: string, second: unknown) {
+        return [first, second]
+      }
+    }
+
+    expect(() => new Input().execute('a', 'b')).toThrow('input[1]')
+  })
+
+  test('when no schema is provided, should throw', () => {
+    expect(() => ValidateSchema()).toThrow('At least one schema must be provided')
+  })
+
   test('when an object includes an undefined optional field, should keep removing that field', () => {
     class ObjectInput {
       @ValidateSchema(Schema.object({ optional: Schema.string().optional() }))
@@ -53,5 +84,26 @@ describe(ValidateSchema.name, () => {
       () => new NumberInput().execute('not-a-number' as unknown as number),
       (issues) => expect(issues).toHaveLength(1)
     )
+  })
+
+  test('when validation fails, should identify the class and method as the operation', () => {
+    class NumberInput {
+      @ValidateSchema(Schema.number())
+      execute(value: number): number {
+        return value
+      }
+    }
+
+    let thrown: unknown
+    try {
+      new NumberInput().execute('not-a-number' as unknown as number)
+    } catch (error) {
+      thrown = error
+    }
+
+    expect(thrown).toMatchObject({
+      operation: 'NumberInput.execute',
+      metadata: { operation: 'NumberInput.execute' }
+    })
   })
 })

@@ -8,13 +8,14 @@ import NodeCache from 'node-cache'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ApiNotImplementedException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { AnyType } from '@/utils/types'
+import { AnyType, OmitProperties } from '@/utils/types'
 
 import { ICacheAdapter } from '../adapter'
 import type {
   CacheEvalInput,
   CacheKeyArgument,
   CacheKeyValue,
+  CacheServiceArgs,
   CacheSetIfAbsentInput,
   CacheSetItem,
   CacheValueArgument
@@ -28,6 +29,13 @@ import { CacheMemoryConnectConfigSchema, CacheMemorySetSchema } from './types'
 export class CacheMemoryService implements ICacheAdapter<NodeCache> {
   client!: NodeCache
 
+  private readonly args: OmitProperties<CacheServiceArgs<NodeCache>, `client`>
+
+  constructor(args: CacheServiceArgs<NodeCache>) {
+    this.client = args.client
+    this.args = args
+  }
+
   @ValidateSchema(CacheKeyArgumentSchema)
   getTtl(key: CacheKeyArgument): number | undefined {
     const expiresAt = this.client.getTtl(this.toMemoryKey(key))
@@ -39,6 +47,7 @@ export class CacheMemoryService implements ICacheAdapter<NodeCache> {
   connect(config?: CacheMemoryConnectConfigInput): NodeCache {
     const options = config === undefined ? { stdTTL: 3600, checkperiod: 3600 } : config
     this.client = new NodeCache(options)
+    this.args.logger.debug({ message: 'memory cache connected', metadata: { code: 'CACHE_MEMORY_CONNECTED' } })
     return this.client
   }
 
@@ -137,7 +146,7 @@ export class CacheMemoryService implements ICacheAdapter<NodeCache> {
       message: `${method} is not supported by ${this.constructor.name}`,
       metadata: {
         code: 'METHOD_NOT_IMPLEMENTED',
-        operation: this.constructor.name,
+        operation: `${this.constructor.name}.${method}`,
         details: [
           `The ${method} operation requires backend features that are not available in an in-memory cache.`,
           'node-cache stores plain key/value pairs and does not support atomic or structured commands.',

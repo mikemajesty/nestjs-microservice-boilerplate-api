@@ -22,10 +22,14 @@ export class UserService {
       .select('-password')
   }
 
+  type CatRepositoryArgs = { readonly repository: CatMongoModelRepository }
+
   async updateUser(id: string, data: UpdateUserDTO) {
     // MongoDB-specific update syntax
     return this.userModel.updateOne({ _id: id }, { $set: data })
   }
+
+  type RoleRepositoryArgs = { readonly repository: Repository<Model> }
 }
 
 // 😫 What if you need to migrate to PostgreSQL?
@@ -58,7 +62,7 @@ export class UserService {
 │                    │         implements        │                            │
 │                    ▼                           ▼                            │
 │     ┌──────────────────────────┐  ┌──────────────────────────┐             │
-│     │    MongoRepository<T>    │  │   TypeORMRepository<T>   │             │
+│     │    MongoRepository<T>    │  │   PostgresRepository<T>   │             │
 │     │    (mongo/repository.ts) │  │   (postgres/repository)  │             │
 │     │                          │  │                          │             │
 │     │  Translates to:          │  │  Translates to:          │             │
@@ -85,23 +89,34 @@ export abstract class ICatRepository extends IRepository<CatEntity> {
   abstract paginate(input: CatListInput): Promise<CatListOutput>
 }
 
-// src/core/cat/use-cases/cat-list.ts - Use case uses ONLY the interface
+// src/core/cat/use-cases/cat-list.ts - Persistence goes through the domain repository contract
 export class CatListUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatListUsecaseArgs
+
+  constructor(args: CatListUsecaseArgs) {
+    this.args = args
+  }
 
   execute(input: CatListInput): Promise<CatListOutput> {
-    return this.catRepository.paginate(input) // Database-agnostic!
+    return this.args.repository.paginate(input) // Database-agnostic!
   }
 }
 
 // src/core/cat/use-cases/cat-get-by-id.ts
 export class CatGetByIdUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatGetByIdUsecaseArgs
+
+  constructor(args: CatGetByIdUsecaseArgs) {
+    this.args = args
+  }
 
   execute(id: string): Promise<CatEntity | null> {
-    return this.catRepository.findById(id) // Inherited from IRepository
+    return this.args.repository.findById(id) // Inherited from IRepository
   }
 }
+
+type CatListUsecaseArgs = { readonly repository: ICatRepository }
+type CatGetByIdUsecaseArgs = { readonly repository: ICatRepository }
 ```
 
 The use cases **never know** which database is being used. They only depend on the abstract `ICatRepository`, which could be backed by MongoDB, PostgreSQL, or any other database.
@@ -159,8 +174,8 @@ export abstract class ICatRepository extends IRepository<CatEntity> {
 // src/modules/cat/repository.ts
 @Injectable()
 export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> implements ICatRepository {
-  constructor(@InjectModel(Cat.name) readonly entity: CatMongoModelRepository) {
-    super(entity, CatEntity)
+  constructor(args: CatRepositoryArgs) {
+    super({ repository: args.repository, entity: CatEntity })
   }
 
   @TransformSort<CatEntity>({ name: 'createdAt' }, { name: 'breed' })
@@ -184,7 +199,7 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
     const repository: CatMongoModelRepository =
       connection.model<CatMongoModel, Model>(Cat.name, CatSchema as Schema)
     repository.connection = connection
-    return new CatRepository(repository)
+    return new CatRepository({ repository })
   },
   inject: [getConnectionToken(ConnectionName.CATS)]
 }
@@ -195,12 +210,12 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
 ```typescript
 // src/modules/role/repository.ts
 @Injectable()
-export class RoleRepository extends TypeORMRepository<Model, RoleEntity> implements IRoleRepository {
-  constructor(readonly repository: Repository<Model>) {
-    super(repository, RoleEntity)
+export class RoleRepository extends PostgresRepository<Model, RoleEntity> implements IRoleRepository {
+  constructor(args: RoleRepositoryArgs) {
+    super({ repository: args.repository, entity: RoleEntity })
   }
 
-  @TransformTypeOrmSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
+  @TransformTypeormSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
   @TransformSort<RoleEntity>({ name: 'name' }, { name: 'createdAt' })
   async paginate(input: RoleListInput): Promise<RoleListOutput> {
     return this.applyPagination(input)
@@ -213,7 +228,7 @@ export class RoleRepository extends TypeORMRepository<Model, RoleEntity> impleme
 {
   provide: IRoleRepository,
   useFactory: (repository: RolePostgresModelRepository) => {
-    return new RoleRepository(repository)
+    return new RoleRepository({ repository })
   },
   inject: [new RoleSchema().repository()]
 }
@@ -224,12 +239,18 @@ export class RoleRepository extends TypeORMRepository<Model, RoleEntity> impleme
 ```typescript
 // src/core/cat/use-cases/cat-list.ts
 export class CatListUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatListUsecaseArgs
+
+  constructor(args: CatListUsecaseArgs) {
+    this.args = args
+  }
 
   execute(input: CatListInput): Promise<CatListOutput> {
-    return this.catRepository.paginate(input) // Works with Mongo or Postgres!
+    return this.args.repository.paginate(input) // Works with Mongo or Postgres!
   }
 }
+
+type CatListUsecaseArgs = { readonly repository: ICatRepository }
 ```
 
 **To switch databases:** Only change the module's repository implementation. Use cases, controllers, and all business logic remain untouched! 🎉
@@ -463,7 +484,7 @@ To ensure consistent and validated pagination across all repositories, every rep
 **Usage:**
 
 - Implement `applyPagination` in every repository (MongoDB, PostgreSQL, etc.), following the interface contract and using `async`.
-- Always use the appropriate decorators (e.g., `@TransformMongooseSearch`, `@TransformTypeOrmSearch`, `@TransformSort`) on your pagination methods to ensure filters and sorting are correctly handled for each database.
+- Always use the appropriate decorators (e.g., `@TransformMongooseSearch`, `@TransformTypeormSearch`, `@TransformSort`) on your pagination methods to ensure filters and sorting are correctly handled for each database.
 - Pass the domain entity constructor to the generic repository. Non-paginated reads are hydrated and returned as domain entity instances, so use cases can call entity behavior such as `merge()` and `toData()`.
 - Paginated `docs` are converted with `toData()` and returned as plain data objects, keeping response collections free of entity methods.
 
@@ -484,7 +505,7 @@ async paginate(input: CatListInput): Promise<CatListOutput> {
 **Example (PostgreSQL/TypeORM):**
 
 ```typescript
-@TransformTypeOrmSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
+@TransformTypeormSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
 @TransformSort<RoleEntity>({ name: 'name' }, { name: 'createdAt' })
 async paginate(input: RoleListInput): Promise<RoleListOutput> {
   return this.applyPagination(input)
@@ -783,7 +804,7 @@ db.users.findOne({ _id: 'user-123' })
 The MongoRepository uses decorators for automatic filter conversion:
 
 ```typescript
-@NormalizeMongoFilter()
+@NormalizeMongooseFilter()
 async find(filter, options): Promise<T[]> {
   // Filter is automatically converted from { id: '123' } to { _id: '123' }
   // deletedAt: null is automatically added
@@ -792,7 +813,7 @@ async find(filter, options): Promise<T[]> {
 
 ## Related
 
-- [@NormalizeMongoFilter](../decorators/normalize-mongo-filter.md) — Auto filter conversion
-- [@TransformTypeOrmSearch](../decorators/transform-type-orm-search.md) — TypeORM search conversion in module repositories
+- [@NormalizeMongooseFilter](../decorators/normalize-mongoose-filter.md) — Auto filter conversion
+- [@TransformTypeormSearch](../decorators/transform-typeorm-search.md) — TypeORM search conversion in module repositories
 - [Entity](../utils/entity.md) — Base entity interface
 - [Pagination](../utils/pagination.md) — Pagination utilities

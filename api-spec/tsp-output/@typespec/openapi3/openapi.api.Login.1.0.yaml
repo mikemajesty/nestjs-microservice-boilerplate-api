@@ -140,24 +140,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 401
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -165,12 +163,23 @@ components:
                     enum:
                       - invalidCredentials
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When unauthorized occour.
       description: |-
@@ -197,24 +206,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -222,12 +229,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user role not found
@@ -241,24 +259,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -266,12 +282,23 @@ components:
                     enum:
                       - userNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user not found
@@ -285,24 +312,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 400
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -311,12 +336,23 @@ components:
                       - 'email: Required'
                       - 'password: Required'
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When input is invalid.
       description: When login input is invalid
@@ -330,24 +366,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 401
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -355,12 +389,23 @@ components:
                     enum:
                       - invalidRefreshToken
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When unauthorized occour.
       description: |-
@@ -395,24 +440,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 400
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -420,12 +463,23 @@ components:
                     enum:
                       - 'refreshToken: Required'
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When input is invalid.
       description: When refresh input is invalid
@@ -439,24 +493,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -464,12 +516,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When role not found
@@ -483,24 +546,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -508,12 +569,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When role not found
@@ -527,24 +599,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -552,12 +622,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When role not found
@@ -571,24 +652,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -596,12 +675,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When role not found
@@ -615,24 +705,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -640,12 +728,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When role not found
@@ -659,24 +758,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -684,12 +781,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user role not found
@@ -703,24 +811,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -728,12 +834,23 @@ components:
                     enum:
                       - userNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user not found
@@ -747,24 +864,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -772,12 +887,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user role not found
@@ -791,24 +917,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -816,12 +940,23 @@ components:
                     enum:
                       - userNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user not found
@@ -835,24 +970,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -860,12 +993,23 @@ components:
                     enum:
                       - userNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user not found
@@ -879,24 +1023,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -904,12 +1046,23 @@ components:
                     enum:
                       - roleNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user role not found
@@ -923,24 +1076,22 @@ components:
             error:
               type: object
               required:
-                - code
-                - traceid
-                - context
+                - status
                 - message
+                - name
                 - timestamp
                 - path
+                - observability
               properties:
-                code:
+                status:
                   type: number
                   enum:
                     - 404
                   description: status code
-                traceid:
+                code:
                   type: string
-                  description: request traceid
-                context:
-                  type: string
-                  description: class that error occur
+                  nullable: true
+                  description: error code
                 message:
                   type: array
                   items:
@@ -948,15 +1099,47 @@ components:
                     enum:
                       - userNotFound
                   description: error message
+                details:
+                  type: array
+                  items: {}
+                  description: additional error details when available
+                name:
+                  type: string
+                  description: exception class name
                 timestamp:
                   type: string
                   description: timestamp that error occur
                 path:
                   type: string
                   description: path error
+                observability:
+                  allOf:
+                    - $ref: '#/components/schemas/api.Utils.Exception.ApiObservabilityError'
+                  description: request and OpenTelemetry identifiers
               description: default error model
           description: When resource not found.
       description: When user not found
+    api.Utils.Exception.ApiObservabilityError:
+      type: object
+      required:
+        - correlationId
+        - requestId
+        - traceId
+        - spanId
+      properties:
+        correlationId:
+          type: string
+          description: application-level ID used to correlate an operation across components
+        requestId:
+          type: string
+          description: ID for the individual HTTP request handled by the service
+        traceId:
+          type: string
+          description: OpenTelemetry ID shared by spans in the distributed trace
+        spanId:
+          type: string
+          description: OpenTelemetry ID for a specific span within the trace
+      description: request and OpenTelemetry identifiers attached to an API error
     api.Utils.Versioning.ApiVersion:
       type: string
       enum:

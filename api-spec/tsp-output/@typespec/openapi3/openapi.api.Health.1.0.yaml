@@ -435,12 +435,19 @@ components:
                 - $ref: '#/components/schemas/PostgresConnectionOutput'
               nullable: true
               description: PostgreSQL connection metrics; null when unavailable
+            pool:
+              type: object
+              allOf:
+                - $ref: '#/components/schemas/PostgresPoolOutput'
+              nullable: true
+              description: Local pool snapshot for the application process that answered; null when unavailable
             databaseSizeBytes:
               type: string
               nullable: true
               description: Size of the application database (current_database()) in bytes; null when unavailable
           required:
             - connection
+            - pool
             - databaseSizeBytes
           description: postgres metrics
         redis:
@@ -551,6 +558,36 @@ components:
           format: int64
           description: Client backends connected to the application database
       description: PostgreSQL connection metrics
+    PostgresPoolOutput:
+      type: object
+      required:
+        - total
+        - idle
+        - inUse
+        - waiting
+        - max
+      properties:
+        total:
+          type: integer
+          format: int32
+          description: Connections currently created in this process's pool
+        idle:
+          type: integer
+          format: int32
+          description: Connections currently idle in this process's pool
+        inUse:
+          type: integer
+          format: int32
+          description: Connections currently checked out from this process's pool
+        waiting:
+          type: integer
+          format: int32
+          description: Pool acquisition requests waiting for a connection in this process
+        max:
+          type: integer
+          format: int32
+          description: Maximum pool size configured for this process
+      description: Local PostgreSQL pool metrics for one application process
     ProcessOutput:
       type: object
       required:

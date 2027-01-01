@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/locale.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/tests/standards.md
  */
-import type { LocaleRequest } from '../locale';
+import type { LocaleRequest } from '../locale'
 import { Locale } from '../locale'
 
 describe(Locale.name, () => {

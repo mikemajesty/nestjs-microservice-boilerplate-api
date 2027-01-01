@@ -1,5 +1,5 @@
 /**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/decorators/transform-type-orm-search.md
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/decorators/transform-typeorm-search.md
  */
 import type { FindOperator } from 'typeorm'
 import { In, Raw } from 'typeorm'
@@ -58,7 +58,7 @@ import { convertFilterValue } from '../filter-utils'
  *
  * @example
  * // The frontend can filter by "name", but the entity field is "fullName".
- * @TransformTypeOrmSearch<User>([
+ * @TransformTypeormSearch<User>([
  *   {
  *     name: 'name',
  *     map: 'fullName',
@@ -93,7 +93,7 @@ import { convertFilterValue } from '../filter-utils'
  * // Requesting { search: { email: 'john@example.com' } } throws
  * // ApiBadRequestException with code DATABASE_FILTER_NOT_ALLOWED.
  */
-export function TransformTypeOrmSearch<T>(allowedFilterList: AllowedFilter<T>[] = []) {
+export function TransformTypeormSearch<T>(allowedFilterList: AllowedFilter<T>[] = []) {
   return (target: unknown, propertyKey: string, descriptor: PropertyDescriptor) => {
     const originalMethod = descriptor.value
 
@@ -124,6 +124,8 @@ export function TransformTypeOrmSearch<T>(allowedFilterList: AllowedFilter<T>[] 
         if (!filters && filters !== 0) continue
 
         const field = `${allowedFilter?.map ?? allowedFilter.name.toString()}`
+
+        if (allowedFilter.type === SearchTypeEnum.like && Array.isArray(filters) && !filters.length) continue
 
         if (allowedFilter.type === SearchTypeEnum.equal) {
           if (typeof filters === IS_ARRAY_FILTER) {

@@ -17,15 +17,15 @@ import {
   UpdateWithAggregationPipeline
 } from 'mongoose'
 
-import { FencingCounter } from '@/infra/database/mongo/schemas/fencing-token'
+import { FencingCounterMongo } from '@/infra/database/mongo/schemas/fencing-token'
 import { DateUtils } from '@/utils/date'
-import { NormalizeMongoFilter } from '@/utils/decorators'
+import { NormalizeMongooseFilter } from '@/utils/decorators'
 import { IEntity } from '@/utils/domain'
 import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundException } from '@/utils/exception'
 import { FilterQuery, MongoRepositoryModelSessionType, MongoUtils } from '@/utils/mongoose'
 import { ObjectUtils } from '@/utils/object'
 import { PaginationInput, PaginationOutput, PaginationUtils } from '@/utils/pagination'
-import { AnyType, EntityPartialKeys } from '@/utils/types'
+import { AnyType, EntityPartialKeys, OmitProperties } from '@/utils/types'
 
 import { IRepository } from '../adapter'
 import {
@@ -37,6 +37,7 @@ import {
   EntityConstructor,
   JoinType,
   MakePartialFilter,
+  MongoDocument,
   MongoStartTransactionParams,
   RemovedModel,
   UpdatedModel,
@@ -45,27 +46,24 @@ import {
 } from '../types'
 import { validateFindByCommandsFilter, WithDatabaseErrorContext } from '../utils'
 
-const isMongoWriteConflict = (error: unknown): error is InstanceType<typeof mongo.MongoServerError> =>
-  error instanceof mongo.MongoServerError && (error.code === 112 || error.codeName === 'WriteConflict')
+export type MongoRepositoryArgs<Model extends MongoDocument, Entity extends IEntity> = {
+  readonly repository: MongoRepositoryModelSessionType<PaginateModel<Model>>
+  readonly entity: EntityConstructor<Entity>
+}
 
 @WithDatabaseErrorContext
 export class MongoRepository<
-  TModel extends Document = Document,
+  TModel extends MongoDocument = Document,
   TEntity extends IEntity = TModel & IEntity
 > implements IRepository<TEntity> {
-  private paginateModel: MongoRepositoryModelSessionType<PaginateModel<TModel>>
-  private NUMERIC_MONGOOSE_SCHEMA_TYPES = new Set<NumericMongooseSchemaType>([
-    Schema.Types.BigInt.schemaName,
-    Schema.Types.Decimal128.schemaName,
-    Schema.Types.Double.schemaName,
-    Schema.Types.Int32.schemaName,
-    Schema.Types.Number.schemaName
-  ])
-  constructor(
-    private readonly model: MongoRepositoryModelSessionType<PaginateModel<TModel>>,
-    private readonly Entity: EntityConstructor<TEntity>
-  ) {
-    this.paginateModel = this.model as MongoRepositoryModelSessionType<PaginateModel<TModel>>
+  private readonly deps: OmitProperties<MongoRepositoryArgs<TModel, TEntity>, `repository`>
+
+  private mongoRepository: MongoRepositoryModelSessionType<PaginateModel<TModel>>
+
+  constructor(args: Readonly<MongoRepositoryArgs<TModel, TEntity>>) {
+    this.mongoRepository = args.repository
+    Object.assign(this.mongoRepository, args.repository, { connection: args.repository.collection })
+    this.deps = args
   }
 
   async updateWithOptimisticLock<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
@@ -118,7 +116,7 @@ export class MongoRepository<
           }
         } as UpdateQuery<TModel>
 
-        const res = await this.model.updateOne(where, update, {
+        const res = await this.mongoRepository.updateOne(where, update, {
           writeConcern: {
             w: 'majority'
           }
@@ -152,8 +150,8 @@ export class MongoRepository<
       return this.runFencedUpdates(fencingProperty, fencingToken, fn)
     }
 
-    const counter = await new FencingCounter().repository(this.model.db).findOneAndUpdate(
-      { _id: FencingCounter.COUNTER_ID },
+    const counter = await new FencingCounterMongo().repository(this.mongoRepository.db).findOneAndUpdate(
+      { _id: FencingCounterMongo.COUNTER_ID },
       { $inc: { value: 1n } },
       {
         upsert: true,
@@ -209,16 +207,18 @@ export class MongoRepository<
           const rejectFencing = (): never => {
             throw new ApiFencingTokenRejectedError({ token: fencingToken, column: fencingProperty })
           }
-          const result = await this.model.updateOne(fencedFilter, update, { session }).catch((error: unknown) => {
-            if (isMongoWriteConflict(error)) rejectFencing()
-            throw error
-          })
+          const result = await this.mongoRepository
+            .updateOne(fencedFilter, update, { session })
+            .catch((error: unknown) => {
+              if (isMongoWriteConflict(error)) rejectFencing()
+              throw error
+            })
           if (result.matchedCount === 0) {
-            const exists = await this.model.findOne(normalizedCriteria, { _id: 1 }, { session })
+            const exists = await this.mongoRepository.findOne(normalizedCriteria, { _id: 1 }, { session })
             if (exists) rejectFencing()
             throw new ApiNotFoundException({
               message: 'Fenced update criteria did not match any document',
-              metadata: { code: 'MONGO_FENCING_CRITERIA_NO_MATCH', model: this.model.modelName }
+              metadata: { code: 'MONGO_FENCING_CRITERIA_NO_MATCH', model: this.mongoRepository.modelName }
             })
           }
         }
@@ -237,7 +237,7 @@ export class MongoRepository<
     fn: (session: ClientSession) => Promise<R>,
     params?: MongoStartTransactionParams
   ): Promise<R> {
-    const session = await this.model.db.startSession()
+    const session = await this.mongoRepository.db.startSession()
     try {
       session.startTransaction(params)
 
@@ -257,7 +257,7 @@ export class MongoRepository<
   async applyPagination<R>(input: PaginationInput<R>, joins?: JoinType<TEntity>): Promise<PaginationOutput<TEntity>> {
     const populatePaths = this.getPopulatePaths(joins)
     const filter = Object.assign({}, input.search as FilterQuery<R>, { deletedAt: null })
-    const cats = await this.paginateModel.paginate(filter, {
+    const cats = await this.mongoRepository.paginate(filter, {
       page: input.page,
       limit: input.limit,
       sort: input.sort as object,
@@ -274,11 +274,11 @@ export class MongoRepository<
   }
 
   async insertMany<TOptions>(documents: TEntity[], saveOptions?: TOptions): Promise<void> {
-    await this.model.insertMany(documents, saveOptions as InsertManyOptions)
+    await this.mongoRepository.insertMany(documents, saveOptions as InsertManyOptions)
   }
 
   async create<TOptions>(document: TEntity, saveOptions?: TOptions): Promise<CreatedModel> {
-    const createdEntity = new this.model({
+    const createdEntity = new this.mongoRepository({
       ...document,
       _id: (document as { _id?: string })._id || document.id
     })
@@ -298,12 +298,12 @@ export class MongoRepository<
     const exists = await this.findById(doc['id'])
 
     if (!exists) {
-      const createdEntity = new this.model({ ...document, _id: doc['id'] })
+      const createdEntity = new this.mongoRepository({ ...document, _id: doc['id'] })
       const savedResult = await createdEntity.save(options as SaveOptions)
       return { id: savedResult._id.toString(), created: true, updated: false }
     }
 
-    await this.model.updateOne(
+    await this.mongoRepository.updateOne(
       { _id: doc['id'] },
       { $set: document as Record<string, unknown> },
       options as MongooseUpdateQueryOptions<IEntity>
@@ -312,13 +312,13 @@ export class MongoRepository<
     return { id: doc['id'].toString(), created: false, updated: true }
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async find<TFil = FilterQuery<TEntity>, TOptions = FilterQuery<IEntity>>(
     filter: TFil,
     options?: TOptions
   ): Promise<TEntity[]> {
     const defaultOptions = options
-    const results = await this.model.find(
+    const results = await this.mongoRepository.find(
       filter as FilterQuery<TModel>,
       undefined,
       defaultOptions as FilterQuery<IEntity>
@@ -327,17 +327,17 @@ export class MongoRepository<
   }
 
   async findById(id: string | number): Promise<TEntity | null> {
-    const model = await this.model.findById(id)
+    const model = await this.mongoRepository.findById(id)
     return model ? this.hydrate(model) : null
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async findOne<TFil = FilterQuery<TEntity>, TQue = FilterQuery<IEntity>>(
     filter: TFil,
     options?: TQue
   ): Promise<TEntity | null> {
     const defaultOptions = options
-    const data = await this.model.findOne(
+    const data = await this.mongoRepository.findOne(
       filter as FilterQuery<TModel>,
       undefined,
       defaultOptions as FilterQuery<IEntity>
@@ -345,13 +345,13 @@ export class MongoRepository<
     return data ? this.hydrate(data) : null
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async findAll<TFil = FilterQuery<TEntity>, TOpt = FilterQuery<IEntity>>(
     filter?: TFil,
     options?: TOpt
   ): Promise<TEntity[]> {
     const defaultOptions = options
-    const modelList = await this.model.find(
+    const modelList = await this.mongoRepository.find(
       filter as FilterQuery<TModel>,
       undefined,
       defaultOptions as FilterQuery<IEntity>
@@ -359,29 +359,29 @@ export class MongoRepository<
     return this.hydrateAll(modelList)
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async remove<TQuery = FilterQuery<TEntity>, TOpt = unknown>(filter: TQuery, options?: TOpt): Promise<RemovedModel> {
-    const { deletedCount } = await this.model.deleteOne(
+    const { deletedCount } = await this.mongoRepository.deleteOne(
       filter as FilterQuery<TModel>,
       options as Parameters<Model<TModel>['deleteOne']>[1]
     )
     return { deletedCount: deletedCount || 0, deleted: !!deletedCount }
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async updateOne<
     TQuery = FilterQuery<TEntity>,
     TUpdate = UpdateWithAggregationPipeline | UpdateQuery<TEntity>,
     TOptions = MongooseUpdateQueryOptions
   >(filter: TQuery, updated: TUpdate, options?: TOptions): Promise<UpdatedModel> {
-    return await this.model.updateOne(
+    return await this.mongoRepository.updateOne(
       filter as FilterQuery<TModel>,
       { $set: Object.assign({}, updated) },
       options as MongooseUpdateQueryOptions
     )
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async findOneAndUpdate<TQuery = FilterQuery<TEntity>, TUpdate = UpdateWithAggregationPipeline | UpdateQuery<TEntity>>(
     filter: TQuery,
     updated: TUpdate,
@@ -392,7 +392,7 @@ export class MongoRepository<
       returnDocument: 'after' as const
     } as QueryOptions
 
-    const model = await this.model.findOneAndUpdate(
+    const model = await this.mongoRepository.findOneAndUpdate(
       filter as FilterQuery<TModel>,
       { $set: updated as UpdateWithAggregationPipeline | UpdateQuery<TModel> },
       updateOptions
@@ -401,13 +401,13 @@ export class MongoRepository<
     return model ? this.hydrate(model) : null
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async updateMany<
     TQuery = FilterQuery<TEntity>,
     TUpdate = UpdateWithAggregationPipeline | UpdateQuery<TEntity>,
     TOptions = MongooseUpdateQueryOptions
   >(filter: TQuery, updated: TUpdate, options?: TOptions): Promise<UpdatedModel> {
-    return await this.model.updateMany(
+    return await this.mongoRepository.updateMany(
       filter as FilterQuery<TModel>,
       { $set: updated as UpdateWithAggregationPipeline | UpdateQuery<TModel> },
       options as MongooseUpdateQueryOptions
@@ -418,16 +418,14 @@ export class MongoRepository<
     input: { [key in keyof TEntity]: string[] },
     options?: TOptions
   ): Promise<TEntity[]> {
-    const where: FilterQuery<IEntity> = {
-      deletedAt: null
+    const where: FilterQuery<IEntity & Document<string>> = { deletedAt: null }
+    const filter = MongoUtils.formatFilter<Record<string, string[]>>(input)
+
+    for (const [key, values] of Object.entries(filter)) {
+      Object.assign(where, { [key]: { $in: values } })
     }
 
-    for (const key of Object.keys(input)) {
-      where[key === 'id' ? '_id' : key] = { $in: (input as { [key: string]: unknown })[`${key}`] }
-    }
-
-    const defaultOptions = options
-    const data = await this.model.find(where, undefined, defaultOptions as FilterQuery<IEntity>)
+    const data = await this.mongoRepository.find(where, undefined, options as FilterQuery<IEntity>)
     return this.hydrateAll(data)
   }
 
@@ -441,7 +439,7 @@ export class MongoRepository<
     })
 
     const defaultOptions = options
-    const data = await this.model.find(
+    const data = await this.mongoRepository.find(
       { $or: filter as FilterQuery<TModel>[], deletedAt: null } as FilterQuery<IEntity>,
       undefined,
       defaultOptions as FilterQuery<IEntity>
@@ -455,7 +453,7 @@ export class MongoRepository<
   ): Promise<TEntity | null> {
     const searchList = this.buildCommandFilter(filterList)
     const defaultOptions = options
-    const data = await this.model.findOne(searchList, undefined, defaultOptions as FilterQuery<IEntity>)
+    const data = await this.mongoRepository.findOne(searchList, undefined, defaultOptions as FilterQuery<IEntity>)
     return data ? this.hydrate(data) : null
   }
 
@@ -465,11 +463,11 @@ export class MongoRepository<
   ): Promise<TEntity[]> {
     const searchList = this.buildCommandFilter(filterList)
     const defaultOptions = options
-    const data = await this.model.find(searchList, undefined, defaultOptions as FilterQuery<IEntity>)
+    const data = await this.mongoRepository.find(searchList, undefined, defaultOptions as FilterQuery<IEntity>)
     return this.hydrateAll(data)
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async findOneWithExcludeFields<TQuery = FilterQuery<TEntity>, TOptions = FilterQuery<IEntity>>(
     filter: TQuery,
     excludeProperties: Array<keyof TEntity>,
@@ -478,7 +476,7 @@ export class MongoRepository<
     const exclude = excludeProperties.map((e) => `-${e.toString()}`)
     const defaultOptions = options
 
-    const data = await this.model
+    const data = await this.mongoRepository
       .findOne(filter as FilterQuery<TModel>, undefined, defaultOptions as FilterQuery<IEntity>)
       .select(exclude.join(' '))
 
@@ -498,7 +496,7 @@ export class MongoRepository<
     const processedFilter = this.applyFilterWhenFilterParameterIsNotFirstOption(filter as FilterQuery<TModel>)
     const defaultOptions = options
 
-    const data = await this.model
+    const data = await this.mongoRepository
       .find(processedFilter, undefined, defaultOptions as FilterQuery<IEntity>)
       .select(exclude.join(' '))
 
@@ -508,7 +506,7 @@ export class MongoRepository<
     })
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async findOneWithSelectFields<TQuery = FilterQuery<TEntity>, TOptions = FilterQuery<IEntity>>(
     filter: TQuery,
     includeProperties: Array<keyof TEntity>,
@@ -517,7 +515,7 @@ export class MongoRepository<
     const include = includeProperties.map((e) => `${e.toString()}`)
     const defaultOptions = options
 
-    const data = await this.model
+    const data = await this.mongoRepository
       .findOne(filter as FilterQuery<TModel>, undefined, defaultOptions as FilterQuery<IEntity>)
       .select(include.join(' '))
 
@@ -533,21 +531,21 @@ export class MongoRepository<
     const processedFilter = this.applyFilterWhenFilterParameterIsNotFirstOption(filter as FilterQuery<TModel>)
     const defaultOptions = options
 
-    const data = await this.model
+    const data = await this.mongoRepository
       .find(processedFilter, undefined, defaultOptions as FilterQuery<IEntity>)
       .select(include.join(' '))
 
     return this.hydrateAll(data)
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async findOneWithRelation<Filter = MakePartialFilter<TEntity>>(
     filter: Filter,
     joins?: JoinType<TEntity>
   ): Promise<TEntity | null> {
     const populatePaths = this.getPopulatePaths(joins)
 
-    const query = this.model.findOne(filter as FilterQuery<TModel>)
+    const query = this.mongoRepository.findOne(filter as FilterQuery<TModel>)
 
     const finalQuery = populatePaths.reduce((queryAccumulator, path) => queryAccumulator.populate(path), query)
 
@@ -558,14 +556,14 @@ export class MongoRepository<
     return this.hydrate(data)
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async findAllWithRelation<Filter = MakePartialFilter<TEntity>>(
     filter?: Filter,
     joins?: JoinType<TEntity>
   ): Promise<TEntity[]> {
     const populatePaths = this.getPopulatePaths(joins)
 
-    const query = this.model.find(filter ?? {})
+    const query = this.mongoRepository.find(filter ?? {})
 
     const finalQuery = populatePaths.reduce((queryAccumulator, path) => queryAccumulator.populate(path), query)
 
@@ -578,33 +576,41 @@ export class MongoRepository<
     return this.hydrateAll(data)
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async exists<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<boolean> {
-    const query = this.model.exists(filter as FilterQuery<TModel>)
+    const query = this.mongoRepository.exists(filter as FilterQuery<TModel>)
 
     const result = await query
     return !!result
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async existsOnUpdate<TQuery = MakePartialFilter<TEntity>>(filter: TQuery, id: string | number): Promise<boolean> {
     const query = { ...filter, _id: { $ne: id } }
-    const operation = this.model.exists(query as FilterQuery<TModel>)
+    const operation = this.mongoRepository.exists(query as FilterQuery<TModel>)
 
     const result = await operation
     return !!result
   }
 
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async softRemove(entity: MakePartialFilter<TEntity>): Promise<TEntity> {
     return (await this.findOneAndUpdate(
       entity as FilterQuery<TEntity>,
-      { deletedAt: DateUtils.currentDate() } as UpdateQuery<TEntity>
+      { deletedAt: DateUtils.now() } as UpdateQuery<TEntity>
     )) as TEntity
   }
 
+  private NUMERIC_MONGOOSE_SCHEMA_TYPES = new Set<NumericMongooseSchemaType>([
+    Schema.Types.BigInt.schemaName,
+    Schema.Types.Decimal128.schemaName,
+    Schema.Types.Double.schemaName,
+    Schema.Types.Int32.schemaName,
+    Schema.Types.Number.schemaName
+  ])
+
   private assertNumericSchemaPath(property: string): void {
-    const schemaPath = this.model.schema.path(property)
+    const schemaPath = this.mongoRepository.schema.path(property)
     const isPrimary = property === 'id' || property === '_id' || schemaPath?.path === '_id'
 
     if (!schemaPath && !isPrimary) {
@@ -693,10 +699,10 @@ export class MongoRepository<
 
   protected hydrate(document: TModel): TEntity {
     const object = document.toObject({ virtuals: true }) as TEntity
-    if (!this.Entity || object instanceof this.Entity) {
+    if (!this.deps.entity || object instanceof this.deps.entity) {
       return object
     }
-    return new this.Entity(object)
+    return new this.deps.entity(object)
   }
 
   private hydrateAll(documents: TModel[]): TEntity[] {
@@ -710,3 +716,6 @@ type NumericMongooseSchemaType =
   | typeof Schema.Types.Double.schemaName
   | typeof Schema.Types.Int32.schemaName
   | typeof Schema.Types.Number.schemaName
+
+const isMongoWriteConflict = (error: unknown): error is InstanceType<typeof mongo.MongoServerError> =>
+  error instanceof mongo.MongoServerError && (error.code === 112 || error.codeName === 'WriteConflict')

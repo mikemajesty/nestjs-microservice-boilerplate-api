@@ -2,10 +2,14 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/cache.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { Redis } from 'ioredis'
+
 import type { AnyType } from '@/utils/types'
 
 import type { CacheRedisKeyArgument } from './redis/types'
 import type {
+  CacheClient,
+  CacheConnectConfigInput,
   CacheEvalInput,
   CacheKeyArgument,
   CacheKeyValue,
@@ -15,14 +19,14 @@ import type {
   CacheValueArgument
 } from './types'
 
-export abstract class ICacheAdapter<T = AnyType> {
+export abstract class ICacheAdapter<T extends CacheClient = Redis> {
   client!: T
 
   /** Checks provider health and returns its status. */
   abstract ping(): Promise<string> | string
 
   /** Connects the provider and returns its client. */
-  abstract connect(): Promise<T> | T
+  abstract connect(config?: CacheConnectConfigInput): Promise<T> | T
 
   /** Returns the remaining TTL in milliseconds, or undefined when the key is missing or never expires. */
   abstract getTtl(key: CacheKeyArgument): number | undefined | Promise<number | undefined>

@@ -7,7 +7,7 @@ import { RoleEntity, RoleEntitySchema, RoleEnum, RoleNotFoundException } from '@
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import type { CreatedModel } from '@/infra/repository'
-import type { InProcessEventEmitterOutput } from '@/libs/event-emitter';
+import type { InProcessEventEmitterOutput } from '@/libs/event-emitter'
 import { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
 import { IUserCreate } from '@/modules/user/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
@@ -30,20 +30,20 @@ describe(UserCreateUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [LoggerModule],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(IRoleRepository),
-        TestUtils.mockProvider(IInProcessEventEmitterAdapter, {
-          emit: TestUtils.mockReturnValue<InProcessEventEmitterOutput>()
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IRoleRepository),
+        MockUtils.mockProvider(IInProcessEventEmitterAdapter, {
+          emit: MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
         }),
         {
           provide: IUserCreate,
           useFactory: (
-            userRepository: IUserRepository,
+            repository: IUserRepository,
             logger: ILoggerAdapter,
             event: IInProcessEventEmitterAdapter,
             roleRepository: IRoleRepository
           ) => {
-            return new UserCreateUsecase(userRepository, logger, event, roleRepository)
+            return new UserCreateUsecase({ repository, logger, event, roleRepository })
           },
           inject: [IUserRepository, ILoggerAdapter, IInProcessEventEmitterAdapter, IRoleRepository]
         }
@@ -59,24 +59,7 @@ describe(UserCreateUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as UserCreateInput, MockUtils.Tracing()),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserCreateInput>('email')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserCreateInput>('name')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserCreateInput>('password')
-          },
-          {
-            message: 'Invalid input: expected array, received undefined',
-            path: TestUtils.nameOf<UserCreateInput>('roles')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(UserCreateSchema)
       }
     )
   })
@@ -84,7 +67,7 @@ describe(UserCreateUsecase.name, () => {
   const input = Schema.mock(UserCreateSchema).generate()
 
   test('when role not found, should expect an error', async () => {
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([])
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>([])
 
     await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiNotFoundException)
   })
@@ -112,7 +95,7 @@ describe(UserCreateUsecase.name, () => {
   })
 
   test('when user role is greater than database role, should expect an error', async () => {
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>([roles.at(1)])
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>([roles.at(1)])
 
     const input: UserCreateInput = {
       email: MockUtils.faker.internet.email(),
@@ -124,15 +107,15 @@ describe(UserCreateUsecase.name, () => {
   })
 
   test('when user already exists, should expect an error', async () => {
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>(roles)
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute(input, MockUtils.Tracing())).rejects.toThrow(ApiConflictException)
   })
 
   test('when password is already hashed, should expect an error', async () => {
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>(roles)
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(
       usecase.execute({ ...input, password: PasswordFixture.MASKED.hash }, MockUtils.Tracing())
@@ -140,10 +123,10 @@ describe(UserCreateUsecase.name, () => {
   })
 
   test('when user created successfully, should expect a user', async () => {
-    roleRepository.findIn = TestUtils.mockResolvedValue<RoleEntity[]>(roles)
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+    roleRepository.findIn = MockUtils.mockResolvedValue<RoleEntity[]>(roles)
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(null)
     const createOutput = { created: true, id: MockUtils.UUID() }
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>(createOutput)
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>(createOutput)
 
     await expect(usecase.execute(input, MockUtils.Tracing())).resolves.toEqual(createOutput)
   })

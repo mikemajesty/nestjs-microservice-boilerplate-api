@@ -11,13 +11,13 @@ import type {
   TransactionalOutboxPostgresModel,
   TransactionalOutboxPostgresModelRepository
 } from '@/infra/database/postgres/schemas/transactional-outbox'
-import { TransactionalOutboxSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
+import { TransactionalOutboxPostgresSchema } from '@/infra/database/postgres/schemas/transactional-outbox'
 import type { ILoggerAdapter } from '@/infra/logger'
 import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
 import { ApiBadRequestException, ApiConflictException, ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestPostgresContainer } from '@/utils/test/e2e'
 import { UUIDUtils } from '@/utils/uuid'
 
@@ -68,7 +68,7 @@ const OutboxTestAggregateSchema = new EntitySchema<OutboxTestAggregate>({
 const postgres = new TestPostgresContainer((container) => ({
   type: 'postgres',
   url: container.getConnectionUri(),
-  entities: [TransactionalOutboxSchema, OutboxTestAggregateSchema],
+  entities: [TransactionalOutboxPostgresSchema, OutboxTestAggregateSchema],
   synchronize: true,
   logging: false,
   namingStrategy: new SnakeNamingStrategy()
@@ -93,21 +93,18 @@ type SeedOutboxRow = {
 }
 
 type LifecycleSignal = { event: string; payload: unknown }
-type IntegrationContext = {
-  logger: ILoggerAdapter
-  emitter: EventEmitter2
-  lifecycleSignals: LifecycleSignal[]
-  enqueuer: ITransactionalOutboxEnqueuerAdapter
-  repository: ITransactionalOutboxRepository
-  sweeper: ITransactionalOutboxSweeperAdapter
-  nativeRepository: TransactionalOutboxPostgresModelRepository
-}
 
-let context: IntegrationContext
+let logger: ILoggerAdapter
+let emitter: EventEmitter2
+let lifecycleSignals: LifecycleSignal[]
+let enqueuer: ITransactionalOutboxEnqueuerAdapter
+let repository: ITransactionalOutboxRepository
+let sweeper: ITransactionalOutboxSweeperAdapter
+let nativeRepository: TransactionalOutboxPostgresModelRepository
 
 const past = (): Date => new Date(Date.now() - 60_000)
 const future = (): Date => new Date(Date.now() + 60_000)
-const outboxTable = () => postgres.getNativeRepository(TransactionalOutboxSchema)
+const outboxTable = () => postgres.getNativeRepository(TransactionalOutboxPostgresSchema)
 const aggregateTable = () => postgres.getNativeRepository(OutboxTestAggregateSchema)
 
 const createEnqueueInput = (overrides: Partial<OutboxEnqueueInput> = {}): OutboxEnqueueInput =>
@@ -142,7 +139,7 @@ const createSeedRow = async (overrides: Partial<SeedOutboxRow> = {}): Promise<Se
     ...overrides
   }
 
-  await context.nativeRepository.insert(row as QueryDeepPartialEntity<TransactionalOutboxPostgresModel>)
+  await nativeRepository.insert(row as QueryDeepPartialEntity<TransactionalOutboxPostgresModel>)
   return row
 }
 
@@ -208,36 +205,35 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  const logger = MockInfraUtils.Logger()
-  const emitter = new EventEmitter2()
-  const lifecycleSignals: LifecycleSignal[] = []
+  logger = MockUtils.Infra.Logger()
+  emitter = new EventEmitter2()
+  lifecycleSignals = []
   emitter.onAny((eventName, ...args) => {
     lifecycleSignals.push({ event: String(eventName), payload: args[0] })
   })
-  const event = new InProcessEventEmitterService(emitter)
-  const nativeRepository = outboxTable() as TransactionalOutboxPostgresModelRepository
 
-  context = {
+  const event = new InProcessEventEmitterService(emitter)
+  nativeRepository = outboxTable() as TransactionalOutboxPostgresModelRepository
+
+  enqueuer = new TransactionalOutboxPostgresEnqueuer()
+  repository = new TransactionalOutboxPostgresRepository({
+    event,
+    repository: nativeRepository,
     logger,
-    emitter,
-    lifecycleSignals,
-    enqueuer: new TransactionalOutboxPostgresEnqueuer(),
-    repository: new TransactionalOutboxPostgresRepository(event, nativeRepository, logger, {
-      maxAttempts: MAX_ATTEMPTS
-    }),
-    sweeper: new TransactionalOutboxPostgresSweeperRepository(event, nativeRepository, logger, {
-      maxAttempts: MAX_ATTEMPTS,
-      batchSize: SWEEP_BATCH_SIZE
-    }),
-    nativeRepository
-  }
+    config: { maxAttempts: MAX_ATTEMPTS }
+  })
+  sweeper = new TransactionalOutboxPostgresSweeperRepository({
+    event,
+    repository: nativeRepository,
+    logger,
+    config: { maxAttempts: MAX_ATTEMPTS, batchSize: SWEEP_BATCH_SIZE }
+  })
 })
 
 afterEach(async () => {
   await aggregateTable().clear()
   await outboxTable().clear()
-  context.emitter.removeAllListeners()
-  TestUtils.restoreMocks()
+  emitter.removeAllListeners()
 })
 
 afterAll(async () => {
@@ -247,22 +243,9 @@ afterAll(async () => {
 describe(TransactionalOutboxPostgresEnqueuer.name, () => {
   test('when enqueue input is missing, should report every required validation issue before persistence', async () => {
     await TestUtils.expectZodError(
-      () => context.enqueuer.enqueue({} as OutboxEnqueueInput, postgres.getDataSource().manager),
+      () => enqueuer.enqueue({} as OutboxEnqueueInput, postgres.getDataSource().manager),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<OutboxEnqueueInput>('eventId')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<OutboxEnqueueInput>('eventType')
-          },
-          {
-            message: 'Invalid input: expected nonoptional, received undefined',
-            path: TestUtils.nameOf<OutboxEnqueueInput>('payload')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(OutboxEnqueueSchema)
       }
     )
     await expect(outboxTable().count()).resolves.toBe(0)
@@ -283,7 +266,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
       const invalidInput = { ...createEnqueueInput(), ...(overrides as object) } as OutboxEnqueueInput
 
       await TestUtils.expectZodError(
-        () => context.enqueuer.enqueue(invalidInput, postgres.getDataSource().manager),
+        () => enqueuer.enqueue(invalidInput, postgres.getDataSource().manager),
         (issues) => expect(issues.map(({ path }) => path)).toContain(TestUtils.nameOf<OutboxEnqueueInput>(property))
       )
       await expect(outboxTable().count()).resolves.toBe(0)
@@ -294,7 +277,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
     const invalidInput = { ...createEnqueueInput(), unrecognized: true } as OutboxEnqueueInput
 
     await TestUtils.expectZodError(
-      () => context.enqueuer.enqueue(invalidInput, postgres.getDataSource().manager),
+      () => enqueuer.enqueue(invalidInput, postgres.getDataSource().manager),
       (issues) => expect(issues.length).toBeGreaterThan(0)
     )
     await expect(outboxTable().count()).resolves.toBe(0)
@@ -303,7 +286,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
   test('when a valid input is enqueued, should insert an entity and return its generated ID', async () => {
     const input = createEnqueueInput({ eventType: "  orders.created' OR TRUE --  ", occurredAt: undefined })
 
-    const output = await postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+    const output = await postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
 
     expect(output).toMatchObject({ eventId: input.eventId, id: expect.any(String) })
     expect(Schema.uuid().safeParse(output.id).success).toBe(true)
@@ -325,7 +308,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
       createdAt: expect.any(Date),
       updatedAt: expect.any(Date)
     })
-    expect(context.lifecycleSignals).toEqual([])
+    expect(lifecycleSignals).toEqual([])
 
     const [{ dbNow }] = await postgres.getDataSource().query('SELECT clock_timestamp() AS "dbNow"')
     const row = await readOutboxRow(output.id)
@@ -341,7 +324,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
       aggregateType: 'a'.repeat(255),
       aggregateId: 'b'.repeat(255)
     })
-    const output = await postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+    const output = await postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
 
     await expect(readOutboxRow(output.id)).resolves.toMatchObject({
       eventType: input.eventType,
@@ -359,7 +342,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
       occurredAt
     })
 
-    const output = await postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+    const output = await postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
 
     await expect(readOutboxRow(output.id)).resolves.toMatchObject({
       eventType: 'orders.created',
@@ -371,7 +354,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
 
   test('when aggregate fields are omitted, should store both as null', async () => {
     const input = createEnqueueInput({ aggregateType: undefined, aggregateId: undefined })
-    const output = await postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+    const output = await postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
 
     await expect(readOutboxRow(output.id)).resolves.toMatchObject({ aggregateType: null, aggregateId: null })
   })
@@ -384,7 +367,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
     ['a boolean', false]
   ])('when payload is %s, should round-trip through JSONB', async (_description, payload) => {
     const input = createEnqueueInput({ payload })
-    const output = await postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+    const output = await postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
 
     await expect(readOutboxRow(output.id)).resolves.toMatchObject({ payload })
   })
@@ -393,7 +376,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
     const input = createEnqueueInput({ aggregateId: undefined })
 
     await expect(
-      postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+      postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
     ).rejects.toMatchObject({
       name: ApiBadRequestException.name,
       metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_AGGREGATE_PAIR_INVALID' })
@@ -402,9 +385,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
   })
 
   test('when a manager has no active transaction, should reject without inserting', async () => {
-    await expect(
-      context.enqueuer.enqueue(createEnqueueInput(), postgres.getDataSource().manager)
-    ).rejects.toMatchObject({
+    await expect(enqueuer.enqueue(createEnqueueInput(), postgres.getDataSource().manager)).rejects.toMatchObject({
       name: ApiInternalServerException.name,
       metadata: expect.objectContaining({ code: 'OUTBOX_ENQUEUE_REQUIRES_ACTIVE_TRANSACTION' })
     })
@@ -417,9 +398,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
       completedManager = manager
     })
 
-    await expect(context.enqueuer.enqueue(createEnqueueInput(), completedManager)).rejects.toThrow(
-      ApiInternalServerException
-    )
+    await expect(enqueuer.enqueue(createEnqueueInput(), completedManager)).rejects.toThrow(ApiInternalServerException)
     await expect(outboxTable().count()).resolves.toBe(0)
   })
 
@@ -429,7 +408,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
 
     const output = await postgres.getDataSource().transaction(async (manager) => {
       await manager.getRepository(OutboxTestAggregateSchema).insert({ id: aggregateId, value: 'new order' })
-      return context.enqueuer.enqueue(input, manager)
+      return enqueuer.enqueue(input, manager)
     })
 
     await expect(aggregateTable().findOneByOrFail({ id: aggregateId })).resolves.toMatchObject({ value: 'new order' })
@@ -442,7 +421,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
     }
 
     await expect(
-      postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+      postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
     ).rejects.toBeDefined()
     await expect(outboxTable().count()).resolves.toBe(0)
   })
@@ -451,7 +430,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
     const input = createEnqueueInput({ payload: 1n })
 
     await expect(
-      postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+      postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
     ).rejects.toBeDefined()
     await expect(outboxTable().count()).resolves.toBe(0)
   })
@@ -462,7 +441,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
     const input = { ...createEnqueueInput(), payload } as OutboxEnqueueInput
 
     await expect(
-      postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(input, manager))
+      postgres.getDataSource().transaction((manager) => enqueuer.enqueue(input, manager))
     ).rejects.toBeDefined()
     await expect(outboxTable().count()).resolves.toBe(0)
   })
@@ -475,7 +454,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
     await expect(
       postgres.getDataSource().transaction(async (manager) => {
         await manager.getRepository(OutboxTestAggregateSchema).insert({ id: aggregateId, value: 'new order' })
-        await context.enqueuer.enqueue(input, manager)
+        await enqueuer.enqueue(input, manager)
         throw rollback
       })
     ).rejects.toBe(rollback)
@@ -493,10 +472,10 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
         eventId,
         payload: payloadCase === 'same payload' ? { orderId: 'original' } : { orderId: 'different' }
       })
-      const first = await postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(original, manager))
+      const first = await postgres.getDataSource().transaction((manager) => enqueuer.enqueue(original, manager))
 
       await expect(
-        postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(duplicate, manager))
+        postgres.getDataSource().transaction((manager) => enqueuer.enqueue(duplicate, manager))
       ).rejects.toMatchObject({
         name: ApiConflictException.name,
         metadata: expect.objectContaining({ code: 'OUTBOX_EVENT_ID_ALREADY_ENQUEUED', eventId })
@@ -519,7 +498,7 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
           await manager
             .getRepository(OutboxTestAggregateSchema)
             .insert({ id: aggregateIds[index], value: `order-${index}` })
-          return context.enqueuer.enqueue(input, manager)
+          return enqueuer.enqueue(input, manager)
         })
       )
     )
@@ -534,10 +513,10 @@ describe(TransactionalOutboxPostgresEnqueuer.name, () => {
   test('when the generated primary key collides, should propagate the database error without mislabeling it', async () => {
     const conflictingId = MockUtils.UUID()
     await createSeedRow({ id: conflictingId })
-    TestUtils.spyOn(UUIDUtils, 'v4').mockReturnValue(conflictingId)
+    MockUtils.spyOn(UUIDUtils, 'v4').mockReturnValue(conflictingId)
 
     await expect(
-      postgres.getDataSource().transaction((manager) => context.enqueuer.enqueue(createEnqueueInput(), manager))
+      postgres.getDataSource().transaction((manager) => enqueuer.enqueue(createEnqueueInput(), manager))
     ).rejects.toBeInstanceOf(QueryFailedError)
   })
 })
@@ -546,18 +525,9 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
   describe('claimPending', () => {
     test('when claim input is missing, should report all required validation issues', async () => {
       await TestUtils.expectZodError(
-        () => context.repository.claimPending({} as OutboxClaimInput),
+        () => repository.claimPending({} as OutboxClaimInput),
         (issues) => {
-          expect(issues).toEqual([
-            {
-              message: 'Invalid input: expected number, received undefined',
-              path: TestUtils.nameOf<OutboxClaimInput>('limit')
-            },
-            {
-              message: 'Invalid input: expected number, received undefined',
-              path: TestUtils.nameOf<OutboxClaimInput>('leaseSeconds')
-            }
-          ])
+          expect(issues).toMatchEmptyInputIssues(OutboxClaimSchema)
         }
       )
     })
@@ -573,7 +543,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const invalidInput = { ...claimInput(), limit } as OutboxClaimInput
 
       await TestUtils.expectZodError(
-        () => context.repository.claimPending(invalidInput),
+        () => repository.claimPending(invalidInput),
         (issues) => {
           expect(issues).toEqual([{ message, path: TestUtils.nameOf<OutboxClaimInput>('limit') }])
         }
@@ -586,7 +556,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         const invalidInput = { ...claimInput(), leaseSeconds } as OutboxClaimInput
 
         await TestUtils.expectZodError(
-          () => context.repository.claimPending(invalidInput),
+          () => repository.claimPending(invalidInput),
           (issues) =>
             expect(issues.map(({ path }) => path)).toContain(TestUtils.nameOf<OutboxClaimInput>('leaseSeconds'))
         )
@@ -594,7 +564,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     )
 
     test('when the claim queue has no eligible rows, should return an empty event list', async () => {
-      await expect(context.repository.claimPending(claimInput())).resolves.toEqual({ events: [] })
+      await expect(repository.claimPending(claimInput())).resolves.toEqual({ events: [] })
     })
 
     test('when nextAttemptAt and leaseUntil equal database now, should claim the row', async () => {
@@ -602,11 +572,11 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       await postgres
         .getDataSource()
         .query(
-          `UPDATE ${TransactionalOutboxSchema.TABLE_NAME} SET next_attempt_at = now(), lease_until = now() WHERE id = $1`,
+          `UPDATE ${TransactionalOutboxPostgresSchema.TABLE_NAME} SET next_attempt_at = now(), lease_until = now() WHERE id = $1`,
           [row.id]
         )
 
-      const result = await context.repository.claimPending(claimInput({ limit: 1 }))
+      const result = await repository.claimPending(claimInput({ limit: 1 }))
 
       expect(result.events.map(({ eventId }) => eventId)).toEqual([row.eventId])
       expect(result.events[0].claimToken).not.toBe(row.claimToken)
@@ -657,7 +627,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         publishedAt: null
       })
 
-      const { events } = await context.repository.claimPending(claimInput())
+      const { events } = await repository.claimPending(claimInput())
 
       expect(events.map(({ eventId }) => eventId)).toEqual([duePending.eventId, expiredProcessing.eventId])
       expect(events.map(({ status }) => status)).toEqual([
@@ -684,9 +654,9 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         )
       )
 
-      const firstBatch = await context.repository.claimPending(claimInput({ limit: 2 }))
+      const firstBatch = await repository.claimPending(claimInput({ limit: 2 }))
       expect(firstBatch.events).toHaveLength(2)
-      const secondBatch = await context.repository.claimPending(claimInput({ limit: 2 }))
+      const secondBatch = await repository.claimPending(claimInput({ limit: 2 }))
       expect(secondBatch.events).toHaveLength(1)
 
       const claimedIds = [...firstBatch.events, ...secondBatch.events].map(({ id }) => id)
@@ -703,8 +673,8 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       })
 
       const results = await Promise.all([
-        context.repository.claimPending(claimInput({ limit: 1 })),
-        context.repository.claimPending(claimInput({ limit: 1 }))
+        repository.claimPending(claimInput({ limit: 1 })),
+        repository.claimPending(claimInput({ limit: 1 }))
       ])
       const claimed = results.flatMap(({ events }) => events)
 
@@ -735,28 +705,29 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       await queryRunner.startTransaction()
 
       try {
-        await queryRunner.query(`SELECT id FROM ${TransactionalOutboxSchema.TABLE_NAME} WHERE id = $1 FOR UPDATE`, [
-          first.id
-        ])
-        const skipped = await context.repository.claimPending(claimInput({ limit: 1 }))
+        await queryRunner.query(
+          `SELECT id FROM ${TransactionalOutboxPostgresSchema.TABLE_NAME} WHERE id = $1 FOR UPDATE`,
+          [first.id]
+        )
+        const skipped = await repository.claimPending(claimInput({ limit: 1 }))
         expect(skipped.events.map(({ eventId }) => eventId)).toEqual([second.eventId])
       } finally {
         if (queryRunner.isTransactionActive) await queryRunner.rollbackTransaction()
         await queryRunner.release()
       }
 
-      const afterRelease = await context.repository.claimPending(claimInput({ limit: 1 }))
+      const afterRelease = await repository.claimPending(claimInput({ limit: 1 }))
       expect(afterRelease.events.map(({ eventId }) => eventId)).toEqual([first.eventId])
     })
 
     test('when a lease expires and another worker reclaims the row, should reject the old token', async () => {
       const row = await createSeedRow({ status: TransactionOutboxStatusEnum.PROCESSING, leaseUntil: past() })
       const oldClaimToken = row.claimToken!
-      const { events } = await context.repository.claimPending(claimInput({ limit: 1 }))
+      const { events } = await repository.claimPending(claimInput({ limit: 1 }))
 
       expect(events).toHaveLength(1)
       expect(events[0].claimToken).not.toBe(oldClaimToken)
-      await expect(context.repository.markPublished(markPublishedInput(row.eventId, oldClaimToken))).resolves.toEqual({
+      await expect(repository.markPublished(markPublishedInput(row.eventId, oldClaimToken))).resolves.toEqual({
         updated: false
       })
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({
@@ -769,18 +740,9 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
   describe('markPublished', () => {
     test('when markPublished input is missing, should report every required validation issue', async () => {
       await TestUtils.expectZodError(
-        () => context.repository.markPublished({} as OutboxMarkPublishedInput),
+        () => repository.markPublished({} as OutboxMarkPublishedInput),
         (issues) => {
-          expect(issues).toEqual([
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPublishedInput>('eventId')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPublishedInput>('claimToken')
-            }
-          ])
+          expect(issues).toMatchEmptyInputIssues(OutboxMarkPublishedSchema)
         }
       )
     })
@@ -792,7 +754,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         const invalid = { ...valid, ...overrides } as OutboxMarkPublishedInput
 
         await TestUtils.expectZodError(
-          () => context.repository.markPublished(invalid),
+          () => repository.markPublished(invalid),
           (issues) =>
             expect(issues.map(({ path }) => path)).toContain(
               TestUtils.nameOf<OutboxMarkPublishedInput>(property as keyof OutboxMarkPublishedInput)
@@ -806,7 +768,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const publishedAt = new Date('2022-03-04T05:06:07.000Z')
 
       await expect(
-        context.repository.markPublished(markPublishedInput(row.eventId, row.claimToken!, { publishedAt }))
+        repository.markPublished(markPublishedInput(row.eventId, row.claimToken!, { publishedAt }))
       ).resolves.toEqual({ updated: true, publishedAt })
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({
         status: TransactionOutboxStatusEnum.PUBLISHED,
@@ -814,7 +776,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         claimToken: null,
         leaseUntil: null
       })
-      expect(context.lifecycleSignals).toContainEqual(
+      expect(lifecycleSignals).toContainEqual(
         expect.objectContaining({
           event: TransactionOutboxLifecycleEventEnum.PUBLISHED,
           payload: expect.objectContaining({ outboxId: row.id, eventId: row.eventId, publishedAt })
@@ -829,7 +791,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         overrides: { eventId: row.eventId, claimToken: row.claimToken!, publishedAt: undefined }
       })
 
-      const result = await context.repository.markPublished(input)
+      const result = await repository.markPublished(input)
 
       expect(result.updated).toBe(true)
       if (!result.updated) TestUtils.fail('expected published update')
@@ -839,18 +801,16 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
     test('when a synchronous lifecycle listener throws, should keep the database update and warn', async () => {
       const row = await createSeedRow()
-      context.emitter.on(TransactionOutboxLifecycleEventEnum.PUBLISHED, () => {
+      emitter.on(TransactionOutboxLifecycleEventEnum.PUBLISHED, () => {
         throw TestUtils.thirdPartyError('listener failed')
       })
 
-      await expect(
-        context.repository.markPublished(markPublishedInput(row.eventId, row.claimToken!))
-      ).resolves.toMatchObject({
+      await expect(repository.markPublished(markPublishedInput(row.eventId, row.claimToken!))).resolves.toMatchObject({
         updated: true
       })
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.PUBLISHED })
 
-      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
         metadata: {
           code: 'OUTBOX_EMIT_EVENT_FAILED'
         }
@@ -859,9 +819,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
     test('when the claim token is wrong, should not update the row or emit PUBLISHED', async () => {
       const row = await createSeedRow()
-      await expect(
-        context.repository.markPublished(markPublishedInput(row.eventId, MockUtils.UUID()))
-      ).resolves.toEqual({
+      await expect(repository.markPublished(markPublishedInput(row.eventId, MockUtils.UUID()))).resolves.toEqual({
         updated: false
       })
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({
@@ -869,17 +827,15 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         claimToken: row.claimToken,
         publishedAt: null
       })
-      expect(context.lifecycleSignals).toEqual([])
+      expect(lifecycleSignals).toEqual([])
 
-      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
         metadata: { code: 'OUTBOX_PUBLISHED_CLAIM_LOST' }
       })
     })
 
     test('when an event has no matching row, should return updated false', async () => {
-      await expect(
-        context.repository.markPublished(markPublishedInput(MockUtils.UUID(), MockUtils.UUID()))
-      ).resolves.toEqual({
+      await expect(repository.markPublished(markPublishedInput(MockUtils.UUID(), MockUtils.UUID()))).resolves.toEqual({
         updated: false
       })
     })
@@ -888,26 +844,9 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
   describe('markFailed', () => {
     test('when markFailed input is missing, should report every required validation issue', async () => {
       await TestUtils.expectZodError(
-        () => context.repository.markFailed({} as OutboxMarkFailedInput),
+        () => repository.markFailed({} as OutboxMarkFailedInput),
         (issues) => {
-          expect(issues).toEqual([
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkFailedInput>('eventId')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkFailedInput>('error')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkFailedInput>('claimToken')
-            },
-            {
-              message: 'Invalid input: expected date, received undefined',
-              path: TestUtils.nameOf<OutboxMarkFailedInput>('nextAttemptAt')
-            }
-          ])
+          expect(issues).toMatchEmptyInputIssues(OutboxMarkFailedSchema)
         }
       )
     })
@@ -919,7 +858,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         const invalid = { ...valid, ...overrides } as OutboxMarkFailedInput
 
         await TestUtils.expectZodError(
-          () => context.repository.markFailed(invalid),
+          () => repository.markFailed(invalid),
           (issues) =>
             expect(issues.map(({ path }) => path)).toContain(
               TestUtils.nameOf<OutboxMarkFailedInput>(property as keyof OutboxMarkFailedInput)
@@ -933,7 +872,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const input = { ...markFailedInput(row.eventId, row.claimToken!), nextAttemptAt: new Date(Date.now() - 10_000) }
 
       await TestUtils.expectZodError(
-        () => context.repository.markFailed(input),
+        () => repository.markFailed(input),
         (issues) =>
           expect(issues.map(({ path }) => path)).toContain(TestUtils.nameOf<OutboxMarkFailedInput>('nextAttemptAt'))
       )
@@ -947,9 +886,9 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const row = await createSeedRow()
       const now = Date.now()
       const input = { ...markFailedInput(row.eventId, row.claimToken!), nextAttemptAt: new Date(now - 500) }
-      TestUtils.spyOn(Date, 'now').mockReturnValue(now)
+      MockUtils.spyOn(Date, 'now').mockReturnValue(now)
 
-      await expect(context.repository.markFailed(input)).resolves.toMatchObject({
+      await expect(repository.markFailed(input)).resolves.toMatchObject({
         updated: true,
         status: TransactionOutboxStatusEnum.PENDING
       })
@@ -960,7 +899,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const row = await createSeedRow({ attempts: MAX_ATTEMPTS - 1 })
       const input = markFailedInput(row.eventId, row.claimToken!)
 
-      await expect(context.repository.markFailed(input)).resolves.toEqual({
+      await expect(repository.markFailed(input)).resolves.toEqual({
         updated: true,
         status: TransactionOutboxStatusEnum.PENDING,
         currentAttempt: row.attempts
@@ -974,7 +913,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         claimToken: null,
         leaseUntil: null
       })
-      expect(context.lifecycleSignals).toContainEqual(
+      expect(lifecycleSignals).toContainEqual(
         expect.objectContaining({
           event: TransactionOutboxLifecycleEventEnum.RETRY_SCHEDULED,
           payload: expect.objectContaining({
@@ -990,7 +929,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const row = await createSeedRow({ attempts: MAX_ATTEMPTS })
       const input = markFailedInput(row.eventId, row.claimToken!)
 
-      await expect(context.repository.markFailed(input)).resolves.toEqual({
+      await expect(repository.markFailed(input)).resolves.toEqual({
         updated: true,
         status: TransactionOutboxStatusEnum.FAILED,
         currentAttempt: MAX_ATTEMPTS
@@ -1002,7 +941,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         claimToken: null,
         leaseUntil: null
       })
-      expect(context.lifecycleSignals).toContainEqual(
+      expect(lifecycleSignals).toContainEqual(
         expect.objectContaining({
           event: TransactionOutboxLifecycleEventEnum.EXHAUSTED,
           payload: expect.objectContaining({ outboxId: row.id, eventId: row.eventId, attempts: MAX_ATTEMPTS })
@@ -1015,7 +954,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const error = 'x'.repeat(2_000)
       const input = markFailedInput(row.eventId, row.claimToken!, { error })
 
-      await expect(context.repository.markFailed(input)).resolves.toMatchObject({ updated: true })
+      await expect(repository.markFailed(input)).resolves.toMatchObject({ updated: true })
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({ lastError: error })
     })
 
@@ -1024,7 +963,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const input = { ...markFailedInput(row.eventId, row.claimToken!), error: 'x'.repeat(2_001) }
 
       await TestUtils.expectZodError(
-        () => context.repository.markFailed(input),
+        () => repository.markFailed(input),
         (issues) => expect(issues.map(({ path }) => path)).toContain(TestUtils.nameOf<OutboxMarkFailedInput>('error'))
       )
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.PROCESSING })
@@ -1033,7 +972,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     test('when the claim token is wrong, should not update the row and should warn', async () => {
       const row = await createSeedRow()
 
-      await expect(context.repository.markFailed(markFailedInput(row.eventId, MockUtils.UUID()))).resolves.toEqual({
+      await expect(repository.markFailed(markFailedInput(row.eventId, MockUtils.UUID()))).resolves.toEqual({
         updated: false
       })
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({
@@ -1041,35 +980,22 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         claimToken: row.claimToken
       })
 
-      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
         metadata: {
           code: 'OUTBOX_FAILED_CLAIM_LOST'
         }
       })
 
-      expect(context.lifecycleSignals).toEqual([])
+      expect(lifecycleSignals).toEqual([])
     })
   })
 
   describe('markPermanentFailure', () => {
     test('when markPermanentFailure input is missing, should report every required validation issue', async () => {
       await TestUtils.expectZodError(
-        () => context.repository.markPermanentFailure({} as OutboxMarkPermanentFailureInput),
+        () => repository.markPermanentFailure({} as OutboxMarkPermanentFailureInput),
         (issues) => {
-          expect(issues).toEqual([
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPermanentFailureInput>('eventId')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPermanentFailureInput>('error')
-            },
-            {
-              message: 'Invalid input: expected string, received undefined',
-              path: TestUtils.nameOf<OutboxMarkPermanentFailureInput>('claimToken')
-            }
-          ])
+          expect(issues).toMatchEmptyInputIssues(OutboxMarkPermanentFailureSchema)
         }
       )
     })
@@ -1081,7 +1007,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         const invalid = { ...valid, ...overrides } as OutboxMarkPermanentFailureInput
 
         await TestUtils.expectZodError(
-          () => context.repository.markPermanentFailure(invalid),
+          () => repository.markPermanentFailure(invalid),
           (issues) =>
             expect(issues.map(({ path }) => path)).toContain(
               TestUtils.nameOf<OutboxMarkPermanentFailureInput>(property)
@@ -1095,7 +1021,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const error = 'x'.repeat(2_000)
       const input = markPermanentFailureInput(row.eventId, row.claimToken!, { error })
 
-      await expect(context.repository.markPermanentFailure(input)).resolves.toEqual({
+      await expect(repository.markPermanentFailure(input)).resolves.toEqual({
         updated: true,
         failureKind: TransactionOutboxFailureKindEnum.PERMANENT
       })
@@ -1106,7 +1032,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const row = await createSeedRow()
       const input = markPermanentFailureInput(row.eventId, row.claimToken!)
 
-      await expect(context.repository.markPermanentFailure(input)).resolves.toEqual({
+      await expect(repository.markPermanentFailure(input)).resolves.toEqual({
         updated: true,
         failureKind: TransactionOutboxFailureKindEnum.PERMANENT
       })
@@ -1117,7 +1043,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
         claimToken: null,
         leaseUntil: null
       })
-      expect(context.lifecycleSignals).toContainEqual(
+      expect(lifecycleSignals).toContainEqual(
         expect.objectContaining({
           event: TransactionOutboxLifecycleEventEnum.PERMANENT_FAILURE,
           payload: expect.objectContaining({ outboxId: row.id, eventId: row.eventId, attempts: row.attempts })
@@ -1129,23 +1055,23 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       const row = await createSeedRow()
 
       await expect(
-        context.repository.markPermanentFailure(markPermanentFailureInput(row.eventId, MockUtils.UUID()))
+        repository.markPermanentFailure(markPermanentFailureInput(row.eventId, MockUtils.UUID()))
       ).resolves.toEqual({ updated: false })
       await expect(readOutboxRow(row.id)).resolves.toMatchObject({
         status: TransactionOutboxStatusEnum.PROCESSING,
         claimToken: row.claimToken
       })
-      TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+      TestUtils.expectToHaveBeenCalledWith(logger.warn, {
         metadata: {
           code: `OUTBOX_PERMANENT_FAILURE_CLAIM_LOST`
         }
       })
-      expect(context.lifecycleSignals).toEqual([])
+      expect(lifecycleSignals).toEqual([])
     })
   })
 })
 
-describe(TransactionalOutboxSchema.name, () => {
+describe(TransactionalOutboxPostgresSchema.name, () => {
   test.each([
     ['negative attempts', { attempts: -1 }],
     ['aggregate pair mismatch', { aggregateType: 'order' }],
@@ -1159,7 +1085,7 @@ describe(TransactionalOutboxSchema.name, () => {
     const row = await createSeedRow()
 
     await expect(
-      context.nativeRepository.update({ id: row.id }, patch as QueryDeepPartialEntity<TransactionalOutboxPostgresModel>)
+      nativeRepository.update({ id: row.id }, patch as QueryDeepPartialEntity<TransactionalOutboxPostgresModel>)
     ).rejects.toBeInstanceOf(QueryFailedError)
   })
 })
@@ -1213,9 +1139,9 @@ describe(TransactionalOutboxPostgresSweeperRepository.name, () => {
       publishedAt: null
     })
 
-    const firstBatch = await context.sweeper.sweepExhausted()
+    const firstBatch = await sweeper.sweepExhausted()
     expect(firstBatch).toHaveLength(SWEEP_BATCH_SIZE)
-    const secondBatch = await context.sweeper.sweepExhausted()
+    const secondBatch = await sweeper.sweepExhausted()
     expect(secondBatch).toHaveLength(1)
     const sweptIds = [...firstBatch, ...secondBatch].map(({ outboxId }) => outboxId)
     expect(new Set(sweptIds).size).toBe(3)
@@ -1243,13 +1169,13 @@ describe(TransactionalOutboxPostgresSweeperRepository.name, () => {
       failureKind: TransactionOutboxFailureKindEnum.EXHAUSTED
     })
 
-    const exhaustedSignals = context.lifecycleSignals.filter(
+    const exhaustedSignals = lifecycleSignals.filter(
       ({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED
     )
     expect(exhaustedSignals).toHaveLength(3)
-    expect(await context.sweeper.sweepExhausted()).toEqual([])
+    expect(await sweeper.sweepExhausted()).toEqual([])
     expect(
-      context.lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
+      lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
     ).toHaveLength(3)
   })
 
@@ -1260,16 +1186,16 @@ describe(TransactionalOutboxPostgresSweeperRepository.name, () => {
       claimToken: null,
       leaseUntil: null
     })
-    context.emitter.on(TransactionOutboxLifecycleEventEnum.EXHAUSTED, () => {
+    emitter.on(TransactionOutboxLifecycleEventEnum.EXHAUSTED, () => {
       throw TestUtils.thirdPartyError('sweeper listener failed')
     })
 
-    await expect(context.sweeper.sweepExhausted()).resolves.toEqual([
+    await expect(sweeper.sweepExhausted()).resolves.toEqual([
       { outboxId: row.id, eventId: row.eventId, attempts: row.attempts }
     ])
     await expect(readOutboxRow(row.id)).resolves.toMatchObject({ status: TransactionOutboxStatusEnum.FAILED })
 
-    TestUtils.expectToHaveBeenCalledWith(context.logger.warn, {
+    TestUtils.expectToHaveBeenCalledWith(logger.warn, {
       metadata: {
         code: 'OUTBOX_EMIT_EVENT_FAILED'
       }
@@ -1284,8 +1210,8 @@ describe(TransactionalOutboxPostgresSweeperRepository.name, () => {
     })
 
     const [failed, swept] = await Promise.all([
-      context.repository.markFailed(markFailedInput(row.eventId, row.claimToken!)),
-      context.sweeper.sweepExhausted()
+      repository.markFailed(markFailedInput(row.eventId, row.claimToken!)),
+      sweeper.sweepExhausted()
     ])
 
     const persisted = await readOutboxRow(row.id)
@@ -1297,7 +1223,7 @@ describe(TransactionalOutboxPostgresSweeperRepository.name, () => {
     })
     expect(Number(failed.updated) + swept.length).toBe(1)
     expect(
-      context.lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
+      lifecycleSignals.filter(({ event }) => event === TransactionOutboxLifecycleEventEnum.EXHAUSTED)
     ).toHaveLength(1)
   })
 
@@ -1312,14 +1238,14 @@ describe(TransactionalOutboxPostgresSweeperRepository.name, () => {
         })
       )
     )
-    const secondSweeper = new TransactionalOutboxPostgresSweeperRepository(
-      new InProcessEventEmitterService(context.emitter),
-      context.nativeRepository,
-      context.logger,
-      { maxAttempts: MAX_ATTEMPTS, batchSize: 4 }
-    )
+    const secondSweeper = new TransactionalOutboxPostgresSweeperRepository({
+      event: new InProcessEventEmitterService(emitter),
+      repository: nativeRepository,
+      logger,
+      config: { maxAttempts: MAX_ATTEMPTS, batchSize: 4 }
+    })
 
-    const results = await Promise.all([context.sweeper.sweepExhausted(), secondSweeper.sweepExhausted()])
+    const results = await Promise.all([sweeper.sweepExhausted(), secondSweeper.sweepExhausted()])
     const ids = results.flatMap((batch) => batch.map(({ outboxId }) => outboxId))
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids.sort()).toEqual(rows.map(({ id }) => id).sort())

@@ -1,6 +1,6 @@
 # Logger
 
-Structured logging service built on **Pino** with automatic shipping to **Grafana Loki**. Features automatic **traceId propagation**, **cURL generation** for requests, and **pretty console output** in development.
+Structured logging service built on **Pino** with automatic shipping to **Grafana Loki**, request correlation metadata, **cURL generation** for requests, and **pretty console output** in development.
 
 ## Architecture
 
@@ -17,7 +17,7 @@ Structured logging service built on **Pino** with automatic shipping to **Grafan
 │  │  LoggerService (Pino)                                                │   │
 │  │                                                                      │   │
 │  │  Enriches with:                                                      │   │
-│  │  • traceid (from request or generated)                              │   │
+│  │  • x-correlation-id (from the current request context, when present) │   │
 │  │  • application name                                                  │   │
 │  │  • context (controller/method)                                       │   │
 │  │  • createdAt timestamp                                               │   │
@@ -56,18 +56,22 @@ Structured logging service built on **Pino** with automatic shipping to **Grafan
 | `warn`  | `logger.warn()`  | Potential issues            | ✅           |
 | `error` | `logger.error()` | Errors (caught)             | ✅           |
 | `fatal` | `logger.fatal()` | Critical errors (app exits) | ✅           |
+| `silent` | - | Suppresses Pino log output | ❌ |
 
 ## ILoggerAdapter Interface
 
 ```typescript
+import type { AppHttpLogger, ErrorType, LogMessageOptions } from '@/infra/logger/types'
+import { LogLevelEnum } from '@/infra/logger/types'
+
 abstract class ILoggerAdapter {
-  abstract logger: HttpLogger
-  abstract connect(logLevel?: LogLevelEnum): void
+  abstract logger: AppHttpLogger
+  abstract connect<TLevel = LogLevelEnum>(logLevel?: TLevel): void
   abstract setApplication(app: string): void
   abstract log(message: string): void
-  abstract debug({ message, context, obj }): void
-  abstract info({ message, context, obj }): void
-  abstract warn({ message, context, obj }): void
+  abstract debug(input: LogMessageOptions): void
+  abstract info(input: LogMessageOptions): void
+  abstract warn(input: LogMessageOptions): void
   abstract error(error: ErrorType, message?: string): void
   abstract fatal(error: ErrorType, message?: string): void
 }
@@ -85,8 +89,8 @@ export class OrderService {
   async createOrder(data: CreateOrderDTO) {
     this.logger.info({
       message: 'Creating new order',
-      operation: 'OrderService.createOrder',
       metadata: {
+        operation: `${OrderService.name}.createOrder`,
         userId: data.userId,
         itemsCount: data.items.length,
         totalValue: data.totalValue
@@ -97,8 +101,7 @@ export class OrderService {
 
     this.logger.info({
       message: 'Order created successfully',
-      operation: 'OrderService.createOrder',
-      metadata: { orderId: order.id }
+      metadata: { operation: `${OrderService.name}.createOrder`, orderId: order.id }
     })
   }
 }
@@ -117,7 +120,7 @@ INFO [2025-12-17 10:30:45]: [nestjs-microservice-boilerplate-api] Creating new o
   "level": "info",
   "message": "Creating new order",
   "context": "OrderService.createOrder",
-  "traceid": "abc-123-def-456",
+  "x-correlation-id": "corr-abc-123",
   "application": "nestjs-microservice-boilerplate-api",
   "createdAt": "2025-12-17T10:30:45.000Z",
   "userId": "user-123",
@@ -132,8 +135,7 @@ INFO [2025-12-17 10:30:45]: [nestjs-microservice-boilerplate-api] Creating new o
 async processPayment(orderId: string) {
   this.logger.debug({
     message: 'Payment processing started',
-    operation: 'PaymentService.processPayment',
-    metadata: { orderId, gateway: 'stripe' }
+    metadata: { operation: `${PaymentService.name}.processPayment`, orderId, gateway: 'stripe' }
   })
 
   // Debug logs are NOT sent to Loki (level: trace in console only)
@@ -149,8 +151,7 @@ async findUser(id: string) {
   if (!user.emailVerified) {
     this.logger.warn({
       message: 'User accessing system without verified email',
-      operation: 'UserService.findUser',
-      metadata: { userId: id, email: user.email }
+      metadata: { operation: `${UserService.name}.findUser`, userId: id, email: user.email }
     })
   }
 
@@ -165,7 +166,7 @@ async findUser(id: string) {
   "level": "warn",
   "message": "User accessing system without verified email",
   "context": "UserService.findUser",
-  "traceid": "abc-123-def-456",
+  "x-correlation-id": "corr-abc-123",
   "application": "nestjs-microservice-boilerplate-api",
   "createdAt": "2025-12-17T10:30:45.000Z",
   "userId": "user-123",
@@ -180,7 +181,7 @@ async chargeCustomer(customerId: string, amount: number) {
   try {
     await this.paymentGateway.charge(customerId, amount)
   } catch (error) {
-    this.logger.error(error, 'Payment charge failed')
+    this.logger.error(error as ErrorType, 'Payment charge failed')
     throw new ApiPaymentException('Payment failed')
   }
 }
@@ -194,7 +195,6 @@ async chargeCustomer(customerId: string, amount: number) {
   "message": ["Payment charge failed"],
   "context": "PaymentService.chargeCustomer",
   "type": "ApiPaymentException",
-  "traceid": "abc-123-def-456",
   "application": "nestjs-microservice-boilerplate-api",
   "createdAt": "2025-12-17T10:30:45.000Z",
   "statusCode": 402,
@@ -209,63 +209,78 @@ async connectDatabase() {
   try {
     await this.database.connect()
   } catch (error) {
-    this.logger.fatal(error, 'Database connection failed - cannot start application')
+    this.logger.fatal(error as ErrorType, 'Database connection failed - cannot start application')
     // App exits with process.exit(1) after fatal log
   }
 }
 ```
 
-## TraceId Propagation
+## Request and trace identifiers in logs
 
-The logger automatically adds the current request's `traceid` to each log call. The Fastify `onRequest` hook stores request context in `AsyncLocalStorage` before guards run, so logs from guards, interceptors, and handlers all receive the traceid without changing shared logger bindings. The `pino-http` request log gets its traceid from the request itself.
+The Fastify `onRequest` hook stores request context in `AsyncLocalStorage`
+before guards run. `LoggerService.debug()`, `info()`, and `warn()` add the
+current `x-correlation-id` to their metadata when one is present. The Pino HTTP
+request log includes `requestId` and an `observability` object with
+`correlationId`, `requestId`, and `traceId`. Error responses and the exception
+filter's error log use `ApiObservabilityError`, which also contains `spanId`.
+
+These values have different roles: `correlationId` links an operation across
+services, `requestId` identifies one HTTP request, `traceId` identifies an
+OpenTelemetry trace, and `spanId` identifies one span in that trace. See
+[Request Context](../utils/request-context.md).
 
 ```typescript
-// The logger reads the traceid from the current async request context:
+// The logger reads correlationId from the current async request context:
 this.logger.info({ message: 'Processing order' })
-// Output: { traceid: "abc-123", message: "Processing order", ... }
+// Output includes: { "x-correlation-id": "corr-abc-123", ... }
 
 this.logger.warn({ message: 'Low inventory' })
-// Output: { traceid: "abc-123", message: "Low inventory", ... }
+// Output includes the same correlation ID while inside the same request.
 
 this.logger.error(error)
-// Output: { traceid: "abc-123", error: ..., ... }
+// Error logs include observability IDs when the exception filter attached them.
 ```
 
-This means you can search for a single traceid in Grafana Loki and see **ALL logs** from that request, across all services.
+Use `correlationId` to find application logs across service boundaries and
+`traceId` to inspect the distributed span tree in the tracing backend. A
+correlation ID is not an OpenTelemetry trace ID.
 
-For background jobs, establish a traceId context around the job instead of setting a global logger binding:
+For a background job, establish a correlation ID without changing global
+logger bindings:
 
 ```typescript
-import { RequestContextStore } from '@/utils/request'
+import { RequestContextStore } from '@/utils/request/context'
 
-await RequestContextStore.runWithTraceId(job.id, async () => {
+await RequestContextStore.runWithCorrelationId(job.id, async () => {
   this.logger.info({ message: 'Processing job' })
   await this.processJob(job)
 })
 ```
 
-The traceId is scoped to the asynchronous job execution and does not leak into other concurrent jobs. If no request or job context exists, the logger does not invent a traceId.
+This only sets `correlationId`; it does not create an OpenTelemetry trace or
+span. The context is isolated from other concurrent jobs. Use OpenTelemetry
+tracing APIs separately when a background job needs a trace.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                       TRACEID IN LOGS                                       │
+│                  CORRELATION ID IN LOGS                                     │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                                                                             │
 │  Request arrives                                                            │
 │      │                                                                      │
-│      │ traceid: "abc-123" (from header or generated)                        │
+│      │ x-correlation-id: "corr-abc-123" (from header or generated)          │
 │      ▼                                                                      │
 │  TracingInterceptor                                                         │
 │      │                                                                      │
-│      │ AsyncLocalStorage.run({ traceid: "abc-123" }, ...)                    │
+│      │ AsyncLocalStorage.run({ correlationId: "corr-abc-123" }, ...)        │
 │      ▼                                                                      │
-│  All subsequent logs automatically include traceid                          │
+│  Subsequent LoggerService calls include x-correlation-id                    │
 │                                                                             │
-│  Log 1: { traceid: "abc-123", message: "Processing order..." }             │
-│  Log 2: { traceid: "abc-123", message: "Validating user..." }              │
-│  Log 3: { traceid: "abc-123", message: "Charging payment..." }             │
+│  Log 1: { x-correlation-id: "corr-abc-123", message: "Processing order" } │
+│  Log 2: { x-correlation-id: "corr-abc-123", message: "Validating user" }   │
+│  Log 3: { x-correlation-id: "corr-abc-123", message: "Charging payment" }  │
 │                                                                             │
-│  In Grafana: Filter by traceid to see ENTIRE request journey               │
+│  In Grafana: Filter by correlation ID across the application logs           │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -273,7 +288,7 @@ The traceId is scoped to the asynchronous job execution and does not leak into o
 **Grafana Loki Query:**
 
 ```
-{job="nestjs"} | json | traceid="abc-123-def-456"
+{job="nestjs"} |= "corr-abc-123"
 ```
 
 ## Automatic cURL Generation on Errors
@@ -297,7 +312,7 @@ Every time an error occurs, the logger automatically generates a **cURL command*
 
 curl -X POST 'http://localhost:3000/users' \
   -H 'Content-Type: application/json' \
-  -H 'traceid: abc-123' \
+  -H 'x-correlation-id: corr-abc-123' \
   -d '{"email":"john@example.com","name":"John"}'
 
    Developer: *Copy, paste, test* ✨
@@ -325,7 +340,8 @@ The logger automatically logs HTTP requests with:
 | `curl`      | cURL command to reproduce the request |
 | `path`      | Full URL path                         |
 | `timeTaken` | Response time in ms                   |
-| `traceid`   | Request trace ID                      |
+| `requestId` | ID assigned to this HTTP request      |
+| `observability` | `correlationId`, `requestId`, `traceId`, and `spanId` for the request |
 
 **Automatic cURL Generation:**
 
@@ -365,7 +381,7 @@ lokiTransport({
 {job="nestjs"} | json | timeTaken > 1000
 
 # All logs for a trace
-{job="nestjs"} | json | traceid="abc-123-def-456"
+{job="nestjs"} |= "abc-trace-id"
 
 # Logs from specific context
 {job="nestjs"} | json | context="OrderService.createOrder"
@@ -373,6 +389,6 @@ lokiTransport({
 
 ## Related
 
-- [HttpLoggerInterceptor](../middlewares/http-logger.interceptor.md) — TraceId generation and propagation
+- [Request Context](../utils/request-context.md) — ID meanings and propagation
 - [TracingInterceptor](../middlewares/tracing.interceptor.md) — Distributed tracing with OpenTelemetry
 - [Secrets](./secrets.md) — `LOKI_URL` and `LOG_LEVEL` configuration

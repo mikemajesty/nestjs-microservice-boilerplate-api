@@ -35,7 +35,7 @@ Locale.runRequest({ query: { lang: 'pt' }, headers: {} }, () => {
 
 ## How it is wired
 
-- `initI18n(defaultLocale)` in [`schema.ts`](../../src/utils/schema.ts) calls `Locale.setDefault`, so requests without a supported language use that default, and configures Zod to pick its error messages from `Locale.getCurrent()`.
 - The `onRequest` hook in `main.ts` wraps the request in `Locale.runRequest(request, ...)`. Use `Locale.run` directly when there is no request, such as in tests or background jobs.
+- [`initI18n`](../libs/i18n.md#localized-validation-errors) sets the fallback locale and configures Zod's validation messages to read `Locale.getCurrent()`.
 
 Concurrent requests keep their own locale, because each one runs in its own async context.

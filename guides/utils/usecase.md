@@ -6,7 +6,7 @@ Simple contract that ensures consistency across all business logic operations th
 
 The `IUsecase` interface serves as the foundation for all business operations in the application, enforcing a consistent pattern for executing domain logic while maintaining architectural boundaries.
 
-## Clean Architecture Compliance
+## Use Case Responsibilities and Wiring
 
 ### Core Layer Usage
 
@@ -16,21 +16,23 @@ All use cases in the **core layer** implement `IUsecase` directly:
 // src/core/user/use-cases/user-create.ts
 export class UserCreateUsecase implements IUsecase {
   @ValidateSchema(UserCreateSchema)
-  async execute(input: UserCreateInput, tracing: ApiTrancingInput): Promise<UserCreateOutput> {
-    // Pure business logic - no external dependencies
-    // Only uses repository interfaces, not implementations
+  async execute(input: UserCreateInput, tracing: ApiTracingInput): Promise<UserCreateOutput> {
+    // Use project dependencies from the use case's args as needed.
+    // Their contracts may live in core/, infra/, utils/, or another project area.
   }
 }
 ```
 
 ### Application Layer Separation
 
-The **application layer** (modules) cannot access core use cases directly. Instead, it uses adapter interfaces that also implement `IUsecase`:
+HTTP controllers normally consume module-level adapter contracts rather than
+injecting core use cases directly. The module itself imports the core use case
+to bind it to that contract; this is the composition point:
 
 ```typescript
-// src/modules/user/adapter.ts - Adapter also implements IUsecase
-export abstract class IUserCreateAdapter implements IUsecase {
-  abstract execute(input: UserCreateInput, trace: ApiTrancingInput): Promise<UserCreateOutput>
+// src/modules/user/interfaces.ts - Module contract implements IUsecase
+export abstract class IUserCreate implements IUsecase {
+  abstract execute(input: UserCreateInput, trace: ApiTracingInput): Promise<UserCreateOutput>
 }
 ```
 
@@ -42,10 +44,12 @@ The connection between adapters and actual use cases happens in the module's `mo
 // src/modules/user/module.ts
 @Module({
   providers: [
-    // Bind adapter interface to actual core use case
-    { provide: IUserCreateAdapter, useClass: UserCreateUsecase },
-    { provide: IUserUpdateAdapter, useClass: UserUpdateUsecase },
-    { provide: IUserDeleteAdapter, useClass: UserDeleteUsecase }
+    {
+      provide: IUserCreate,
+      useFactory: (repository: IUserRepository, logger: ILoggerAdapter) =>
+        new UserCreateUsecase({ repository, logger }),
+      inject: [IUserRepository, ILoggerAdapter]
+    }
   ]
 })
 export class UserModule {}
@@ -59,10 +63,42 @@ export class UserModule {}
 
 This separation ensures:
 
-- **Core remains pure**: Business logic has no knowledge of infrastructure
-- **Dependency inversion**: Application depends on abstractions, not concrete implementations
+- **Clear responsibilities**: Core owns use-case behavior; modules own NestJS wiring
+- **Useful abstractions**: Use contracts where they help decouple providers or clarify a boundary
 - **Testability**: Core logic can be tested independently
-- **Maintainability**: Changes in one layer don't affect others
+- **Maintainability**: Explicit dependencies make changes and provider choices visible
+
+## Validate body and route params separately
+
+`@ValidateSchema` applies schemas to method arguments by position. When a
+request body and route params have different contracts, define a schema and
+inferred input type for each argument instead of combining them into one input:
+
+```typescript
+export const ProductUpdateSchema = ProductEntitySchema.pick({ name: true }).partial()
+export const ProductUpdateParamsSchema = ProductEntitySchema.pick({ id: true })
+
+export type ProductUpdateInput = InferSchema<typeof ProductUpdateSchema>
+export type ProductUpdateParamsInput = InferSchema<typeof ProductUpdateParamsSchema>
+
+@ValidateSchema(ProductUpdateSchema, ProductUpdateParamsSchema)
+async execute(input: ProductUpdateInput, params: ProductUpdateParamsInput): Promise<ProductUpdateOutput> {
+  const product = await this.repository.findById(params.id)
+  product.merge(input)
+  return product.toData()
+}
+```
+
+The first schema validates `input` (typically the body); the second validates
+`params` (typically route parameters). The controller passes them as separate
+arguments. This keeps their validation independent and makes their roles
+explicit inside the use case. Any later argument, such as `ApiTracingInput`,
+is left unchanged unless another schema is supplied for that position.
+
+See [`@ValidateSchema`](../decorators/validate-schema.md) for how validation
+issues from multiple arguments are collected.
+
+---
 
 ## How to Use
 
@@ -71,14 +107,20 @@ This separation ensures:
 1. **Define in Core Layer**:
 
 ```typescript
+type ProductCreateUsecaseArgs = {
+  readonly repository: IProductRepository
+  readonly logger: ILoggerAdapter
+}
+
 export class ProductCreateUsecase implements IUsecase {
-  constructor(
-    private readonly productRepository: IProductRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: ProductCreateUsecaseArgs
+
+  constructor(args: ProductCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(ProductCreateSchema)
-  async execute(input: ProductCreateInput, { tracing }: ApiTrancingInput): Promise<ProductCreateOutput> {
+  async execute(input: ProductCreateInput, { tracing }: ApiTracingInput): Promise<ProductCreateOutput> {
     // 1. Validate business rules
     // 2. Create domain entities
     // 3. Persist through repository interface
@@ -91,28 +133,35 @@ export class ProductCreateUsecase implements IUsecase {
 2. **Create Adapter in Module Layer**:
 
 ```typescript
-export abstract class IProductCreateAdapter implements IUsecase {
-  abstract execute(input: ProductCreateInput, trace: ApiTrancingInput): Promise<ProductCreateOutput>
+export abstract class IProductCreate implements IUsecase {
+  abstract execute(input: ProductCreateInput, trace: ApiTracingInput): Promise<ProductCreateOutput>
 }
 ```
 
 3. **Wire in Module and Controller**:
 
 ```typescript
-// src/modules/product/module.ts - Connect adapter to use case
+// src/modules/product/module.ts - Connect contract to use case
 @Module({
-  providers: [{ provide: IProductCreateAdapter, useClass: ProductCreateUsecase }]
+  providers: [
+    {
+      provide: IProductCreate,
+      useFactory: (repository: IProductRepository, logger: ILoggerAdapter) =>
+        new ProductCreateUsecase({ repository, logger }),
+      inject: [IProductRepository, ILoggerAdapter]
+    }
+  ]
 })
 export class ProductModule {}
 
-// src/modules/product/controller.ts - Use adapter in controller
+// src/modules/product/controller.ts - Use contract in controller
 @Controller('products')
 export class ProductController {
-  constructor(private readonly productCreateAdapter: IProductCreateAdapter) {}
+  constructor(private readonly productCreate: IProductCreate) {}
 
   @Post()
-  async create(@Req() { body }: ApiRequest) {
-    return this.productCreateAdapter.execute(body)
+  async create(@Req() { body, user, tracing }: ApiRequest) {
+    return this.productCreate.execute(body as ProductCreateInput, { user, tracing })
   }
 }
 ```
@@ -131,7 +180,7 @@ Every business operation follows the same pattern:
 ### Type Safety
 
 ```typescript
-export type ProductCreateInput = InferSchematypeof ProductCreateSchema>
+export type ProductCreateInput = InferSchema<typeof ProductCreateSchema>
 export type ProductCreateOutput = CreatedModel
 
 // TypeScript ensures correct usage throughout the application
@@ -142,7 +191,7 @@ export type ProductCreateOutput = CreatedModel
 ```typescript
 // Mock any use case easily
 const mockUseCase: IUsecase = {
-  execute: jest.fn().mockResolvedValue(expectedResult)
+  execute: MockUtils.mockResolvedValue<unknown>(expectedResult)
 }
 ```
 
@@ -152,10 +201,10 @@ The interface makes it easy to swap implementations:
 
 ```typescript
 // Development
-providers: [{ provide: IUserCreateAdapter, useClass: UserCreateUsecase }]
+providers: [{ provide: IUserCreate, useFactory: (...args) => new UserCreateUsecase(args) }]
 
 // Testing
-providers: [{ provide: IUserCreateAdapter, useClass: MockUserCreateUsecase }]
+providers: [{ provide: IUserCreate, useClass: MockUserCreateUsecase }]
 ```
 
 ## Architectural Benefits
@@ -164,11 +213,15 @@ providers: [{ provide: IUserCreateAdapter, useClass: MockUserCreateUsecase }]
 
 - **Core**: Contains business logic, implements `IUsecase` directly
 - **Application**: Uses adapters that implement `IUsecase` for contracts
-- **Infrastructure**: Provides implementations for core interfaces
+- **Infrastructure**: Owns shared provider contracts and implementations where appropriate
 
 ### Framework Independence
 
-Since core use cases only depend on the simple `IUsecase` interface, they remain framework-agnostic and can be easily ported or tested outside the NestJS context.
+`IUsecase` standardizes the execution shape; it is not the use case's only
+dependency. Core use cases may import project contracts and utilities,
+including contracts from `infra/`. Keeping NestJS provider wiring out of a
+use case makes it easier to test without Nest, without requiring the use case
+to have zero project dependencies.
 
 ### Scalability
 

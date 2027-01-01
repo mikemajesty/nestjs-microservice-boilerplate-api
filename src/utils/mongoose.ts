@@ -1,77 +1,29 @@
-/**
- * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/mongoose.md
- */
 import { MongoServerError } from 'mongodb'
 import type { Connection } from 'mongoose'
 import { Types } from 'mongoose'
 
 import { ApiBadRequestException } from './exception'
 import { ObjectUtils } from './object'
-import type { AnyType } from './types'
+
+const DIACRITIC_GROUPS = ['aáàäâã', 'eéëèê', 'iíïìî', 'oóöòô', 'uúùüû', 'cç']
 
 export class MongoUtils {
-  static createObjectId = (id?: string): Types.ObjectId => {
-    return new Types.ObjectId(id)
+  static createObjectId = (id?: string): Types.ObjectId => new Types.ObjectId(id)
+
+  static isObjectId = (id?: string): boolean => /^[a-f\d]{24}$/i.test(id ?? '')
+
+  static calculateSkip = (page: number, limit: number): number => Math.max(0, ((page || 1) - 1) * Number(limit || 10))
+
+  static createRegexFilterText(text: string): string
+  static createRegexFilterText(text: string[]): string[]
+  static createRegexFilterText(text: string | string[]): string | string[] {
+    return Array.isArray(text) ? text.map(toSearchPattern) : toSearchPattern(text)
   }
 
-  static isObjectId = (id?: string) => {
-    if (id) {
-      return Types.ObjectId.isValid(id)
-    }
-    return false
-  }
+  static toObjectId = (id: string | Types.ObjectId): Types.ObjectId =>
+    typeof id === 'string' ? new Types.ObjectId(id) : id
 
-  static escapeParentheses = (filter: string | string[]): string | string[] => {
-    if (typeof filter === 'string') {
-      return filter?.replace('(', '\\(')?.replace(')', '\\)')
-    }
-    if (typeof filter === 'object') {
-      return filter.map((f) => f.replace('(', '\\(')?.replace(')', '\\)'))
-    }
-
-    return filter
-  }
-
-  static calculateSkip = (page: number, limit: number): number => {
-    return ((page || 1) - 1) * Number(limit || 10)
-  }
-
-  static diacriticSensitiveRegex = (filter: string | string[]): string | string[] => {
-    const handlerFilter = (innerFilter: string) => {
-      return innerFilter
-        .replace(/a/g, '[a,á,à,ä,â,ã]')
-        .replace(/e/g, '[e,é,ë,è,ê]')
-        .replace(/i/g, '[i,í,ï,ì,î]')
-        .replace(/o/g, '[o,ó,ö,ò,ô]')
-        .replace(/c/g, '[c,ç]')
-        .replace(/u/g, '[u,ü,ú,ù]')
-    }
-
-    if (typeof filter === 'string') {
-      return handlerFilter(filter)
-    }
-    if (typeof filter === 'object') {
-      const regexText = filter.map((f) => {
-        return handlerFilter(f)
-      })
-
-      return regexText
-    }
-
-    return filter
-  }
-
-  static createRegexFilterText = (text: string | string[]): string | string[] => {
-    return this.diacriticSensitiveRegex(this.escapeParentheses(text))
-  }
-
-  static toObjectId = (id: string | Types.ObjectId): Types.ObjectId => {
-    return typeof id === 'string' ? new Types.ObjectId(id) : id
-  }
-
-  static toObjectIdArray = (ids: (string | Types.ObjectId)[]): Types.ObjectId[] => {
-    return ids.map((id) => this.toObjectId(id))
-  }
+  static toObjectIdArray = (ids: (string | Types.ObjectId)[]): Types.ObjectId[] => ids.map(MongoUtils.toObjectId)
 
   static formatFilter = <R = unknown>(criteria: unknown): R => {
     if (!ObjectUtils.isPlainObject(criteria)) {
@@ -81,24 +33,17 @@ export class MongoUtils {
       })
     }
 
-    const { id, _id, ...rest } = criteria as {
-      id?: unknown
-      _id?: unknown
-    } & Record<string, unknown>
+    const source = criteria as Record<string, unknown>
+    if (!('id' in source) && !('_id' in source)) return source as R
 
-    if (_id !== undefined) {
-      const model = { ...rest, _id } as R
-      Reflect.deleteProperty(model as object, 'id')
-      return model
+    const { id, _id, ...rest } = source
+    const identifier = _id !== undefined ? _id : id
+
+    if (identifier === undefined) {
+      return rest as R
     }
 
-    if (id !== undefined) {
-      const model = { ...rest, _id: id } as R
-      Reflect.deleteProperty(model as object, 'id')
-      return model
-    }
-
-    return criteria as R
+    return { ...rest, _id: identifier } as R
   }
 
   static isWriteConflictError(error: unknown): boolean {
@@ -114,7 +59,28 @@ export class MongoUtils {
   }
 }
 
+const toSearchPattern = (text: string): string =>
+  text
+    .normalize('NFC')
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/[a-zà-ÿ]/gi, (char) => {
+      const base = char.normalize('NFD').charAt(0).toLowerCase()
+      const group = DIACRITIC_GROUPS.find((g) => g.startsWith(base))
+      return group ? `[${group}]` : char
+    })
+
 export type MongoRepositoryModelSessionType<T> = T & { connection?: Connection }
+
+export type FieldQuery<T> = T | MongoOperators<T>
+
+export type FilterQuery<T> = {
+  [K in keyof T]?: T[K] extends object ? FilterQuery<T[K]> | FieldQuery<T[K]> : FieldQuery<T[K]>
+} & {
+  $and?: FilterQuery<T>[]
+  $or?: FilterQuery<T>[]
+  $nor?: FilterQuery<T>[]
+  [path: `${string}.${string}`]: unknown
+}
 
 type MongoOperators<T> = {
   $eq?: T
@@ -125,12 +91,7 @@ type MongoOperators<T> = {
   $gte?: T
   $lt?: T
   $lte?: T
-}
-
-export type FieldQuery<T> = T | MongoOperators<T>
-
-export type FilterQuery<T> = {
-  [K in keyof T]?: T[K] extends object ? FilterQuery<T[K]> | FieldQuery<T[K]> : FieldQuery<T[K]>
-} & {
-  [key: string]: AnyType
+  $exists?: boolean
+  $regex?: string | RegExp
+  $options?: string
 }

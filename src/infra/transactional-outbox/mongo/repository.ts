@@ -7,18 +7,16 @@ import type {
   TransactionalOutboxMongoModel,
   TransactionalOutboxMongoModelRepository
 } from '@/infra/database/mongo/schemas/transactional-outbox'
-import type { ILoggerAdapter } from '@/infra/logger'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
-import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
-import { PickProperties } from '@/utils/types'
+import { OmitProperties, PickProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { ITransactionalOutboxRepository } from '../adapter'
 import { TransactionalOutboxEntity, TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from '../entity'
-import type { TransactionalOutboxRepositoryConfig } from '../types'
+import type { TransactionalOutboxRepositoryArgs } from '../types'
 import {
   type OutboxClaimedEvent,
   OutboxClaimedEventSchema,
@@ -44,17 +42,17 @@ export class TransactionalOutboxMongoRepository
   extends MongoRepository<TransactionalOutboxMongoModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxRepository
 {
+  private readonly args: OmitProperties<
+    TransactionalOutboxRepositoryArgs<TransactionalOutboxMongoModelRepository>,
+    `config`
+  >
+
   private readonly maxAttempts: number
 
-  constructor(
-    private readonly event: IInProcessEventEmitterAdapter,
-    readonly repository: TransactionalOutboxMongoModelRepository,
-    private readonly logger: ILoggerAdapter,
-    config: TransactionalOutboxRepositoryConfig
-  ) {
-    super(repository, TransactionalOutboxEntity)
-
-    this.maxAttempts = TransactionalOutboxRepositoryConfigSchema.parse(config).maxAttempts
+  constructor(args: TransactionalOutboxRepositoryArgs<TransactionalOutboxMongoModelRepository>) {
+    super({ repository: args.repository, entity: TransactionalOutboxEntity })
+    this.args = args
+    this.maxAttempts = TransactionalOutboxRepositoryConfigSchema.parse(args.config).maxAttempts
   }
 
   @ValidateSchema(OutboxClaimSchema)
@@ -70,68 +68,73 @@ export class TransactionalOutboxMongoRepository
       }
     }
 
-    const session = await this.repository.db.startSession()
+    const session = await this.args.repository.db.startSession()
     let rows: TransactionalOutboxMongoModel[] = []
     const startedAt = performance.now()
     let callbackAttempts = 0
     let committed = false
 
     try {
-      await session.withTransaction(async () => {
-        callbackAttempts += 1
-        rows = []
+      await session.withTransaction(
+        async () => {
+          callbackAttempts += 1
+          rows = []
 
-        const candidates = await this.repository
-          .find(claimable, { _id: 1 })
-          .sort({ nextAttemptAt: 1, id: 1 })
-          .limit(input.limit)
-          .session(session)
-          .lean()
+          const candidates = await this.args.repository
+            .find(claimable, { _id: 1 })
+            .sort({ nextAttemptAt: 1, id: 1 })
+            .limit(input.limit)
+            .session(session)
+            .lean()
 
-        if (candidates.length === 0) return
+          if (candidates.length === 0) return
 
-        const candidateIds = candidates.map(({ _id }) => _id)
-        const claimToken = UUIDUtils.v4()
-        const update = await this.repository.updateMany(
-          { ...claimable, _id: { $in: candidateIds } },
-          [
-            {
-              $set: {
-                status: TransactionOutboxStatusEnum.PROCESSING,
-                claimToken: { $literal: claimToken },
-                leaseUntil: { $add: ['$$NOW', input.leaseSeconds * TransactionalOutboxUtils.MILLISECONDS_PER_SECOND] },
-                attempts: { $add: ['$attempts', 1] },
-                updatedAt: '$$NOW'
+          const candidateIds = candidates.map(({ _id }) => _id)
+          const claimToken = UUIDUtils.v4()
+          const update = await this.args.repository.updateMany(
+            { ...claimable, _id: { $in: candidateIds } },
+            [
+              {
+                $set: {
+                  status: TransactionOutboxStatusEnum.PROCESSING,
+                  claimToken: { $literal: claimToken },
+                  leaseUntil: {
+                    $add: ['$$NOW', input.leaseSeconds * TransactionalOutboxUtils.MILLISECONDS_PER_SECOND]
+                  },
+                  attempts: { $add: ['$attempts', 1] },
+                  updatedAt: '$$NOW'
+                }
               }
-            }
-          ],
-          { session, updatePipeline: true }
-        )
+            ],
+            { session, updatePipeline: true }
+          )
 
-        if (update.modifiedCount !== candidates.length) {
-          throw new ApiInternalServerException({
-            message: 'MongoDB did not claim the full selected outbox batch',
-            metadata: {
-              code: 'MONGO_OUTBOX_CLAIM_BATCH_INCOMPLETE',
-              selected: candidates.length,
-              modified: update.modifiedCount
-            }
-          })
-        }
+          if (update.modifiedCount !== candidates.length) {
+            throw new ApiInternalServerException({
+              message: 'MongoDB did not claim the full selected outbox batch',
+              metadata: {
+                code: 'MONGO_OUTBOX_CLAIM_BATCH_INCOMPLETE',
+                selected: candidates.length,
+                modified: update.modifiedCount
+              }
+            })
+          }
 
-        rows = await this.repository
-          .find({ _id: { $in: candidateIds }, claimToken })
-          .sort({ occurredAt: 1, id: 1 })
-          .session(session)
-          .lean<TransactionalOutboxMongoModel[]>()
-      })
+          rows = await this.args.repository
+            .find({ _id: { $in: candidateIds }, claimToken })
+            .sort({ occurredAt: 1, id: 1 })
+            .session(session)
+            .lean<TransactionalOutboxMongoModel[]>()
+        },
+        { readPreference: 'primary' }
+      )
       committed = true
     } finally {
       const durationMs = Math.round(performance.now() - startedAt)
       const retries = Math.max(0, callbackAttempts - 1)
       await session.endSession()
 
-      this.logger.debug({
+      this.args.logger.debug({
         message: 'MongoDB outbox claim batch finished',
         metadata: {
           code: 'MONGO_OUTBOX_CLAIM_BATCH_FINISHED',
@@ -193,19 +196,19 @@ export class TransactionalOutboxMongoRepository
     )
 
     if (!row) {
-      TransactionalOutboxUtils.warnClaimLost(this.logger, eventId, 'fail')
+      TransactionalOutboxUtils.warnClaimLost(this.args.logger, eventId, 'fail')
       return { updated: false }
     }
 
     const base = { outboxId: row.id, eventId, attempts: row.attempts }
 
     if (row.status === TransactionOutboxStatusEnum.FAILED) {
-      TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+      TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
         type: TransactionOutboxLifecycleEventEnum.EXHAUSTED,
         ...base
       })
     } else if (row.status === TransactionOutboxStatusEnum.PENDING) {
-      TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+      TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
         type: TransactionOutboxLifecycleEventEnum.RETRY_SCHEDULED,
         ...base,
         nextAttemptAt
@@ -235,7 +238,7 @@ export class TransactionalOutboxMongoRepository
     )
 
     if (!row) {
-      TransactionalOutboxUtils.warnClaimLost(this.logger, eventId, 'publish')
+      TransactionalOutboxUtils.warnClaimLost(this.args.logger, eventId, 'publish')
       return { updated: false }
     }
 
@@ -246,7 +249,7 @@ export class TransactionalOutboxMongoRepository
       })
     }
 
-    TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+    TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
       type: TransactionOutboxLifecycleEventEnum.PUBLISHED,
       outboxId: row.id,
       eventId,
@@ -272,7 +275,7 @@ export class TransactionalOutboxMongoRepository
     )
 
     if (!row) {
-      TransactionalOutboxUtils.warnClaimLost(this.logger, eventId, 'permanentFailure')
+      TransactionalOutboxUtils.warnClaimLost(this.args.logger, eventId, 'permanentFailure')
       return { updated: false }
     }
 
@@ -283,7 +286,7 @@ export class TransactionalOutboxMongoRepository
       })
     }
 
-    TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+    TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
       type: TransactionOutboxLifecycleEventEnum.PERMANENT_FAILURE,
       outboxId: row.id,
       eventId,
@@ -297,7 +300,7 @@ export class TransactionalOutboxMongoRepository
     filter: Partial<PickProperties<TransactionalOutboxEntity, `id` | `eventId` | `claimToken`>>,
     set: Record<string, unknown>
   ): Promise<TransactionalOutboxMongoModel | null> {
-    return this.repository
+    return this.args.repository
       .findOneAndUpdate(filter, [{ $set: { ...set, claimToken: null, leaseUntil: null, updatedAt: '$$NOW' } }], {
         returnDocument: 'after',
         updatePipeline: true
@@ -308,7 +311,7 @@ export class TransactionalOutboxMongoRepository
   private async deferInvalidRow(row: unknown, reason: string): Promise<void> {
     const record = ObjectUtils.isPlainObject(row) ? row : {}
     const { id, eventId, claimToken } = record
-    TransactionalOutboxUtils.logInvalidClaimedRow(this.logger, id, eventId, reason)
+    TransactionalOutboxUtils.logInvalidClaimedRow(this.args.logger, id, eventId, reason)
 
     if (typeof id !== 'string' || typeof claimToken !== 'string') return
 
@@ -343,9 +346,9 @@ export class TransactionalOutboxMongoRepository
           nextAttemptAt: { $add: ['$$NOW', delayMs] }
         }
       )
-      if (!deferred) TransactionalOutboxUtils.warnInvalidClaimLost(this.logger, id, eventId)
+      if (!deferred) TransactionalOutboxUtils.warnInvalidClaimLost(this.args.logger, id, eventId)
     } catch (error) {
-      TransactionalOutboxUtils.logInvalidRowDeferralFailure(this.logger, id, eventId, error)
+      TransactionalOutboxUtils.logInvalidRowDeferralFailure(this.args.logger, id, eventId, error)
     }
   }
 }

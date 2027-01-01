@@ -5,9 +5,12 @@
 
 import type { InferSchema } from '@/utils/schema'
 import { Schema } from '@/utils/schema'
+import type { DatabaseTransaction } from '@/utils/types'
 
+import type { ILoggerAdapter } from '../logger'
 import type { IdempotencyEntity } from './entity'
 import { IdempotencyEntitySchema, IdempotencyStatusEnum } from './entity'
+import type { IIdempotencyRepository, IIdempotencyTransactionRepository } from './repository'
 
 export const IdempotencyTryAcquireSchema = IdempotencyEntitySchema.pick({
   scope: true,
@@ -145,3 +148,8 @@ export type IdempotencyCompleteOutput =
 
 export type IdempotencyReleaseOutput = boolean
 export type IdempotencyFailOutput = boolean
+
+export type IdempotencyServiceArgs<T extends DatabaseTransaction> = {
+  readonly repository: IIdempotencyRepository | IIdempotencyTransactionRepository<T>
+  readonly logger: ILoggerAdapter
+}

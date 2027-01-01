@@ -110,6 +110,9 @@ model MetricsOutput {
     @doc("PostgreSQL connection metrics; null when unavailable")
     connection: PostgresConnectionOutput | null;
 
+    @doc("Local pool snapshot for the application process that answered; null when unavailable")
+    pool: PostgresPoolOutput | null;
+
     @doc("Size of the application database (current_database()) in bytes; null when unavailable")
     databaseSizeBytes: string | null;
   };
@@ -332,6 +335,24 @@ model PostgresConnectionOutput {
 
   @doc("Client backends connected to the application database")
   current: int64;
+}
+
+@doc("Local PostgreSQL pool metrics for one application process")
+model PostgresPoolOutput {
+  @doc("Connections currently created in this process's pool")
+  total: int32;
+
+  @doc("Connections currently idle in this process's pool")
+  idle: int32;
+
+  @doc("Connections currently checked out from this process's pool")
+  inUse: int32;
+
+  @doc("Pool acquisition requests waiting for a connection in this process")
+  waiting: int32;
+
+  @doc("Maximum pool size configured for this process")
+  max: int32;
 }
 
 @doc("Liveness probe response model")

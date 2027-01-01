@@ -2,7 +2,7 @@
 
 Transforms **manual, complex MongoDB query construction** into elegant, type-safe, automatic filter validation and query generation for **Repository layer** with built-in regex optimization, case-insensitive search, and MongoDB-specific operators.
 
-> **Note:** This decorator is different from `NormalizeMongoFilter` (see [normalize-mongo-filter.md](normalize-mongo-filter.md)). Use **TransformMongooseSearch** in Module Repositories (builds $or/$and queries) and **NormalizeMongoFilter** in Base Repository/Infra (flattens nested objects).
+> **Note:** This decorator is different from `NormalizeMongooseFilter` (see [normalize-mongoose-filter.md](normalize-mongoose-filter.md)). Use **TransformMongooseSearch** in Module Repositories (builds $or/$and queries) and **NormalizeMongooseFilter** in Base Repository/Infra (flattens nested objects).
 
 ## The Problem: Manual MongoDB Filter Construction in Repositories
 
@@ -20,53 +20,55 @@ handling, formats, and special `id` mapping are unchanged.
 export class CatRepository {
   async paginate(input: CatListInput): Promise<CatListOutput> {
     const allowedFilterFields = ['name', 'breed', 'age']
-    const where: FilterQuery<CatMongoModel> = { 
+    const where: FilterQuery<CatMongoModel> = {
       $or: [],
       $and: [],
       deletedAt: null
     }
-    
+
     if (input.search) {
       // ❌ Manual validation - error prone!
-      Object.keys(input.search).forEach(key => {
+      Object.keys(input.search).forEach((key) => {
         if (!allowedFilterFields.includes(key)) {
-          throw new ApiBadRequestException(`Filter '${key}' not allowed`)
+          throw new ApiBadRequestException({ message: `Filter '${key}' not allowed` })
         }
       })
-      
+
       // ❌ Manual ID handling
       if (input.search.id) {
         where._id = input.search.id
         delete input.search.id
       }
-      
+
       // ❌ Manual regex construction for LIKE searches
       if (input.search.name) {
         if (Array.isArray(input.search.name)) {
-          where.$or?.push(...input.search.name.map(name => ({
-            name: { $regex: escapeRegex(name), $options: 'i' }
-          })))
+          where.$or?.push(
+            ...input.search.name.map((name) => ({
+              name: { $regex: escapeRegex(name), $options: 'i' }
+            }))
+          )
         } else {
           where.$and?.push({
             name: { $regex: escapeRegex(input.search.name), $options: 'i' }
           })
         }
       }
-      
+
       // ❌ Manual age filtering with type conversion
       if (input.search.age) {
         if (Array.isArray(input.search.age)) {
-          where.$or?.push(...input.search.age.map(age => ({ age: Number(age) })))
+          where.$or?.push(...input.search.age.map((age) => ({ age: Number(age) })))
         } else {
           where.$and?.push({ age: Number(input.search.age) })
         }
       }
-      
+
       // ❌ Manual cleanup
       if (!where.$or?.length) delete where.$or
       if (!where.$and?.length) delete where.$and
     }
-    
+
     input.search = where
     return this.repository.paginate(input)
   }
@@ -74,6 +76,7 @@ export class CatRepository {
 ```
 
 **Problems:**
+
 - 🚨 Manual filter validation for each field
 - 🔄 Repeated regex construction logic
 - 💀 Type conversion errors (string to number)
@@ -104,6 +107,7 @@ export class CatRepository {
 ```
 
 **That's it!** The decorator:
+
 - ✅ Validates allowed filters automatically
 - ✅ Converts `id` → `_id` for MongoDB
 - ✅ Builds `$or`/`$and` operators correctly
@@ -116,19 +120,19 @@ export class CatRepository {
 
 ```typescript
 interface AllowedFilter<T> {
-  name: keyof T           // Field name from entity
-  type: SearchTypeEnum    // 'like' (regex) or 'equal' (exact match)
-  map?: string            // Map to different field name
-  format?: 'number' | 'uuid' | 'boolean'  // Auto type conversion
+  name: keyof T // Field name from entity
+  type: SearchTypeEnum // 'like' (regex) or 'equal' (exact match)
+  map?: string // Map to different field name
+  format?: 'number' | 'uuid' | 'boolean' // Auto type conversion
 }
 ```
 
 ### Search Types
 
-| Type | Description | MongoDB Operator |
-|------|-------------|------------------|
-| `SearchTypeEnum.like` | Partial match (regex) | `{ $regex: value, $options: 'i' }` |
-| `SearchTypeEnum.equal` | Exact match | `{ field: value }` |
+| Type                   | Description           | MongoDB Operator                   |
+| ---------------------- | --------------------- | ---------------------------------- |
+| `SearchTypeEnum.like`  | Partial match (regex) | `{ $regex: value, $options: 'i' }` |
+| `SearchTypeEnum.equal` | Exact match           | `{ field: value }`                 |
 
 ---
 
@@ -151,6 +155,7 @@ export class UserRepository {
 ```
 
 **Input:**
+
 ```json
 {
   "search": {
@@ -161,6 +166,7 @@ export class UserRepository {
 ```
 
 **Generated MongoDB Query:**
+
 ```javascript
 {
   "$and": [
@@ -186,6 +192,7 @@ export class ProductRepository {
 ```
 
 **Input:**
+
 ```json
 {
   "search": {
@@ -196,6 +203,7 @@ export class ProductRepository {
 ```
 
 **Generated MongoDB Query:**
+
 ```javascript
 {
   "$or": [
@@ -225,16 +233,16 @@ export class OrderRepository {
 
 ---
 
-## Difference from NormalizeMongoFilter
+## Difference from NormalizeMongooseFilter
 
-| Decorator | Layer | Purpose |
-|-----------|-------|---------|
-| **TransformMongooseSearch** | Module Repository | Validates filters, builds $or/$and, applies regex |
-| **NormalizeMongoFilter** | Base Repository (Infra) | Flattens nested objects, handles id→_id |
+| Decorator                   | Layer                   | Purpose                                           |
+| --------------------------- | ----------------------- | ------------------------------------------------- |
+| **TransformMongooseSearch** | Module Repository       | Validates filters, builds $or/$and, applies regex |
+| **NormalizeMongooseFilter** | Base Repository (Infra) | Flattens nested objects, handles id→_id           |
 
 **Use both together:**
 
-```typescript
+````typescript
 // Module Repository - validates and builds query
 export class CatRepository {
   @TransformMongooseSearch<CatEntity>([...])
@@ -243,7 +251,7 @@ export class CatRepository {
 
 // Base Repository (Infra) - normalizes for MongoDB
 export class MongoRepository {
-  @NormalizeMongoFilter()
+  @NormalizeMongooseFilter()
   async find(filter) { ... }
 }
 
@@ -259,18 +267,18 @@ When an invalid filter is provided:
 
 // Throws ApiBadRequestException:
 // "filter invalidField not allowed, allowed list: name, breed, age"
-```
+````
 
 ---
 
 ## Summary
 
-| Feature | Before | After |
-|---------|--------|-------|
-| Filter Validation | ~15 lines manual | Declarative array |
-| Regex Construction | Manual escaping | Automatic |
-| Type Conversion | Error-prone casting | Format option |
-| $or/$and Handling | Manual push/cleanup | Automatic |
-| ID Conversion | Often forgotten | Automatic |
+| Feature            | Before              | After             |
+| ------------------ | ------------------- | ----------------- |
+| Filter Validation  | ~15 lines manual    | Declarative array |
+| Regex Construction | Manual escaping     | Automatic         |
+| Type Conversion    | Error-prone casting | Format option     |
+| $or/$and Handling  | Manual push/cleanup | Automatic         |
+| ID Conversion      | Often forgotten     | Automatic         |
 
-**TransformMongooseSearch** - *MongoDB query construction that just works.*
+**TransformMongooseSearch** - _MongoDB query construction that just works._

@@ -7,16 +7,18 @@ Application code should depend on `IHttpAdapter`, not on Axios directly.
 
 The client uses `DEPENDENCY_TIMEOUT_MS` as its default timeout. This keeps
 outbound HTTP calls below the global `HTTP_REQUEST_TIMEOUT_MS` budget. The
-default can be changed per instance (`new HttpResilienceService(logger, { timeout })`) or
+default can be changed per instance (`new HttpResilienceService({ loggerService, options: { timeout } })`) or
 per request with `.timeout(ms)` / the Axios config passed to an HTTP verb. When
-there is an inbound `Deadline`, the resolved timeout is always capped to its
-remaining time, and if the deadline already expired the request is not sent and
-an `ApiTimeoutException` (408) is thrown.
+there is an inbound `Deadline`, the resolved timeout is capped to the remaining
+time minus `RESPONSE_SAFETY_MARGIN_MS`, leaving time to send the response. If no
+dependency time remains, the request is not sent and an `ApiTimeoutException`
+(408) is thrown.
 
-Every request automatically carries the current inbound request's `traceid` and
-respects its remaining [`Deadline`](../utils/deadline.md) for both the request
-timeout and the retry budget — see [Automatic traceid and opt-in authorization
-propagation](#automatic-traceid-and-opt-in-authorization-propagation) below.
+Every request automatically carries the current `correlationId` and
+OpenTelemetry `traceId`, and respects the remaining
+[`Deadline`](../utils/deadline.md) for both the request timeout and retry
+budget. See [Automatic observability and opt-in authorization
+propagation](#automatic-observability-and-opt-in-authorization-propagation).
 
 ## Public API
 
@@ -89,18 +91,21 @@ const order = await this.http
   .request()
   .post<Order>('https://api.example.com/orders', data)
   .header('X-Api-Key', apiKey)
-  .header('X-Request-Id', traceId)
+  .header('X-Request-Id', requestId)
   .timeout(5000)
   .execute()
 ```
 
-## Automatic traceid and opt-in authorization propagation
+## Automatic observability and opt-in authorization propagation
 
 Every request executed through `IHttpBuilder` automatically attaches the current
-inbound request's `traceid` header — no explicit call needed. This is how distributed
-tracing stays connected across services without repeating boilerplate on every
-outbound call. See [`RequestContext`](../utils/request-context.md) for how the
-current request's data is made available here.
+inbound `x-correlation-id` and `x-trace-id` headers — no explicit call is
+needed. OpenTelemetry's HTTP instrumentation separately propagates the trace
+context (including the parent span) using its configured propagator. The
+outbound request receives its own `x-request-id` if it does not already have
+one; the caller's request ID is not copied. See
+[`RequestContext`](../utils/request-context.md) for the distinction between
+these identifiers and how they are produced.
 
 When a request deadline is active, `IHttpBuilder` also forwards it as
 `X-Request-Deadline` (Unix epoch milliseconds). The receiving API combines it with
@@ -125,8 +130,8 @@ automatically everywhere would be a credential-leak risk. Only call
 to act on behalf of the current user.
 
 Headers set explicitly via `.header()`/`.headers()` always win over the
-automatic `traceid` and the opt-in `authorization` — so you can still override
-either one per call if needed.
+automatic correlation/trace headers and the opt-in `authorization`, so you can
+override them per call if needed.
 
 ## Axios config
 
@@ -272,7 +277,7 @@ respond. `timeoutMs` replaces that default:
 
 | Context                           | Without `timeoutMs`                              | With `timeoutMs`                     |
 | --------------------------------- | ------------------------------------------------ | ------------------------------------ |
-| Inbound `Deadline` (HTTP request) | `min(DEPENDENCY_TIMEOUT_MS, remaining deadline)` | `min(timeoutMs, remaining deadline)` |
+| Inbound `Deadline` (HTTP request) | `min(DEPENDENCY_TIMEOUT_MS, remaining deadline - RESPONSE_SAFETY_MARGIN_MS)` | `min(timeoutMs, remaining deadline - RESPONSE_SAFETY_MARGIN_MS)` |
 | No deadline (jobs, cron tasks)    | `DEPENDENCY_TIMEOUT_MS`                          | `timeoutMs`, without an upper bound  |
 
 Set `timeoutMs` when a job needs a longer fallback; it never extends an active

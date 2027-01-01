@@ -5,6 +5,7 @@ import 'reflect-metadata'
 
 import { DateUtils } from '../date'
 import { ApiUnprocessableEntityException } from '../exception'
+import { ObjectUtils } from '../object'
 import type { CreatedAtEntitySchema, DeletedAtEntitySchema, InferSchema, UpdatedAtEntitySchema } from '../schema'
 import { type BaseZodType } from '../schema'
 import type { EntityPartialKeys, OmitProperties } from '../types'
@@ -17,6 +18,13 @@ const normalizeID = (entity: { _id?: string; id?: string }) => {
 
 export const BaseEntity = <T>() => {
   const eventsMap = new WeakMap<object, DomainEvent<unknown>[]>()
+  const PROTECTED = new Set([
+    ObjectUtils.nameOf<IEntity>(`id`),
+    ObjectUtils.nameOf<IEntity>('createdAt'),
+    ObjectUtils.nameOf<IEntity>('updatedAt'),
+    ObjectUtils.nameOf<IEntity>('deletedAt')
+  ])
+
   abstract class Entity implements IEntity, IDomainEventPublisher {
     protected constructor(readonly _schema: BaseZodType) {
       if (!_schema) {
@@ -38,21 +46,25 @@ export const BaseEntity = <T>() => {
       return name as D
     }
 
-    isActive(): boolean {
-      return this.deletedAt == null
-    }
-
     isDeleted(): boolean {
       return this.deletedAt != null
     }
 
+    isActive(): boolean {
+      return !this.isDeleted()
+    }
+
     deactivate(): this {
-      Object.assign(this, { deletedAt: DateUtils.currentDate() })
+      if (this.isDeleted()) return this
+
+      Object.assign(this, { deletedAt: DateUtils.now() })
       this.touch()
       return this
     }
 
     activate(): this {
+      if (this.isActive()) return this
+
       Object.assign(this, { deletedAt: null })
       this.touch()
       return this
@@ -62,6 +74,7 @@ export const BaseEntity = <T>() => {
       normalizeID(entity as IEntity)
       const parsed = this._schema.parse(entity) as EntityInput
       Object.assign(this, parsed)
+      this.ensureTimestamps()
       return parsed
     }
 
@@ -90,21 +103,22 @@ export const BaseEntity = <T>() => {
     }
 
     merge(partial: EntityPartialKeys<T>): this {
-      const current = this.toData()
-      const merged = { ...current, ...partial }
-      this.validate(merged)
+      const changes = Object.fromEntries(
+        Object.entries(partial).filter(([key, value]) => !PROTECTED.has(key as keyof IEntity) && value !== undefined)
+      )
+      this.validate({ ...this.toData(), ...changes })
       this.touch()
       return this
     }
 
     ensureTimestamps(): void {
-      const now = DateUtils.currentDate()
+      const now = DateUtils.now()
       if (this.createdAt === undefined) Object.assign(this, { createdAt: now })
       if (this.updatedAt === undefined) Object.assign(this, { updatedAt: now })
     }
 
     touch(): void {
-      Object.assign(this, { updatedAt: DateUtils.currentDate() })
+      Object.assign(this, { updatedAt: DateUtils.now() })
     }
 
     set<K extends keyof EntityPartialKeys<T>>(key: K, value: EntityPartialKeys<T>[K] | undefined | null): this {
@@ -120,34 +134,10 @@ export const BaseEntity = <T>() => {
       return this
     }
 
-    setInChildEntity<
-      K extends keyof EntityPartialKeys<T>,
-      E extends EntityPartialKeys<T>[K] & IEntity,
-      P extends keyof EntityPartialKeys<E> = keyof EntityPartialKeys<E>
-    >(key: K, property: P, value: EntityPartialKeys<E>[P] | undefined | null): this {
-      const current = this[key] as E
-
-      const merged = {
-        ...current,
-        [property]: value
-      }
-
-      const parsed = this._schema.parse({
-        ...this.toData(),
-        [key]: merged
-      }) as T
-
-      Object.assign(current, parsed[key])
-
-      this.touch()
-
-      return this
-    }
-
     addEvent<R>(event: AddEventInput<R>): void {
       const domainEvent: DomainEvent<R> = {
         ...event,
-        occurredAt: DateUtils.currentDate()
+        occurredAt: DateUtils.now()
       }
       eventsMap.get(this)!.push(domainEvent)
     }
@@ -166,6 +156,7 @@ export const BaseEntity = <T>() => {
       eventsMap.set(this, [])
     }
   }
+
   return Entity
 }
 

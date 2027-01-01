@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/entity.md
  */
-import type { RoleEntity } from '@/core/role/entity/role'
+import type { RoleEntity, RoleEnum } from '@/core/role/entity/role'
 import { RoleEntitySchema } from '@/core/role/entity/role'
 import { BaseEntity } from '@/utils/domain'
 import type { MetadataDomainException } from '@/utils/exception'
@@ -40,6 +40,10 @@ export class UserEntity extends BaseEntity<UserEntity>() {
     super(UserEntitySchema)
     this.validate(entity)
     this.ensureID()
+  }
+
+  getRoleNames(): RoleEnum[] {
+    return this.roles.map((role) => role.name as RoleEnum)
   }
 }
 

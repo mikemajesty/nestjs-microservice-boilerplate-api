@@ -42,64 +42,38 @@ const SecretsSchema = Schema.object<ZodInferSchema<ISecretsAdapter>>({
 
 ### EntityPartialKeys<T>
 
-Recursively makes all properties of an object and nested objects optional.
+Creates a shallow partial shape for entity updates. It omits protected entity
+fields (`_schema`, `id`, `createdAt`, `updatedAt`, `deletedAt`) and
+function-valued properties, then makes the remaining properties optional.
 
-#### Potential Usage
+It is used by `BaseEntity.merge()` and repository update contracts. It does not
+recursively make nested properties optional.
 
-This type **might not be actively used** in your current application. Consider these scenarios:
+### OmitProperties<T, K> and PickProperties<T, K>
 
-```typescript
-// API updates where all fields are optional
-interface User {
-  name: string
-  email: string
-  profile: {
-    bio: string
-    age: number
-  }
-}
-
-type UserUpdate = EntityPartialKeys<User>
-// Result: { name?: string, email?: string, profile?: { bio?: string, age?: number } }
-```
-
-**Recommendation**: If you're not using `EntityPartialKeys` anywhere in your codebase, you can safely delete it. The built-in TypeScript `Partial<T>` might be sufficient for most use cases, though it doesn't work recursively.
-
-## Internal Implementation Details
-
-### Helper Types (Private)
-
-The file contains internal helper types that support the public APIs:
-
-- `Equals<X, Y>`: Type-level equality checking
-- `NonUndefined<T>`: Removes undefined from union types
-
-These are implementation details and should not be used directly in application code.
-
-## Usage Recommendations
-
-### Keep ZodInferSchema
-
-This type is **actively used** in your secrets module and provides real value for type-safe configuration validation.
-
-### Review EntityPartialKeys
-
-This type appears **unused** in your current codebase. Consider:
-
-- Searching for actual usage patterns
-- Removing if unused to reduce complexity
-- Replacing with built-in `Partial<T>` if shallow partial types are sufficient
-
-## Migration Notes
-
-If removing unused types:
+These are typed alternatives to the built-in `Omit` and `Pick`. They filter
+broad index-signature keys before selecting named properties, which keeps
+explicit keys usable when working with indexed object types.
 
 ```typescript
-// Safe to remove if unused:
-export type EntityPartialKeys<T> = {
-  [P in keyof T]: T[P] extends object ? EntityPartialKeys<T[P]> : T[P]
+type RequestHeaders = {
+  [key: string]: string
+  authorization: string
+  requestId: string
 }
 
-// Keep this - actively used:
-export type ZodInferSchema<T extends object> = {/* ... */}
+type HeadersWithoutAuthorization = OmitProperties<RequestHeaders, 'authorization'>
+type RequestIdentity = PickProperties<RequestHeaders, 'requestId'>
 ```
+
+Use them when omitting or selecting named fields from a type with an index
+signature. For ordinary object types, native `Omit` and `Pick` remain suitable.
+
+### Other utility types
+
+- `ZodInferSchema<T>` builds the Zod shape used by configuration schemas.
+- `DeepPartial<T>` recursively makes object properties optional.
+- `PredicateType<T>` describes predicates over an entity's `EntityPartialKeys<T>` shape.
+
+The internal `KnownKeys`, `Equals`, and `NonUndefined` helpers support these
+public types; do not import them directly.

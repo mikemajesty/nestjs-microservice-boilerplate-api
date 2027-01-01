@@ -11,7 +11,7 @@ import paginate from 'mongoose-paginate-v2'
 import { CatEntity, CatEntitySchema } from '@/core/cat/entity/cat'
 import type { ICatRepository } from '@/core/cat/repository/cat'
 import { CreateFencingTokenSequence } from '@/infra/database/mongo/migrations/20261205044352767_createFencingTokenSequence'
-import { Cat } from '@/infra/database/mongo/schemas/cat'
+import { CatMongo } from '@/infra/database/mongo/schemas/cat'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
 import type { DatabaseOperationCommand, WithFencingTokenInput } from '@/infra/repository/types'
 import {
@@ -65,7 +65,7 @@ FencingResourceSchema.plugin(paginate)
 type CatData = InferSchema<typeof CatEntitySchema>
 
 describe(MongoRepository.name, () => {
-  const container = new TestMongoContainer('repository_integration')
+  const mongoContainer = new TestMongoContainer('repository_integration')
 
   let repository: ICatRepository
   let fencingModel: PaginateModel<FencingResourceDocument>
@@ -74,22 +74,22 @@ describe(MongoRepository.name, () => {
   const getSession = (transaction: WithFencingTokenInput<FencingResourceEntity, 'fencingToken'>['transaction']) => {
     if ('inTransaction' in transaction) return transaction
 
-    throw new Error('Expected a MongoDB session')
+    throw TestUtils.thirdPartyError('Expected a MongoDB session')
   }
 
   beforeAll(async () => {
-    await container.start()
-    repository = new CatRepository(new Cat().repository(container.getConnection()))
-    fencingModel = container
-      .getConnection()
-      .model<FencingResourceDocument, PaginateModel<FencingResourceDocument>>('FencingResource', FencingResourceSchema)
-    fencingRepository = new MongoRepository<FencingResourceDocument, FencingResourceEntity>(
-      fencingModel,
-      FencingResourceEntity
-    )
+    await mongoContainer.start()
+    repository = new CatRepository({ repository: new CatMongo().repository(mongoContainer.getConnection()) })
 
-    const db = container.getConnection().db
-    if (!db) throw new Error('Expected the MongoDB test database to be available')
+    fencingModel = mongoContainer.getNativeRepository(FencingResourceSchema, FencingResourceEntity.name)
+
+    fencingRepository = new MongoRepository<FencingResourceDocument, FencingResourceEntity>({
+      repository: fencingModel,
+      entity: FencingResourceEntity
+    })
+
+    const db = mongoContainer.getConnection().db
+    if (!db) throw TestUtils.thirdPartyError('Expected the MongoDB test database to be available')
     await new CreateFencingTokenSequence().up(db)
   })
 
@@ -105,7 +105,7 @@ describe(MongoRepository.name, () => {
   })
 
   afterAll(async () => {
-    await container.close()
+    await mongoContainer.close()
   })
 
   test('when searching by alternative fields, should return active matches only', async () => {
@@ -151,9 +151,9 @@ describe(MongoRepository.name, () => {
 
     const updated = await repository.findOneAndUpdate({ id: cat.id }, { age: 4 })
 
-    expect(updated).toMatchObject({ id: cat.id, age: 4 })
+    TestUtils.toMatchObject(updated, { id: cat.id, age: 4 })
     const found = await repository.findById(cat.id)
-    expect(found).toMatchObject({ age: 4 })
+    TestUtils.toMatchObject(found, { age: 4 })
   })
 
   test('when createOrUpdate receives no ID, should reject with a bad request', async () => {
@@ -171,8 +171,8 @@ describe(MongoRepository.name, () => {
     })
     const updated = await repository.createOrUpdate(updatedCat.toData())
 
-    expect(created).toMatchObject({ id: cat.id, created: true, updated: false })
-    expect(updated).toMatchObject({ id: cat.id, created: false, updated: true })
+    TestUtils.toMatchObject(created, { id: cat.id, created: true, updated: false })
+    TestUtils.toMatchObject(updated, { id: cat.id, created: false, updated: true })
     await expect(repository.findById(cat.id)).resolves.toMatchObject({ name: 'Updated' })
   })
 
@@ -350,7 +350,8 @@ describe(MongoRepository.name, () => {
 
       expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
       expect(rejected?.status).toBe('rejected')
-      if (rejected?.status !== 'rejected') throw new Error('Expected one optimistic update to be rejected')
+      if (rejected?.status !== 'rejected')
+        throw TestUtils.thirdPartyError('Expected one optimistic update to be rejected')
       expect(rejected.reason).toBeInstanceOf(ApiOptimisticLockRejectedError)
 
       const record = await fencingModel.findById(id).lean()
@@ -597,14 +598,14 @@ describe(MongoRepository.name, () => {
           await fencingModel.create([{ _id: new mongoose.Types.ObjectId(id), fencingToken, value: 'rolled back' }], {
             session
           })
-          throw new Error('rollback callback')
+          throw TestUtils.thirdPartyError('rollback callback')
         })
       ).rejects.toBeInstanceOf(Error)
 
       await expect(fencingModel.findById(id)).resolves.toBeNull()
       expect(rolledBackToken).not.toBeNull()
 
-      if (rolledBackToken === null) throw new Error('Expected the callback to receive a fencing token')
+      if (rolledBackToken === null) throw TestUtils.thirdPartyError('Expected the callback to receive a fencing token')
 
       const nextToken = await fencingRepository.updateWithFencingToken('fencingToken', ({ fencingToken }) =>
         Promise.resolve(fencingToken)
@@ -798,7 +799,7 @@ describe(MongoRepository.name, () => {
       search: { name: pageGroup }
     })
 
-    expect(result).toMatchObject({ total: 2, totalPages: 2, page: 1, limit: 1 })
+    TestUtils.toMatchObject(result, { total: 2, totalPages: 2, page: 1, limit: 1 })
     expect(result.docs.map(({ id }) => id)).toEqual([cats[1].id])
 
     const secondPage = await repository.applyPagination({
@@ -837,10 +838,10 @@ describe(MongoRepository.name, () => {
       id: cat.id
     })
 
-    expect(selected).toMatchObject({ id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
+    TestUtils.toMatchObject(selected, { id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
     expect(selectedMany).toHaveLength(1)
-    expect(selectedMany[0]).toMatchObject({ id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
-    expect(excluded).toMatchObject({ id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
+    TestUtils.toMatchObject(selectedMany[0], { id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
+    TestUtils.toMatchObject(excluded, { id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
     expect(excluded?.createdAt).toBeUndefined()
     expect(excludedMany[0]?.createdAt).toBeUndefined()
   })

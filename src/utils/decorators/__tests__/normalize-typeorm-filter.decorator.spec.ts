@@ -3,15 +3,53 @@
  */
 import { IsNull } from 'typeorm'
 
-import { NormalizeTypeOrmFilter } from '../filter/typeorm/normalize-typeorm-filter.decorator'
+import { NormalizeTypeormFilter } from '../filter/typeorm/normalize-typeorm-filter.decorator'
 
-describe(NormalizeTypeOrmFilter.name, () => {
+const normalize = (filter?: unknown) => {
+  let received: unknown
+
+  class TestRepository {
+    @NormalizeTypeormFilter()
+    find(where?: unknown) {
+      received = where
+    }
+  }
+
+  new TestRepository().find(filter)
+
+  return received
+}
+
+describe(NormalizeTypeormFilter.name, () => {
+  test('when the filter is a single object, should add the soft-delete condition without mutating the input', () => {
+    const filter = { name: 'active' }
+
+    expect(normalize(filter)).toEqual({ name: 'active', deletedAt: IsNull() })
+    expect(filter).toEqual({ name: 'active' })
+  })
+
+  test('when the filter has deletedAt, should overwrite it', () => {
+    expect(normalize({ deletedAt: new Date() })).toEqual({ deletedAt: IsNull() })
+  })
+
+  test('when there is no filter, should apply only the soft-delete condition', () => {
+    expect(normalize()).toEqual({ deletedAt: IsNull() })
+  })
+
+  test('when the filter is not an object, should not change the argument', () => {
+    expect(normalize('123')).toBe('123')
+  })
+
+  test('when the filter is an empty list, should keep it empty', () => {
+    expect(normalize([])).toEqual([])
+  })
+
   test('when the filter is a list of OR conditions, should add the soft-delete condition to each one without mutating the input', () => {
     let received: Record<string, unknown>[] = []
     const filters = [{ name: 'active' }, { email: 'active@example.com' }]
 
     class TestRepository {
-      @NormalizeTypeOrmFilter()
+      @NormalizeTypeormFilter()
       find(where: Record<string, unknown>[]) {
         received = where
       }
@@ -29,7 +67,7 @@ describe(NormalizeTypeOrmFilter.name, () => {
     let received: Record<string, unknown> | undefined
 
     class TestRepository {
-      @NormalizeTypeOrmFilter(1)
+      @NormalizeTypeormFilter(1)
       find(_fields: string[], where?: Record<string, unknown>) {
         received = where
       }

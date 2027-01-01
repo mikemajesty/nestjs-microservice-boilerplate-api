@@ -4,15 +4,14 @@
 import { Module } from '@nestjs/common'
 import { getConnectionToken } from '@nestjs/mongoose'
 import { getDataSourceToken } from '@nestjs/typeorm'
-import { Redis } from 'ioredis'
 import { Connection } from 'mongoose'
+import NodeCache from 'node-cache'
 import { DataSource } from 'typeorm'
 
 import { ICacheAdapter } from '@/infra/cache'
 import { CacheMemoryService } from '@/infra/cache/memory/service'
 import { CacheRedisModule } from '@/infra/cache/redis'
 import { MongoConnectionName, PostgresConnectionName } from '@/infra/database'
-import { PostgresDatabaseModule } from '@/infra/database/postgres'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { ISecretsAdapter, SecretsModule } from '@/infra/secrets'
 
@@ -21,7 +20,7 @@ import { IHealthAdapter, IHealthCacheAdapter } from './interfaces'
 import { HealthService } from './service'
 
 @Module({
-  imports: [LoggerModule, PostgresDatabaseModule, CacheRedisModule, SecretsModule],
+  imports: [LoggerModule, CacheRedisModule, SecretsModule],
   controllers: [HealthController, RootHealthController],
   providers: [
     {
@@ -29,22 +28,25 @@ import { HealthService } from './service'
       useFactory: async (
         connection: Connection,
         dataSource: DataSource,
-        redis: ICacheAdapter<Redis>,
+        redis: ICacheAdapter,
         logger: ILoggerAdapter,
         secrets: ISecretsAdapter,
         cache: IHealthCacheAdapter
       ) => {
-        const service = new HealthService(logger, secrets)
-        service.postgres = dataSource
-        service.mongo = connection
-        service.redis = redis
-        service.cache = cache
+        const service = new HealthService({
+          logger,
+          secrets,
+          nodeCache: cache,
+          mongo: connection,
+          postgres: dataSource,
+          redis
+        })
         return service
       },
       inject: [
         getConnectionToken(MongoConnectionName.PRIMARY),
         getDataSourceToken(PostgresConnectionName.PRIMARY),
-        ICacheAdapter<Redis>,
+        ICacheAdapter,
         ILoggerAdapter,
         ISecretsAdapter,
         IHealthCacheAdapter
@@ -52,12 +54,12 @@ import { HealthService } from './service'
     },
     {
       provide: IHealthCacheAdapter,
-      useFactory: (): IHealthCacheAdapter => {
-        const cache = new CacheMemoryService()
+      useFactory: (logger: ILoggerAdapter): IHealthCacheAdapter => {
+        const cache = new CacheMemoryService({ client: new NodeCache(), logger })
         cache.connect()
         return cache
       },
-      inject: []
+      inject: [ILoggerAdapter]
     }
   ],
   exports: [IHealthAdapter]

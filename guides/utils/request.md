@@ -1,153 +1,96 @@
-# Request
+# Request types and helpers
 
-Type definitions and utilities for standardizing request handling across the application, providing consistent access to user context, tracing, and request data.
+[`src/utils/request/index.ts`](../../src/utils/request/index.ts) defines the
+shared request types and identity helpers used at the controller boundary.
+Use only the request data a controller needs; pass typed inputs and context to
+the use case rather than passing the whole HTTP request into core logic.
 
-## Core Types
+## `ApiRequest`
 
-### ApiRequest
+`ApiRequest` exposes `body` (`unknown`), string-valued `params` and `query`,
+headers, URL, uploaded files, authenticated `user`, and `tracing`.
+`UserRequest` contains `id`, `email`, `name`, `sid`, and `roles`. Each uploaded
+file includes its `buffer`, `encoding`, `fieldname`, `mimetype`,
+`originalname`, and `size`.
 
-Default interface used by all controller methods throughout the application.
+The controller extracts values and passes separate arguments when their
+validation rules differ:
 
 ```typescript
-export interface ApiRequest {
-  readonly body: any
-  readonly tracing: TracingType
-  readonly user: UserRequest
-  readonly params: { [key: string]: string | number }
-  readonly query: { [key: string]: string | number }
-  readonly headers: Headers & { authorization: string }
-  readonly url: string
-  readonly files: FileUpload[]
+@Put(':id')
+async update(@Req() { body, params }: ApiRequest): Promise<RoleUpdateOutput> {
+  return this.updateUsecase.execute(body as RoleUpdateInput, {
+    id: String(params.id)
+  })
 }
 ```
 
-**Where Used**: Standard pattern for all controller methods via `@Req()` decorator destructuring.
-
-**Purpose**: Every controller method receives `ApiRequest` as the default request type, allowing consistent access to `body`, `params`, `query`, `user`, and `tracing` across all endpoints without framework-specific dependencies.
-
-**Example Usage**:
+The use case defines and validates the body and params independently:
 
 ```typescript
-@Controller('cats')
-export class CatController {
-  @Post()
-  @Permission('cat:create')
-  async create(@Req() { body, user, tracing }: ApiRequest): Promise<CatCreateOutput> {
-    // body: request payload
-    // user: authenticated user info (id, email, name)
-    // tracing: for logging events and monitoring
-    return await this.createUsecase.execute(body, { user, tracing })
-  }
+export const RoleUpdateSchema = RoleEntitySchema.pick({ name: true }).partial()
+export const RoleUpdateParamsSchema = RoleEntitySchema.pick({ id: true })
 
-  @Get(':id')
-  @Permission('cat:getbyid')
-  async getById(@Req() { params }: ApiRequest): Promise<CatGetByIdOutput> {
-    // params: URL parameters like { id: "123" }
-    return await this.getByIdUsecase.execute(params)
-  }
+export type RoleUpdateInput = InferSchema<typeof RoleUpdateSchema>
+export type RoleUpdateParamsInput = InferSchema<typeof RoleUpdateParamsSchema>
 
-  @Get()
-  @Permission('cat:list')
-  async list(@Req() { query }: ApiRequest): Promise<CatListOutput> {
-    // query: query string parameters for filtering/sorting
-    return await this.listUsecase.execute(query)
-  }
+@ValidateSchema(RoleUpdateSchema, RoleUpdateParamsSchema)
+async execute(input: RoleUpdateInput, params: RoleUpdateParamsInput): Promise<RoleUpdateOutput> {
+  // input is the body; params contains the validated route ID.
 }
 ```
 
-The `user` property contains the **authenticated user information** (extracted from JWT token), and `tracing` provides **monitoring capabilities** for logging business events and performance tracking.
+`@ValidateSchema` applies schemas by argument position: schema 0 validates
+`input`, schema 1 validates `params`. Arguments without a matching schema are
+left unchanged. See [Use Case](./usecase.md) and
+[`@ValidateSchema`](../decorators/validate-schema.md).
 
-## Path Generalization
+## User and tracing context
 
-`generalizePath()` replaces dynamic UUID and MongoDB ObjectId path segments
-before they are used in trace names. This prevents one trace series per
-resource ID while preserving the route shape:
+`ApiTracingInput` is `PickProperties<ApiRequest, 'user' | 'tracing'>`. A
+controller passes it to a use case that needs the authenticated user or
+request-scoped tracing:
 
 ```typescript
-generalizePath('/users/550e8400-e29b-41d4-a716-446655440000')
-// '/users/:uuid'
+@Post()
+async create(@Req() { body, user, tracing }: ApiRequest): Promise<UserCreateOutput> {
+  return this.createUsecase.execute(body as UserCreateInput, { user, tracing })
+}
+```
 
-generalizePath('/cats/507f1f77bcf86cd799439011')
-// '/cats/:objectid'
+When an operation also has separate route params, pass the context as a later
+argument; `@ValidateSchema` only validates the positions for which schemas were
+provided. Do not pass the full request object into the use case.
 
-generalizePath('/orders/123/items/456')
-// '/orders/:number/items/:number'
+`TracingType` provides the active span and tracer, `addEvent`,
+`addAttribute`, `withSpan`, `setStatus`, and `finish`. The tracing interceptor
+and exception filter own the request-span lifecycle; use cases should not call
+`finish()` themselves. See [Tracing](./tracing.md) for event and child-span
+examples.
 
+## Request identifiers
+
+Use `CORRELATION_ID_HEADER`, `REQUEST_ID_HEADER`, and `TRACE_ID_HEADER` rather
+than repeating header strings. Header names are lowercase because Node and
+Fastify normalize incoming names.
+
+| Identifier | Meaning |
+| --- | --- |
+| `correlationId` | Application-level ID for associating an operation across components and services. |
+| `requestId` | ID for one HTTP request handled by this service; also assigned to `request.id`. |
+| `traceId` | OpenTelemetry distributed trace ID. `x-trace-id` is a convenience header, not trace-context propagation. |
+| `spanId` | ID for one span within a trace. |
+
+`ensureTraceFields()` creates correlation and request IDs only when their
+headers are absent, writes them back, and synchronizes `request.id`. It does
+not create OpenTelemetry trace or span IDs. See [Request Context](./request-context.md)
+for the full propagation lifecycle.
+
+`generalizePath(path)` replaces UUID, 24-character hexadecimal ObjectId, and
+numeric path segments with `:uuid`, `:objectid`, and `:number` to keep trace
+names from varying for every resource ID:
+
+```typescript
 generalizePath('/users/550e8400-e29b-41d4-a716-446655440000/roles/507f1f77bcf86cd799439011')
 // '/users/:uuid/roles/:objectid'
 ```
-
-### TRACEID_HEADER
-
-```typescript
-export const TRACEID_HEADER = 'traceid' as const
-```
-
-Single source of truth for the key used to read/write the traceid, everywhere: HTTP headers, span attributes, logger metadata and exception fields. Use it instead of the `'traceid'` string literal when the value isn't already constrained by a typed field (e.g. `span.setAttribute(TRACEID_HEADER, ...)`, `request.headers[TRACEID_HEADER]`, pino's `reqId` mapping).
-
-It must stay lowercase: Node/Fastify normalize incoming HTTP header names to lowercase, so a camelCase `traceId` header would never actually arrive as such — keeping the in-code key identical to the wire format avoids any case-conversion at the HTTP boundary. The one legitimate exception is OpenTelemetry's own API (`spanContext().traceId`), which is an external library field and keeps its own casing.
-
-### TracingType
-
-Defines the complete tracing interface available in every request context.
-
-```typescript
-export type TracingType = {
-  span: Span
-  tracer: Tracer
-  traceid: string
-  setStatus: (status: SpanStatus) => void
-  logEvent: (name: string, attributesOrStartTime?: AttributeValue | TimeInput) => void
-  addAttribute: (key: string, value: AttributeValue) => void
-  createSpan: (name: string, parent?: Context) => Span
-  finish: () => void
-}
-```
-
-**Where Used**: Passed to use cases through `ApiTrancingInput` for distributed tracing and monitoring.
-
-**Purpose**: Provides complete tracing capabilities while abstracting OpenTelemetry implementation details from business logic.
-
-Outbound HTTP calls don't need `tracing` to propagate context: any [`IHttpBuilder`](../infra/http.md) request — built on top of the shared `IHttpAdapter` instance (same connection pool, retry and error-sanitization logic as the rest of the app) — automatically attaches the current request's `traceid` header. Forwarding the caller's `authorization` header is opt-in, via `.propagateAuthorization()`. See [Request Context](./request-context.md) for how this propagation works.
-
-### UserRequest
-
-Simplified user representation extracted from the authenticated user context.
-
-```typescript
-export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'>
-```
-
-**Where Used**: Controllers and use cases that need user context for business operations and audit trails.
-
-**Purpose**: Provides essential user information without exposing the complete user entity, maintaining security and performance.
-
-### ApiTrancingInput
-
-Specialized type that extracts only tracing and user context from requests.
-
-```typescript
-export type ApiTrancingInput = PickProperties<ApiRequest, 'user' | 'tracing'>
-```
-
-**Where Used**: Use case `execute()` methods as the second parameter for operations that need user context and tracing.
-
-**Purpose**: Provides a clean interface for passing observability and user context to business logic without coupling to HTTP concerns.
-
-## Usage Context
-
-### Controller Layer
-
-Controllers receive `ApiRequest` through the `@Req()` decorator, providing access to all request data, user authentication, and tracing capabilities.
-
-### Use Case Layer
-
-Use cases receive `ApiTrancingInput` to access user context for business rules and tracing for observability, without being coupled to HTTP request details.
-
-### File Upload Support
-
-The `files` property supports file upload scenarios with complete file metadata including buffer, encoding, mimetype, and size information.
-
-### Framework Independence
-
-These types abstract away NestJS/Express request objects, making the core business logic framework-agnostic while providing all necessary request context.

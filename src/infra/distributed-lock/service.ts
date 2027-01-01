@@ -39,16 +39,21 @@ const RELEASE_LOCK_SCRIPT = `
     return 0
   end
 `
+export type DistributedLockServiceArgs = {
+  readonly cache: ICacheAdapter
+  readonly logger: ILoggerAdapter
+}
 
 @Injectable()
 @WithErrorOperation()
 export class DistributedLockService implements IDistributedLockAdapter {
+  private readonly args: DistributedLockServiceArgs
+
   private readonly lockPrefix = 'distributed-lock'
 
-  constructor(
-    private readonly cache: ICacheAdapter,
-    private readonly logger: ILoggerAdapter
-  ) {}
+  constructor(args: DistributedLockServiceArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(DistributedLockTryAcquireLockSchema)
   async tryAcquireLock({
@@ -71,7 +76,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
           if (!released) {
             // Lock already expired or the owner no longer holds it.
             // Expected in contention scenarios; logged for TTL calibration.
-            this.logger.warn({
+            this.args.logger.warn({
               message: `Distributed lock was not released because it is no longer owned: ${lockKey}`,
               metadata: {
                 code: `DISTRIBUTED_LOCK_OWNERSHIP_LOST`
@@ -79,7 +84,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
             })
           }
         } catch (error) {
-          this.logger.error(
+          this.args.logger.error(
             new ApiInternalServerException({
               message: `Failed to release distributed lock: ${lockKey}`,
               metadata: {
@@ -109,7 +114,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
     ownerToken: string,
     ttlSeconds: number
   ): Promise<string | null> {
-    const result = await this.cache.client.eval(
+    const result = await this.args.cache.client.eval(
       ACQUIRE_LOCK_SCRIPT,
       2,
       lockKey,
@@ -127,7 +132,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
           lockKey,
           fencingCounterKey,
           operation: `${this.constructor.name}.acquire`,
-          details: [`Expected a positive canonical decimal string, received ${String(result)}`],
+          details: [`Expected a positive canonical decimal string, received ${JSON.stringify(result)}`],
           code: 'INVALID_DISTRIBUTED_LOCK_FENCING_TOKEN'
         }
       })
@@ -137,7 +142,7 @@ export class DistributedLockService implements IDistributedLockAdapter {
   }
 
   private async release(lockKey: string, ownerToken: string): Promise<boolean> {
-    const result = await this.cache.client.eval(RELEASE_LOCK_SCRIPT, 1, lockKey, ownerToken)
+    const result = await this.args.cache.client.eval(RELEASE_LOCK_SCRIPT, 1, lockKey, ownerToken)
     if (result === 1) return true
     if (result === 0) return false
 

@@ -13,38 +13,40 @@ export class UserRepository {
     // ❌ Manual validation - error prone!
     const allowedSortFields = ['email', 'name', 'createdAt']
     const sort: { [key: string]: SortEnum } = {}
-    
+
     if (input.sort) {
-      Object.keys(input.sort).forEach(key => {
+      Object.keys(input.sort).forEach((key) => {
         // ❌ Manual check for each field
         if (!allowedSortFields.includes(key)) {
-          throw new ApiBadRequestException(`Sort field '${key}' not allowed. Allowed: ${allowedSortFields.join(', ')}`)
+          throw new ApiBadRequestException({
+            message: `Sort field '${key}' not allowed. Allowed: ${allowedSortFields.join(', ')}`
+          })
         }
-        
+
         // ❌ Manual mapping logic
         let dbField = key
-        if (key === 'name') dbField = 'full_name'  // Manual mapping
-        if (key === 'email') dbField = 'email_address'  // Manual mapping
-        
+        if (key === 'name') dbField = 'full_name' // Manual mapping
+        if (key === 'email') dbField = 'email_address' // Manual mapping
+
         sort[dbField] = input.sort[key]
       })
     }
-    
+
     // ❌ Manual default sorting
     if (Object.keys(sort).length === 0) {
       sort['created_at'] = SortEnum.desc
     }
-    
+
     const [docs, total] = await this.repository.findAndCount({
       take: input.limit,
       skip: this.calculateSkip(input),
       order: sort as FindOptionsOrder<UserEntity>,
       where: input.search
     })
-    
+
     return { docs, total, page: input.page, limit: input.limit }
   }
-  
+
   // ❌ Repeat the same validation for every paginate method!
   async findActiveUsers(input: UserListInput): Promise<UserListOutput> {
     // ❌ Copy-paste the same validation logic again...
@@ -70,40 +72,39 @@ export class UserRepository {
 import { TransformSort } from '@/utils/decorators'
 
 export class UserRepository {
-  
   // ✅ BEAUTIFUL: Single decorator with type safety!
   @TransformSort<UserEntity>(
-    { name: 'email' },                    // Simple field mapping
-    { name: 'name' },                     // Direct mapping  
-    { name: 'createdAt' }                 // Auto-mapped field
+    { name: 'email' }, // Simple field mapping
+    { name: 'name' }, // Direct mapping
+    { name: 'createdAt' } // Auto-mapped field
   )
   async paginate(input: UserListInput): Promise<UserListOutput> {
     // ✅ Sort object automatically validated and created!
     // input.sort is now guaranteed to be valid and mapped
-    
+
     const skip = PaginationUtils.calculateSkip(input)
-    
+
     const [docs, total] = await this.repository.findAndCount({
       take: input.limit,
       skip,
-      order: input.sort as FindOptionsOrder<IEntity>,  // ✅ Ready to use!
+      order: input.sort as FindOptionsOrder<IEntity>, // ✅ Ready to use!
       where: input.search as FindOptionsWhere<IEntity>
     })
 
-    return { 
-      docs: docs.map(doc => new UserEntity(doc).toData()), 
-      total, 
-      page: input.page, 
-      limit: input.limit 
+    return {
+      docs: docs.map((doc) => new UserEntity(doc).toData()),
+      total,
+      page: input.page,
+      limit: input.limit
     }
   }
-  
+
   // ✅ Same validation automatically applied to all methods!
   @TransformSort<UserEntity>(
     { name: 'email' },
     { name: 'name' },
     { name: 'status' },
-    { name: 'lastLoginAt', map: 'last_login_date' }  // ✅ Custom mapping
+    { name: 'lastLoginAt', map: 'last_login_date' } // ✅ Custom mapping
   )
   async findActiveUsers(input: UserListInput): Promise<UserListOutput> {
     // ✅ Zero boilerplate - just business logic!
@@ -123,21 +124,20 @@ export class UserRepository {
 
 ```typescript
 export class ProductRepository {
-  
   @TransformSort<ProductEntity>(
-    { name: 'name' },                           // Direct: name → name
-    { name: 'price' },                          // Direct: price → price  
+    { name: 'name' }, // Direct: name → name
+    { name: 'price' }, // Direct: price → price
     { name: 'category', map: 'category_name' }, // Mapped: category → category_name
-    { name: 'rating', map: 'avg_rating' },      // Mapped: rating → avg_rating
-    { name: 'createdAt', map: 'created_date' }  // Mapped: createdAt → created_date
+    { name: 'rating', map: 'avg_rating' }, // Mapped: rating → avg_rating
+    { name: 'createdAt', map: 'created_date' } // Mapped: createdAt → created_date
   )
   async paginate(input: ProductListInput): Promise<ProductListOutput> {
     // ✅ Automatic transformation:
     // Input:  { sort: { category: 'asc', rating: 'desc' } }
     // Output: { sort: { category_name: 'asc', avg_rating: 'desc' } }
-    
+
     return this.repository.findAndCount({
-      order: input.sort,  // ✅ Ready for database!
+      order: input.sort // ✅ Ready for database!
       // ... rest of query
     })
   }
@@ -165,8 +165,7 @@ export class ProductRepository {
 
 ```typescript
 export class UserRepository {
-  
-  @TransformTypeOrmSearch<UserEntity>([
+  @TransformTypeormSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal },
     { name: 'name', type: SearchTypeEnum.like },
     { name: 'status', type: SearchTypeEnum.equal }
@@ -184,15 +183,15 @@ export class UserRepository {
     const [docs, total] = await this.repository.findAndCount({
       take: input.limit,
       skip,
-      order: input.sort as FindOptionsOrder<IEntity>,    // ✅ Validated & mapped
-      where: input.search as FindOptionsWhere<IEntity>   // ✅ From TransformTypeOrmSearch
+      order: input.sort as FindOptionsOrder<IEntity>, // ✅ Validated & mapped
+      where: input.search as FindOptionsWhere<IEntity> // ✅ From TransformTypeormSearch
     })
 
-    return { 
-      docs: docs.map(doc => new UserEntity(doc).toData()), 
-      total, 
-      page: input.page, 
-      limit: input.limit 
+    return {
+      docs: docs.map((doc) => new UserEntity(doc).toData()),
+      total,
+      page: input.page,
+      limit: input.limit
     }
   }
 }
@@ -202,34 +201,29 @@ export class UserRepository {
 
 ```typescript
 export class CatRepository {
-  
   @TransformMongooseSearch<CatEntity>([
     { name: 'breed', type: SearchTypeEnum.equal },
     { name: 'name', type: SearchTypeEnum.like },
     { name: 'age', type: SearchTypeEnum.between }
   ])
-  @TransformSort<CatEntity>(
-    { name: 'createdAt' },
-    { name: 'breed' },
-    { name: 'age' },
-    { name: 'name' }
-  )
+  @TransformSort<CatEntity>({ name: 'createdAt' }, { name: 'breed' }, { name: 'age' }, { name: 'name' })
   async paginate(input: CatListInput): Promise<CatListOutput> {
     const skip = PaginationUtils.calculateSkip(input)
 
     const [docs, total] = await Promise.all([
-      this.repository.find(input.search)
-        .sort(input.sort)     // ✅ MongoDB-ready sort object
+      this.repository
+        .find(input.search)
+        .sort(input.sort) // ✅ MongoDB-ready sort object
         .skip(skip)
         .limit(input.limit),
       this.repository.countDocuments(input.search)
     ])
 
-    return { 
-      docs: docs.map(doc => new CatEntity(doc).toData()), 
-      total, 
-      page: input.page, 
-      limit: input.limit 
+    return {
+      docs: docs.map((doc) => new CatEntity(doc).toData()),
+      total,
+      page: input.page,
+      limit: input.limit
     }
   }
 }
@@ -239,8 +233,7 @@ export class CatRepository {
 
 ```typescript
 export class PermissionRepository {
-  
-  @TransformTypeOrmSearch<PermissionEntity>([
+  @TransformTypeormSearch<PermissionEntity>([
     { name: 'name', type: SearchTypeEnum.like },
     { name: 'resource', type: SearchTypeEnum.equal },
     { name: 'action', type: SearchTypeEnum.equal }
@@ -260,14 +253,14 @@ export class PermissionRepository {
       skip,
       order: input.sort as FindOptionsOrder<IEntity>,
       where: input.search as FindOptionsWhere<IEntity>,
-      relations: ['roles']  // Include role relationships
+      relations: ['roles'] // Include role relationships
     })
 
-    return { 
-      docs: docs.map(doc => new PermissionEntity(doc).toData()), 
-      total, 
-      page: input.page, 
-      limit: input.limit 
+    return {
+      docs: docs.map((doc) => new PermissionEntity(doc).toData()),
+      total,
+      page: input.page,
+      limit: input.limit
     }
   }
 }
@@ -280,7 +273,7 @@ export class PermissionRepository {
 ```bash
 # ✅ Valid sorting requests
 GET /users?sort=name:asc,createdAt:desc
-GET /products?sort=price:desc  
+GET /products?sort=price:desc
 GET /cats?sort=breed:asc,age:desc
 
 # ❌ Invalid sorting - automatic rejection
@@ -291,7 +284,7 @@ GET /users?sort=password:asc,name:desc
 # }
 
 GET /products?sort=secretData:asc
-# Response: 400 Bad Request  
+# Response: 400 Bad Request
 # {
 #   "error": "sort secretData not allowed, allowed list: name, price, category, rating, createdAt"
 # }
@@ -303,18 +296,18 @@ GET /products?sort=secretData:asc
 // Input from API request
 const input = {
   sort: {
-    name: SortEnum.asc,        // 1
-    rating: SortEnum.desc,     // -1  
-    category: SortEnum.asc     // 1
+    name: SortEnum.asc, // 1
+    rating: SortEnum.desc, // -1
+    category: SortEnum.asc // 1
   }
 }
 
 // After TransformSort transformation
 const transformedInput = {
   sort: {
-    name: SortEnum.asc,           // Direct mapping: name → name
-    avg_rating: SortEnum.desc,    // Mapped: rating → avg_rating
-    category_name: SortEnum.asc   // Mapped: category → category_name  
+    name: SortEnum.asc, // Direct mapping: name → name
+    avg_rating: SortEnum.desc, // Mapped: rating → avg_rating
+    category_name: SortEnum.asc // Mapped: category → category_name
   }
 }
 
@@ -334,7 +327,7 @@ async getUsers(@Query() query: UserListHttpInput): Promise<UserListOutput> {
   return this.userService.paginate(query)
 }
 
-// 3. Service delegates to repository  
+// 3. Service delegates to repository
 async paginate(input: UserListInput): Promise<UserListOutput> {
   return this.userRepository.paginate(input)
 }
@@ -347,9 +340,9 @@ async paginate(input: UserListInput): Promise<UserListOutput> {
 )
 async paginate(input: UserListInput): Promise<UserListOutput> {
   // ✅ input.sort is validated and ready!
-  
+
   const skip = PaginationUtils.calculateSkip(input)
-  
+
   return this.repository.findAndCount({
     take: input.limit,
     skip,
@@ -368,11 +361,11 @@ async paginate(input: UserListInput): Promise<UserListOutput> {
 
 ```typescript
 // ❌ Without decorator - SECURITY RISK!
-// GET /users?sort=password:asc  
+// GET /users?sort=password:asc
 // → Exposes that password field exists
 // → Potential data leakage
 
-// ❌ Without decorator - PERFORMANCE KILLER!  
+// ❌ Without decorator - PERFORMANCE KILLER!
 // GET /products?sort=description:asc
 // → Sorts by TEXT field without index
 // → Query timeout on large tables
@@ -391,7 +384,7 @@ async paginate(input: UserListInput): Promise<UserListOutput> {
 ### **🚀 Performance Benefits**
 
 - **Index-Friendly Sorting** - Only indexed fields allowed
-- **Optimized Queries** - No unnecessary joins or fields  
+- **Optimized Queries** - No unnecessary joins or fields
 - **Type Safety** - Compile-time validation prevents runtime errors
 - **Auto-Mapping** - Frontend fields → Database fields seamlessly
 

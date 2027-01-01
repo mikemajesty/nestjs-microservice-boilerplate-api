@@ -6,13 +6,12 @@
 import {
   TransactionalOutboxPostgresModel,
   TransactionalOutboxPostgresModelRepository,
-  TransactionalOutboxSchema
+  TransactionalOutboxPostgresSchema
 } from '@/infra/database/postgres/schemas/transactional-outbox'
-import { ILoggerAdapter } from '@/infra/logger'
-import { TypeORMRepository } from '@/infra/repository/postgres/repository'
-import { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
+import { PostgresRepository } from '@/infra/repository/postgres/repository'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { ObjectUtils } from '@/utils/object'
+import { OmitProperties } from '@/utils/types'
 
 import { ITransactionalOutboxRepository } from '../adapter'
 import { TransactionalOutboxEntity, TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from '../entity'
@@ -26,7 +25,7 @@ import type {
   OutboxMarkPermanentFailureOutput,
   OutboxMarkPublishedInput,
   OutboxMarkPublishedOutput,
-  TransactionalOutboxRepositoryConfig
+  TransactionalOutboxRepositoryArgs
 } from '../types'
 import {
   OutboxClaimedEventSchema,
@@ -41,7 +40,7 @@ import { TransactionalOutboxUtils } from '../utils'
 import type { DeferredInvalidClaimedRow, MarkFailedRow, MarkPermanentFailureRow, MarkPublishedRow } from './types'
 
 /** Constant table name inserted as raw SQL by the `sql` tag (never user input). */
-const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
+const TABLE = () => TransactionalOutboxPostgresSchema.TABLE_NAME
 
 /**
  * PostgreSQL transactional outbox repository.
@@ -53,20 +52,20 @@ const TABLE = () => TransactionalOutboxSchema.TABLE_NAME
  */
 @WithErrorOperation()
 export class TransactionalOutboxPostgresRepository
-  extends TypeORMRepository<TransactionalOutboxPostgresModel, TransactionalOutboxEntity>
+  extends PostgresRepository<TransactionalOutboxPostgresModel, TransactionalOutboxEntity>
   implements ITransactionalOutboxRepository
 {
+  private readonly args: OmitProperties<
+    TransactionalOutboxRepositoryArgs<TransactionalOutboxPostgresModelRepository>,
+    `config`
+  >
+
   private readonly maxAttempts: number
 
-  constructor(
-    private readonly event: IInProcessEventEmitterAdapter,
-    readonly repository: TransactionalOutboxPostgresModelRepository,
-    private readonly logger: ILoggerAdapter,
-    config: TransactionalOutboxRepositoryConfig
-  ) {
-    super(repository, TransactionalOutboxEntity)
-
-    this.maxAttempts = TransactionalOutboxRepositoryConfigSchema.parse(config).maxAttempts
+  constructor(args: TransactionalOutboxRepositoryArgs<TransactionalOutboxPostgresModelRepository>) {
+    super({ repository: args.repository, entity: TransactionalOutboxEntity })
+    this.args = args
+    this.maxAttempts = TransactionalOutboxRepositoryConfigSchema.parse(args.config).maxAttempts
   }
 
   /**
@@ -83,7 +82,7 @@ export class TransactionalOutboxPostgresRepository
   @ValidateSchema(OutboxClaimSchema)
   async claimPending(input: OutboxClaimInput): Promise<OutboxClaimOutput> {
     // Literals align the predicate with the partial index for claimable rows.
-    const rows = await this.repository.sql<unknown[]>`
+    const rows = await this.args.repository.sql<unknown[]>`
       WITH claimed AS (
         SELECT t.id
         FROM ${TABLE} t
@@ -155,7 +154,7 @@ export class TransactionalOutboxPostgresRepository
     eventId,
     nextAttemptAt
   }: OutboxMarkFailedInput): Promise<OutboxMarkFailedOutput> {
-    const [rows] = await this.repository.sql<[MarkFailedRow[], number]>`
+    const [rows] = await this.args.repository.sql<[MarkFailedRow[], number]>`
       UPDATE ${TABLE} o
       SET status = CASE
             WHEN o.attempts >= ${this.maxAttempts}
@@ -182,12 +181,12 @@ export class TransactionalOutboxPostgresRepository
     const [row] = rows
 
     if (!row) {
-      TransactionalOutboxUtils.warnClaimLost(this.logger, eventId, 'fail')
+      TransactionalOutboxUtils.warnClaimLost(this.args.logger, eventId, 'fail')
       return { updated: false }
     }
 
     if (row.status === TransactionOutboxStatusEnum.FAILED) {
-      TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+      TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
         type: TransactionOutboxLifecycleEventEnum.EXHAUSTED,
         outboxId: row.outboxId,
         eventId,
@@ -197,7 +196,7 @@ export class TransactionalOutboxPostgresRepository
       return { updated: true, status: row.status, currentAttempt: row.currentAttempt }
     }
 
-    TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+    TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
       type: TransactionOutboxLifecycleEventEnum.RETRY_SCHEDULED,
       outboxId: row.outboxId,
       eventId,
@@ -223,7 +222,7 @@ export class TransactionalOutboxPostgresRepository
     eventId,
     publishedAt
   }: OutboxMarkPublishedInput): Promise<OutboxMarkPublishedOutput> {
-    const [rows] = await this.repository.sql<[MarkPublishedRow[], number]>`
+    const [rows] = await this.args.repository.sql<[MarkPublishedRow[], number]>`
       UPDATE ${TABLE} o
       SET status       = ${TransactionOutboxStatusEnum.PUBLISHED}::outbox_status,
           published_at = COALESCE(${publishedAt ?? null}, now()),
@@ -237,11 +236,11 @@ export class TransactionalOutboxPostgresRepository
     const [row] = rows
 
     if (!row) {
-      TransactionalOutboxUtils.warnClaimLost(this.logger, eventId, 'publish')
+      TransactionalOutboxUtils.warnClaimLost(this.args.logger, eventId, 'publish')
       return { updated: false }
     }
 
-    TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+    TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
       type: TransactionOutboxLifecycleEventEnum.PUBLISHED,
       outboxId: row.outboxId,
       eventId,
@@ -265,7 +264,7 @@ export class TransactionalOutboxPostgresRepository
     error,
     eventId
   }: OutboxMarkPermanentFailureInput): Promise<OutboxMarkPermanentFailureOutput> {
-    const [rows] = await this.repository.sql<[MarkPermanentFailureRow[], number]>`
+    const [rows] = await this.args.repository.sql<[MarkPermanentFailureRow[], number]>`
       UPDATE ${TABLE} o
       SET status       = ${TransactionOutboxStatusEnum.FAILED}::outbox_status,
           failure_kind = ${TransactionOutboxFailureKindEnum.PERMANENT}::outbox_failure_kind,
@@ -283,11 +282,11 @@ export class TransactionalOutboxPostgresRepository
     const [row] = rows
 
     if (!row) {
-      TransactionalOutboxUtils.warnClaimLost(this.logger, eventId, 'permanentFailure')
+      TransactionalOutboxUtils.warnClaimLost(this.args.logger, eventId, 'permanentFailure')
       return { updated: false }
     }
 
-    TransactionalOutboxUtils.emitEvent(this.event, this.logger, {
+    TransactionalOutboxUtils.emitEvent(this.args.event, this.args.logger, {
       type: TransactionOutboxLifecycleEventEnum.PERMANENT_FAILURE,
       outboxId: row.outboxId,
       eventId,
@@ -311,12 +310,12 @@ export class TransactionalOutboxPostgresRepository
     const claimToken = record.claimToken
     const eventId = record.eventId
 
-    TransactionalOutboxUtils.logInvalidClaimedRow(this.logger, id, eventId, reason)
+    TransactionalOutboxUtils.logInvalidClaimedRow(this.args.logger, id, eventId, reason)
 
     if (typeof id !== 'string' || typeof claimToken !== 'string') return
 
     try {
-      const [rows] = await this.repository.sql<[DeferredInvalidClaimedRow[], number]>`
+      const [rows] = await this.args.repository.sql<[DeferredInvalidClaimedRow[], number]>`
         UPDATE ${TABLE} o
         SET status          = ${TransactionOutboxStatusEnum.PENDING}::outbox_status,
             last_error      = ${`invalid claimed row: ${reason}`.slice(0, TransactionalOutboxUtils.LAST_ERROR_MAX_LENGTH)},
@@ -339,10 +338,10 @@ export class TransactionalOutboxPostgresRepository
       `
 
       if (rows.length === 0) {
-        TransactionalOutboxUtils.warnInvalidClaimLost(this.logger, id, eventId)
+        TransactionalOutboxUtils.warnInvalidClaimLost(this.args.logger, id, eventId)
       }
     } catch (error) {
-      TransactionalOutboxUtils.logInvalidRowDeferralFailure(this.logger, id, eventId, error)
+      TransactionalOutboxUtils.logInvalidRowDeferralFailure(this.args.logger, id, eventId, error)
     }
   }
 }

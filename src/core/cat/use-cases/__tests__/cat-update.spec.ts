@@ -11,8 +11,8 @@ import { MockUtils, TestUtils } from '@/utils/test'
 
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
-import type { CatUpdateInput } from '../cat-update'
-import { CatUpdateUsecase } from '../cat-update'
+import type { CatUpdateInput, CatUpdateParamsInput } from '../cat-update'
+import { CatUpdateParamsSchema, CatUpdateSchema, CatUpdateUsecase } from '../cat-update'
 
 describe(CatUpdateUsecase.name, () => {
   let usecase: ICatUpdate
@@ -22,11 +22,11 @@ describe(CatUpdateUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [LoggerModule],
       providers: [
-        TestUtils.mockProvider(ICatRepository),
+        MockUtils.mockProvider(ICatRepository),
         {
           provide: ICatUpdate,
-          useFactory: (catRepository: ICatRepository, logger: ILoggerAdapter) => {
-            return new CatUpdateUsecase(catRepository, logger)
+          useFactory: (repository: ICatRepository, logger: ILoggerAdapter) => {
+            return new CatUpdateUsecase({ repository, logger })
           },
           inject: [ICatRepository, ILoggerAdapter]
         }
@@ -39,35 +39,33 @@ describe(CatUpdateUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as CatUpdateInput),
+      () => usecase.execute({} as CatUpdateInput, {} as CatUpdateParamsInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<CatUpdateInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(CatUpdateSchema, CatUpdateParamsSchema)
       }
     )
   })
 
-  test('when cat not found, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<CatEntity>(null)
-
-    await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(CatNotFoundException)
-  })
-
-  const input = Schema.mock(CatEntitySchema).generate({
+  const input = Schema.mock(CatUpdateSchema).generate()
+  const cat = Schema.mock(CatEntitySchema).generate({
     overrides: {
+      ...input,
       deletedAt: null
     },
-    factory: (data) => new CatEntity(data)
+    factory: (cat) => new CatEntity(cat)
+  })
+  const params = Schema.mock(CatEntitySchema).generate()
+
+  test('when cat not found, should expect an error', async () => {
+    repository.findById = MockUtils.mockResolvedValue<CatEntity>(null)
+
+    await expect(usecase.execute(input, params)).rejects.toThrow(CatNotFoundException)
   })
 
   test('when cat updated successfully, should expect a cat updated', async () => {
-    repository.findById = TestUtils.mockResolvedValueOnce<CatEntity>(input.clone()).mockResolvedValue(input.clone())
-    repository.updateOne = TestUtils.mockResolvedValue<UpdatedModel>()
+    repository.findById = MockUtils.mockResolvedValueOnce<CatEntity>(cat.clone()).mockResolvedValue(cat.clone())
+    repository.updateOne = MockUtils.mockResolvedValue<UpdatedModel>()
 
-    await expect(usecase.execute({ id: MockUtils.UUID() })).resolves.toEqual(input.toData())
+    await expect(usecase.execute(input, params)).resolves.toEqual(cat.toData())
   })
 })

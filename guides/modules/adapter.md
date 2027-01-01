@@ -2,14 +2,17 @@
 
 Adapters define **contracts for use cases** — abstract classes that specify exactly what input goes in and what output comes out.
 
-## A Note on Terminology: Everything is an Adapter
+## A Note on Terminology: Adapter as a Contract Convention
 
-In this codebase, we treat **all interfaces as Adapters** — not in the classic Gang of Four "Adapter Pattern" sense, but as a **simplified mental model**:
+When a contract is useful, this codebase commonly names it an **Adapter** —
+not necessarily in the classic Gang of Four "Adapter Pattern" sense, but as a
+simplified mental model:
 
 > **Adapter = Abstraction with a contract adapted to be consumed**
 
 In traditional Hexagonal Architecture, you have:
-- **Ports** — Interfaces defined by the core
+
+- **Ports** — Contracts at the boundary that owns or consumes them
 - **Adapters** — Implementations that connect to external systems
 
 Here, we **unify both concepts under "Adapter"**:
@@ -21,17 +24,34 @@ Port (interface)        →     I{Name}Adapter
 Adapter (implementation)      (bound in Module)
 ```
 
-**Why?** Simplicity. Whether it's a use case contract, a repository interface, or an external service abstraction — they all follow the same pattern: `I{Name}Adapter` or `I{Name}Repository`. This makes the codebase easier to navigate and understand.
+Current module-scoped use-case contracts use names such as `ICatCreate`
+without an `Adapter` suffix; infrastructure contracts commonly retain names
+such as `IHttpAdapter`.
+
+The name does not mandate where a contract must live. Domain-specific
+contracts may live in `core/`, shared provider contracts in `infra/`, and
+module-scoped contracts in `modules/`. Core is allowed to import contracts
+from `infra/` and other project areas; choose a location by ownership and
+reuse, not by a universal dependency-direction rule.
+
+**Why?** Simplicity. Contracts are named by their boundary and ownership. In
+this repository, module use-case tokens follow `I{Domain}{Action}` (for
+example, `ICatCreate`), while many infrastructure contracts use
+`I{Name}Adapter` and repositories use `I{Name}Repository`.
+
+This is a naming convention for contracts that exist, not a requirement to
+create one for every service. If a single implementation has no useful
+substitution or boundary to expose, using the concrete class is acceptable.
 
 ---
 
 ## Location & Naming Conventions
 
-| Convention | Pattern | Example |
-|------------|---------|---------|
-| **Folder** | `src/modules/{domain}/` | `src/modules/cat/` |
-| **File** | `adapter.ts` | `adapter.ts` |
-| **Class** | `I{Domain}{Action}Adapter` | `ICatCreateAdapter` |
+| Convention | Pattern                    | Example             |
+| ---------- | -------------------------- | ------------------- |
+| **Folder** | `src/modules/{domain}/`    | `src/modules/cat/`  |
+| **File**   | `interfaces.ts` (current module convention) | `interfaces.ts` |
+| **Class**  | `I{Domain}{Action}` | `ICatCreate` |
 
 ---
 
@@ -39,11 +59,11 @@ Adapter (implementation)      (bound in Module)
 
 ```typescript
 import { CatCreateInput, CatCreateOutput } from '@/core/cat/use-cases/cat-create'
-import { ApiTrancingInput } from '@/utils/request'
-import { IUsecase } from '@/utils/usecase'
+import { ApiTracingInput } from '@/utils/request'
+import { IUsecase } from '@/utils/domain/usecase'
 
-export abstract class ICatCreateAdapter implements IUsecase {
-  abstract execute(input: CatCreateInput, trace: ApiTrancingInput): Promise<CatCreateOutput>
+export abstract class ICatCreate implements IUsecase {
+  abstract execute(input: CatCreateInput, trace: ApiTracingInput): Promise<CatCreateOutput>
 }
 ```
 
@@ -64,29 +84,31 @@ TypeScript interfaces are **erased at runtime** — they don't exist in the comp
 
 ```typescript
 // ❌ Interface — erased at runtime, can't be used as DI token
-interface ICatCreateAdapter {
+interface ICatCreate {
   execute(input: CatCreateInput): Promise<CatCreateOutput>
 }
 
 // Would force us to use string tokens:
-{ provide: 'ICatCreateAdapter', useFactory: ... }  // Ugly, error-prone
+{ provide: 'ICatCreate', useFactory: ... }  // Ugly, error-prone
 
 // ✅ Abstract class — exists at runtime, works as DI token
-export abstract class ICatCreateAdapter implements IUsecase {
+export abstract class ICatCreate implements IUsecase {
   abstract execute(input: CatCreateInput): Promise<CatCreateOutput>
 }
 
 // Clean DI registration:
-{ provide: ICatCreateAdapter, useFactory: ... }  // Type-safe
+{ provide: ICatCreate, useFactory: ... }  // Type-safe
 ```
 
 **With abstract class:**
+
 - The class exists at runtime as a constructor function
 - NestJS can use it directly as a provider token
 - Full type safety — no magic strings
 - IDE autocomplete and refactoring work correctly
 
 **With interface + string token:**
+
 - Have to remember exact string names
 - No compile-time checking if string matches
 - Refactoring doesn't update strings automatically
@@ -102,17 +124,18 @@ export abstract class ICatCreateAdapter implements IUsecase {
 // ✅ Import from the use case
 import { CatCreateInput, CatCreateOutput } from '@/core/cat/use-cases/cat-create'
 
-export abstract class ICatCreateAdapter implements IUsecase {
-  abstract execute(input: CatCreateInput, trace: ApiTrancingInput): Promise<CatCreateOutput>
+export abstract class ICatCreate implements IUsecase {
+  abstract execute(input: CatCreateInput, trace: ApiTracingInput): Promise<CatCreateOutput>
 }
 
 // ❌ Never redefine types
-export abstract class ICatCreateAdapter implements IUsecase {
-  abstract execute(input: { name: string }, trace: ApiTrancingInput): Promise<{ id: string }>
+export abstract class ICatCreate implements IUsecase {
+  abstract execute(input: { name: string }, trace: ApiTracingInput): Promise<{ id: string }>
 }
 ```
 
 This ensures:
+
 - **Type consistency** between adapter, use case, and controller
 - **Single source of truth** — types live in the use case
 - **Compile-time safety** — mismatches are caught immediately
@@ -127,27 +150,27 @@ import { CatDeleteInput, CatDeleteOutput } from '@/core/cat/use-cases/cat-delete
 import { CatGetByIdInput, CatGetByIdOutput } from '@/core/cat/use-cases/cat-get-by-id'
 import { CatListInput, CatListOutput } from '@/core/cat/use-cases/cat-list'
 import { CatUpdateInput, CatUpdateOutput } from '@/core/cat/use-cases/cat-update'
-import { ApiTrancingInput } from '@/utils/request'
-import { IUsecase } from '@/utils/usecase'
+import { ApiTracingInput } from '@/utils/request'
+import { IUsecase } from '@/utils/domain/usecase'
 
-export abstract class ICatCreateAdapter implements IUsecase {
-  abstract execute(input: CatCreateInput, trace: ApiTrancingInput): Promise<CatCreateOutput>
+export abstract class ICatCreate implements IUsecase {
+  abstract execute(input: CatCreateInput, trace: ApiTracingInput): Promise<CatCreateOutput>
 }
 
-export abstract class ICatUpdateAdapter implements IUsecase {
-  abstract execute(input: CatUpdateInput, trace: ApiTrancingInput): Promise<CatUpdateOutput>
+export abstract class ICatUpdate implements IUsecase {
+  abstract execute(input: CatUpdateInput, trace: ApiTracingInput): Promise<CatUpdateOutput>
 }
 
-export abstract class ICatGetByIdAdapter implements IUsecase {
+export abstract class ICatGetById implements IUsecase {
   abstract execute(input: CatGetByIdInput): Promise<CatGetByIdOutput>
 }
 
-export abstract class ICatListAdapter implements IUsecase {
+export abstract class ICatList implements IUsecase {
   abstract execute(input: CatListInput): Promise<CatListOutput>
 }
 
-export abstract class ICatDeleteAdapter implements IUsecase {
-  abstract execute(input: CatDeleteInput, trace: ApiTrancingInput): Promise<CatDeleteOutput>
+export abstract class ICatDelete implements IUsecase {
+  abstract execute(input: CatDeleteInput, trace: ApiTracingInput): Promise<CatDeleteOutput>
 }
 ```
 
@@ -159,12 +182,12 @@ Some use cases need tracing context, others don't:
 
 ```typescript
 // With tracing — for operations that log events or need user context
-export abstract class ICatCreateAdapter implements IUsecase {
-  abstract execute(input: CatCreateInput, trace: ApiTrancingInput): Promise<CatCreateOutput>
+export abstract class ICatCreate implements IUsecase {
+  abstract execute(input: CatCreateInput, trace: ApiTracingInput): Promise<CatCreateOutput>
 }
 
 // Without tracing — for simple read operations
-export abstract class ICatGetByIdAdapter implements IUsecase {
+export abstract class ICatGetById implements IUsecase {
   abstract execute(input: CatGetByIdInput): Promise<CatGetByIdOutput>
 }
 ```
@@ -181,11 +204,11 @@ Match the signature to what the use case actually needs.
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
 │   Controller                                                    │
-│   └── Injects: ICatCreateAdapter                               │
+│   └── Injects: ICatCreate                                      │
 │                    │                                            │
 │                    ▼                                            │
 │   Module                                                        │
-│   └── Binds: ICatCreateAdapter → CatCreateUsecase              │
+│   └── Binds: ICatCreate → CatCreateUsecase                     │
 │                    │                                            │
 │                    ▼                                            │
 │   Use Case (core/)                                              │

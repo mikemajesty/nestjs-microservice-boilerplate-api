@@ -20,8 +20,8 @@ import type {
   IdempotencyPostgresModel,
   IdempotencyPostgresModelRepository
 } from '../../database/postgres/schemas/idempotency'
-import { IdempotencySchema } from '../../database/postgres/schemas/idempotency'
-import { TypeORMRepository } from '../../repository/postgres/repository'
+import { IdempotencyPostgresSchema } from '../../database/postgres/schemas/idempotency'
+import { PostgresRepository } from '../../repository/postgres/repository'
 import { IdempotencyEntity, IdempotencyStatusEnum } from '../entity'
 import type { IIdempotencyRepository, IIdempotencyTransactionRepository } from '../repository'
 import type {
@@ -35,13 +35,20 @@ import type {
 import { IdempotencyAcquireStatusEnum, IdempotencyCompleteStatus } from '../types'
 import { IdempotencyUtils } from '../utils'
 
+export type IdempotencyPostgresRepositoryArgs = {
+  readonly repository: IdempotencyPostgresModelRepository
+}
+
 @WithErrorOperation()
 export class IdempotencyPostgresRepository
-  extends TypeORMRepository<IdempotencyPostgresModel, IdempotencyEntity>
+  extends PostgresRepository<IdempotencyPostgresModel, IdempotencyEntity>
   implements IIdempotencyRepository, IIdempotencyTransactionRepository<EntityManager>
 {
-  constructor(readonly repository: IdempotencyPostgresModelRepository) {
-    super(repository, IdempotencyEntity)
+  private readonly args: IdempotencyPostgresRepositoryArgs
+
+  constructor(args: IdempotencyPostgresRepositoryArgs) {
+    super({ repository: args.repository, entity: IdempotencyEntity })
+    this.args = args
   }
 
   /**
@@ -63,16 +70,16 @@ export class IdempotencyPostgresRepository
       return this.tryAcquireInTransaction(input, transaction)
     }
 
-    return this.repository.manager.transaction('READ COMMITTED', async (manager) => {
+    return this.args.repository.manager.transaction('READ COMMITTED', async (manager) => {
       return this.tryAcquireInTransaction(input, manager)
     })
   }
 
   async release(input: IdempotencyReleaseInput): Promise<boolean> {
-    const result = await this.repository
+    const result = await this.args.repository
       .createQueryBuilder()
       .delete()
-      .from(IdempotencySchema)
+      .from(IdempotencyPostgresSchema)
       .where('scope = :scope', { scope: input.scope })
       .andWhere('namespace = :namespace', { namespace: input.namespace })
       .andWhere('key = :key', { key: input.key })
@@ -93,7 +100,7 @@ export class IdempotencyPostgresRepository
 
     const result = await repository
       .createQueryBuilder()
-      .update(IdempotencySchema)
+      .update(IdempotencyPostgresSchema)
       .set({
         status: IdempotencyStatusEnum.COMPLETED,
         responseStatus: input.response.statusCode,
@@ -137,14 +144,14 @@ export class IdempotencyPostgresRepository
 
     const result = await repository
       .createQueryBuilder()
-      .update(IdempotencySchema)
+      .update(IdempotencyPostgresSchema)
       .set({
         status: IdempotencyStatusEnum.FAILED,
         responseStatus: input.error?.statusCode ?? null,
         responseBody: storedError,
         expiresAt: () => `statement_timestamp() + (:ttlSeconds * INTERVAL '1 second')`,
         updatedAt: () => 'statement_timestamp()'
-      } as QueryDeepPartialEntity<IdempotencySchema>)
+      } as QueryDeepPartialEntity<IdempotencyPostgresSchema>)
       .where('scope = :scope', { scope: input.scope })
       .andWhere('namespace = :namespace', { namespace: input.namespace })
       .andWhere('key = :key', { key: input.key })
@@ -161,7 +168,7 @@ export class IdempotencyPostgresRepository
     input: IdempotencyTryAcquireInput,
     transaction: EntityManager
   ): Promise<IdempotencyTryAcquireOutput> {
-    const repository = transaction.getRepository<IdempotencyPostgresModel>(IdempotencySchema)
+    const repository = transaction.getRepository<IdempotencyPostgresModel>(IdempotencyPostgresSchema)
     const lockKey = JSON.stringify([input.scope, input.namespace, input.key])
     const [lock] = (await transaction.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS locked', [
       lockKey
@@ -184,7 +191,7 @@ export class IdempotencyPostgresRepository
       await repository
         .createQueryBuilder()
         .insert()
-        .into(IdempotencySchema)
+        .into(IdempotencyPostgresSchema)
         .values({
           id: UUIDUtils.v4(),
           scope: input.scope,
@@ -217,7 +224,7 @@ export class IdempotencyPostgresRepository
     if (expiration.expired) {
       const result = await repository
         .createQueryBuilder()
-        .update(IdempotencySchema)
+        .update(IdempotencyPostgresSchema)
         .set({
           owner: input.owner,
           fingerprint: input.fingerprint,
@@ -245,7 +252,7 @@ export class IdempotencyPostgresRepository
   }
 
   private getTransactionRepository(transaction?: EntityManager): IdempotencyPostgresModelRepository {
-    return transaction?.getRepository<IdempotencyPostgresModel>(IdempotencySchema) ?? this.repository
+    return transaction?.getRepository<IdempotencyPostgresModel>(IdempotencyPostgresSchema) ?? this.args.repository
   }
 
   /**

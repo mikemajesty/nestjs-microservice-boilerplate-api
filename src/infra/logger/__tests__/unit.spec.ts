@@ -5,30 +5,30 @@
  */
 
 import { RequestContextStore } from '@/utils/request/context'
-import { MockPinoHttp } from '@/utils/test'
+import { MockPinoHttp, MockUtils } from '@/utils/test'
 import { TestUtils } from '@/utils/test/utils'
 
 import type { ILoggerAdapter } from '../adapter'
 import { LoggerService } from '../service'
 
 describe(LoggerService.name, () => {
-  test('when requests log concurrently, should keep each traceid isolated', async () => {
+  test('when requests log concurrently, should keep each correlation ID isolated', async () => {
     const logger: ILoggerAdapter = new LoggerService()
     logger.logger = MockPinoHttp()
 
-    logger.info = TestUtils.mockReturnValue()
+    logger.info = MockUtils.mockReturnValue()
     await Promise.all(
-      ['trace-a', 'trace-b'].map((traceid) =>
-        RequestContextStore.runWithCorrelationId(traceid, async () => {
-          await new Promise((resolve) => setTimeout(resolve, traceid === 'trace-a' ? 10 : 0))
-          logger.info({ message: traceid })
+      ['correlation-a', 'correlation-b'].map((correlationId) =>
+        RequestContextStore.runWithCorrelationId(correlationId, async () => {
+          await new Promise((resolve) => setTimeout(resolve, correlationId === 'correlation-a' ? 10 : 0))
+          logger.info({ message: correlationId })
         })
       )
     )
 
     expect(logger.info).toHaveBeenCalledTimes(2)
 
-    const infoParams = TestUtils.getMockCalls(logger)(`info`).all().flat()
-    expect(infoParams.map((i) => i)).toEqual([{ message: 'trace-b' }, { message: 'trace-a' }])
+    const infoParams = TestUtils.getMockCalls(logger, `info`).all().flat()
+    expect(infoParams.map((i) => i)).toEqual([{ message: 'correlation-b' }, { message: 'correlation-a' }])
   })
 })

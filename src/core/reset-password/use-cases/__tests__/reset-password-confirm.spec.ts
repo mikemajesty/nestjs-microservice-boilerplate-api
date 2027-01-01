@@ -22,8 +22,16 @@ import { PasswordFixture } from '@/utils/test/e2e'
 
 import { ResetPasswordEntity } from '../../entity/reset-password'
 import { IResetPasswordRepository } from '../../repository/reset-password'
-import type { ResetPasswordConfirmInput, ResetPasswordConfirmVerify } from '../reset-password-confirm'
-import { ResetPasswordConfirmUsecase } from '../reset-password-confirm'
+import type {
+  ResetPasswordConfirmInput,
+  ResetPasswordConfirmParamsInput,
+  ResetPasswordConfirmVerify
+} from '../reset-password-confirm'
+import {
+  ResetPasswordConfirmParamsSchema,
+  ResetPasswordConfirmSchema,
+  ResetPasswordConfirmUsecase
+} from '../reset-password-confirm'
 import { RESET_PASSWORD_TOKEN_PURPOSE } from '../reset-password-send-email'
 
 describe(ResetPasswordConfirmUsecase.name, () => {
@@ -37,18 +45,18 @@ describe(ResetPasswordConfirmUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
-        TestUtils.mockProvider(IResetPasswordRepository),
-        TestUtils.mockProvider(ITokenAdapter, {
-          verify: TestUtils.mockResolvedValue<ResetPasswordConfirmVerify>({
+        MockUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IResetPasswordRepository),
+        MockUtils.mockProvider(ITokenAdapter, {
+          verify: MockUtils.mockResolvedValue<ResetPasswordConfirmVerify>({
             id: MockUtils.UUID(),
             purpose: RESET_PASSWORD_TOKEN_PURPOSE
           }) as ITokenAdapter['verify']
         }),
-        TestUtils.mockProvider(IInProcessEventEmitterAdapter, {
-          emit: TestUtils.mockReturnValue<InProcessEventEmitterOutput>()
+        MockUtils.mockProvider(IInProcessEventEmitterAdapter, {
+          emit: MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
         }),
-        TestUtils.mockProvider(ISessionAdapter, { revokeAll: TestUtils.mockResolvedValue() }),
+        MockUtils.mockProvider(ISessionAdapter, { revokeAll: MockUtils.mockResolvedValue() }),
         {
           provide: IConfirmResetPassword,
           useFactory: (
@@ -58,7 +66,13 @@ describe(ResetPasswordConfirmUsecase.name, () => {
             event: IInProcessEventEmitterAdapter,
             session: ISessionAdapter
           ) => {
-            return new ResetPasswordConfirmUsecase(repository, userRepository, token, event, session)
+            return new ResetPasswordConfirmUsecase({
+              resetPasswordRepository: repository,
+              userRepository,
+              token,
+              event,
+              session
+            })
           },
           inject: [
             IResetPasswordRepository,
@@ -80,33 +94,21 @@ describe(ResetPasswordConfirmUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as ResetPasswordConfirmInput),
+      () => usecase.execute({} as ResetPasswordConfirmInput, {} as ResetPasswordConfirmParamsInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<ResetPasswordConfirmInput>('token')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<ResetPasswordConfirmInput>('password')
-          },
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<ResetPasswordConfirmInput>('confirmPassword')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(ResetPasswordConfirmSchema, ResetPasswordConfirmParamsSchema)
       }
     )
   })
 
   test('when passwords are different, should expect an error', async () => {
-    await expect(usecase.execute({ confirmPassword: '123456', password: '1234567', token: '111' })).rejects.toThrow(
+    await expect(usecase.execute({ confirmPassword: '123456', password: '1234567' }, { token: '111' })).rejects.toThrow(
       ApiBadRequestException
     )
   })
 
-  const input: ResetPasswordConfirmInput = { confirmPassword: '123456', password: '123456', token: 'token' }
+  const input: ResetPasswordConfirmInput = { confirmPassword: '123456', password: '123456' }
+  const params: ResetPasswordConfirmParamsInput = { token: 'token' }
 
   const user = Schema.mock(UserEntitySchema).generate({
     overrides: {
@@ -123,44 +125,45 @@ describe(ResetPasswordConfirmUsecase.name, () => {
   })
 
   test('when user not found, should expect an error', async () => {
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(null)
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   test('when token was expired, should expect an error', async () => {
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(null)
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiUnauthorizedException)
   })
 
   const defaultResetPassword = new ResetPasswordEntity({ id: MockUtils.UUID(), token: 'token', user })
 
   test('when token is not a reset-password token (e.g. an access token), should expect an error', async () => {
-    token.verify = TestUtils.mockResolvedValue<UserRequest>({
-      id: user.id,
-      sid: MockUtils.UUID()
-    }) as ITokenAdapter['verify']
+    token.verify = MockUtils.mockResolvedValue<UserRequest>(
+      MockUtils.User({
+        id: user.id
+      })
+    ) as ITokenAdapter['verify']
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiUnauthorizedException)
   })
 
   test('when token is not the one pending for the user, should expect an error', async () => {
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(
       new ResetPasswordEntity({ id: MockUtils.UUID(), token: 'a-newer-token', user })
     )
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiUnauthorizedException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiUnauthorizedException)
   })
   test('when confirm successfully, should expect a void', async () => {
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(user.clone())
-    userRepository.create = TestUtils.mockResolvedValue<CreatedModel>()
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())
-    repository.remove = TestUtils.mockResolvedValue<RemovedModel>()
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(user.clone())
+    userRepository.create = MockUtils.mockResolvedValue<CreatedModel>()
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())
+    repository.remove = MockUtils.mockResolvedValue<RemovedModel>()
 
-    await expect(usecase.execute(input)).resolves.toBeUndefined()
+    await expect(usecase.execute(input, params)).resolves.toBeUndefined()
     expect(userRepository.create).toHaveBeenCalled()
   })
 
@@ -173,14 +176,14 @@ describe(ResetPasswordConfirmUsecase.name, () => {
         password: PasswordFixture.MASKED.hash
       })
     )
-    userRepository.findOneWithRelation = TestUtils.mockResolvedValue<UserEntity>(storedUser)
-    userRepository.create = TestUtils.mockResolvedValue<CreatedModel>()
-    repository.findByIdUserId = TestUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())
-    repository.remove = TestUtils.mockResolvedValue<RemovedModel>()
+    userRepository.findOneWithRelation = MockUtils.mockResolvedValue<UserEntity>(storedUser)
+    userRepository.create = MockUtils.mockResolvedValue<CreatedModel>()
+    repository.findByIdUserId = MockUtils.mockResolvedValue<ResetPasswordEntity>(defaultResetPassword.clone())
+    repository.remove = MockUtils.mockResolvedValue<RemovedModel>()
 
-    await usecase.execute(input)
+    await usecase.execute(input, params)
 
-    const saved = TestUtils.getMockCalls<IUserRepository>(userRepository)(`create`).first().params(0)
+    const saved = TestUtils.getMockCalls(userRepository, `create`).first().params(0)
     expect(saved.password.password).not.toBe(input.password)
     await expect(PasswordUtils.compare(input.password, saved.password.password)).resolves.toBe(true)
     TestUtils.expectToHaveBeenCalledWith(session.revokeAll, storedUser.id)

@@ -22,10 +22,13 @@ timeout does not cancel or bound work performed by guards.
 
 ## Distributed propagation
 
-`X-Request-Deadline` carries the deadline as Unix epoch milliseconds. `HttpBuilder`
-automatically forwards the active deadline on outbound requests, alongside `traceid`.
+`X-Request-Deadline` carries the deadline as Unix epoch milliseconds. `HttpBuilder` automatically forwards the active deadline on outbound requests,
+alongside `x-correlation-id` and `x-trace-id`. OpenTelemetry HTTP
+instrumentation separately propagates the distributed trace context using its
+configured propagator. See [Request Context](./request-context.md) for the
+meaning of each identifier.
 The receiving service validates the header and takes the earlier of it and its own
-route/global timeout. An invalid value returns `400`; an expired deadline returns `408`.
+route/global timeout. An invalid value returns `502`; an expired deadline returns `408`.
 
 Because this is an absolute timestamp, services should have synchronized clocks.
 Treat it as untrusted input: it can reduce the caller's own budget, but cannot raise
@@ -33,7 +36,7 @@ the receiving service's configured maximum.
 
 ## Where it's read
 
-[`TimeoutBudget.getDependencyTimeoutMs()`](../../src/utils/request/timeout-budget.ts) reads the current deadline and picks the lower of the two values. Use it when calling a dependency from a use case or repository:
+[`TimeoutBudget.getDependencyTimeoutMs()`](../../src/utils/request/timeout-budget.ts) reads the current deadline and returns the lower of the static dependency timeout and the time remaining after the response safety margin. Use it when integrating a dependency that accepts a per-call timeout:
 
 ```ts
 static getDependencyTimeoutMs(): number {
@@ -41,16 +44,22 @@ static getDependencyTimeoutMs(): number {
 
   if (!deadline) return TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 
-  return deadline.getTimeoutMs(TimeoutBudget.DEPENDENCY_TIMEOUT_MS)
+  return Math.min(TimeoutBudget.getDependencyRemainingMs(deadline), TimeoutBudget.DEPENDENCY_TIMEOUT_MS)
 }
 ```
 
+The helper returns `0` when the deadline has no usable time left; it does not
+start or reject dependency work. The custom integration must handle that case.
+The HTTP client performs this check before sending a request.
+
 The HTTP client applies the same rule with its own inputs:
 
-- [`HttpBuilder.execute()`](../../src/infra/http/http-builder.ts) — bounds the outbound request's Axios `timeout` by `Deadline.getCurrent()`, using `deadline.getTimeoutMs(...)` over the configured timeout (an explicit `.timeout(ms)`, the instance default, or `DEPENDENCY_TIMEOUT_MS`).
-- [`HttpResilienceService`](../../src/infra/http/service.ts) — bounds the retry budget by the remaining deadline, so retries stop once there isn't enough time left for another attempt to plausibly succeed before the inbound request itself times out. An explicit `retryBudgetMs` (set via `.retry({ retryBudgetMs })`) can only ever shrink this budget further, never extend it past the deadline.
+- [`HttpBuilder.execute()`](../../src/infra/http/http-builder.ts) — caps the configured Axios timeout (explicit `.timeout(ms)`, instance default, or `DEPENDENCY_TIMEOUT_MS`) to the deadline's remaining time minus `RESPONSE_SAFETY_MARGIN_MS`.
+- [`HttpResilienceService`](../../src/infra/http/service.ts) — caps the retry budget at `DEPENDENCY_TIMEOUT_MS`; retries also stop at the active deadline with the response margin preserved. An explicit `retryBudgetMs` can only shrink that configured budget.
 
-When there's no deadline in context — jobs, cron tasks, scripts, anything outside an inbound HTTP request — both call sites fall back to the static `TimeoutBudget.DEPENDENCY_TIMEOUT_MS` ceiling.
+Without an active deadline, the default timeout and retry budget use
+`DEPENDENCY_TIMEOUT_MS`. Explicit HTTP timeout overrides can change the
+request timeout outside an inbound request.
 
 ## API
 
@@ -71,7 +80,10 @@ Deadline.getCurrent() // the current request's deadline, or undefined in jobs/cr
 TimeoutBudget.getDependencyTimeoutMs() // time left for a dependency call, capped at DEPENDENCY_TIMEOUT_MS
 ```
 
-`remainingMs()` is clamped to `0` rather than going negative, so `getTimeoutMs` always returns a value safe to pass straight to Axios or any other timeout-accepting API, with no extra validation needed at the call site.
+`remainingMs()` is clamped to `0` rather than going negative, so
+`getTimeoutMs()` never returns a negative value. For dependency work that must
+leave time to send a response, use `TimeoutBudget.getDependencyTimeoutMs()`
+instead of passing the full remaining deadline.
 
 ## Related
 

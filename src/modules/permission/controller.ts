@@ -45,7 +45,7 @@ export class PermissionController {
   @Version('1')
   @Permission('permission:update')
   async update(@Req() { body, params }: ApiRequest): Promise<PermissionUpdateOutput> {
-    return await this.updateUsecase.execute({ ...body, id: params.id } as PermissionUpdateInput)
+    return await this.updateUsecase.execute(body as PermissionUpdateInput, { id: String(params.id) })
   }
 
   @Get(`routes`)

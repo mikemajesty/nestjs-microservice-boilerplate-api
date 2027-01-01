@@ -12,7 +12,8 @@ import paginate from 'mongoose-paginate-v2'
 
 import { IdempotencyScopeEnum, IdempotencyStatusEnum } from '@/infra/idempotency/entity'
 import { MongoRepositoryModelSessionType } from '@/utils/mongoose'
-import { IMongoSchema } from '@/utils/types'
+
+import { IMongoSchema, MongoConnectionName } from '../../types'
 
 @Schema({
   collection: 'idempotency_records',
@@ -21,7 +22,7 @@ import { IMongoSchema } from '@/utils/types'
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class IdempotencyMongoRecord implements IMongoSchema<IdempotencyMongoModel> {
+export class IdempotencyMongo implements IMongoSchema<IdempotencyMongoModel> {
   static readonly COLLECTION_NAME = 'idempotency_records'
 
   @Prop({ required: true, type: String })
@@ -66,9 +67,11 @@ export class IdempotencyMongoRecord implements IMongoSchema<IdempotencyMongoMode
       IdempotencyMongoSchema as MongooseSchema
     )
   }
+
+  connectionName = MongoConnectionName.PRIMARY
 }
 
-const IdempotencyMongoSchema = SchemaFactory.createForClass(IdempotencyMongoRecord)
+const IdempotencyMongoSchema = SchemaFactory.createForClass(IdempotencyMongo)
 IdempotencyMongoSchema.index(
   { scope: 1, namespace: 1, key: 1 },
   { name: 'uq_idempotency_records_scope_namespace_key', unique: true }
@@ -77,5 +80,5 @@ IdempotencyMongoSchema.plugin(paginate)
 
 export { IdempotencyMongoSchema }
 
-export type IdempotencyMongoModel = Document & IdempotencyMongoRecord
+export type IdempotencyMongoModel = Document & IdempotencyMongo
 export type IdempotencyMongoModelRepository = MongoRepositoryModelSessionType<PaginateModel<IdempotencyMongoModel>>

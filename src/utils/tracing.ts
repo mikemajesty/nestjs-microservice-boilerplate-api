@@ -19,10 +19,7 @@ import { NodeSDK } from '@opentelemetry/sdk-node'
 import { bold, red } from 'colorette'
 import { ServerResponse } from 'http'
 
-import { LoggerService } from '@/infra/logger/service'
-
 import { name } from '../../package.json'
-import { ApiInternalServerException } from './exception'
 import type {
   ApiNodeRequest} from './request';
 import {
@@ -33,8 +30,7 @@ import {
   TRACE_ID_HEADER
 } from './request'
 
-const logger = new LoggerService()
-diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ERROR)
+diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.INFO)
 
 const IGNORED_INCOMING_PATHS = ['/health', '/favicon.ico', '/api-docs']
 
@@ -62,7 +58,7 @@ const httpInstrumentation = new HttpInstrumentation({
       const request = getOriginRequest(response)
       if (request) span.updateName(buildSpanName(request))
     } catch (error) {
-      logger.warn({ message: 'Error in HTTP response hook', metadata: { cause: error } })
+      diag.warn('Error in HTTP response hook', error)
     }
   },
   requestHook: (span, request) => {
@@ -83,10 +79,7 @@ const httpInstrumentation = new HttpInstrumentation({
 
       span.updateName(buildSpanName(request))
     } catch (error) {
-      logger.warn({
-        message: 'Error in HTTP request hook',
-        metadata: { cause: error }
-      })
+      diag.warn('Error in HTTP request hook', error)
     }
   }
 })
@@ -97,7 +90,7 @@ const redisInstrumentation = new RedisInstrumentation({
     try {
       span.updateName(`db.redis.${cmdName}`)
     } catch (error) {
-      logger.warn({ message: 'Error in Redis response hook', metadata: { cause: error } })
+      diag.warn('Error in Redis response hook', error)
     }
   }
 })
@@ -113,7 +106,7 @@ const pgInstrumentation = new PgInstrumentation({
     try {
       span.updateName(`db.postgres.${responseInfo.data.command}`)
     } catch (error) {
-      logger.warn({ message: 'Error in PostgreSQL response hook', metadata: { cause: error } })
+      diag.warn('Error in PostgreSQL response hook', error)
     }
   }
 })
@@ -137,41 +130,31 @@ let isInitialized = false
 
 const start = (): void => {
   if (isInitialized) {
-    logger.warn({ message: 'Tracing already started' })
+    diag.warn('Tracing already started')
     return
   }
 
   try {
     sdk.start()
     isInitialized = true
-    logger.log('✅ Tracing started successfully (exporter: otlp-grpc)')
+    diag.info('Tracing started successfully (exporter: otlp-grpc)')
   } catch (error) {
-    logger.error(
-      new ApiInternalServerException({
-        message: 'Tracing start error',
-        metadata: { cause: error, code: 'TRACING_START_ERROR' }
-      })
-    )
+    diag.error('Tracing start error', error)
   }
 }
 
 export const shutdown = async (): Promise<void> => {
   if (!isInitialized) {
-    logger.warn({ message: 'Tracing not initialized, skipping shutdown' })
+    diag.warn('Tracing not initialized, skipping shutdown')
     return
   }
 
   try {
     await sdk.shutdown()
     isInitialized = false
-    logger.log(bold(red('🎯 tracing disconnected')))
+    diag.info(bold(red('Tracing disconnected')))
   } catch (error) {
-    logger.error(
-      new ApiInternalServerException({
-        message: 'Tracing shutdown error',
-        metadata: { cause: error, code: 'TRACING_SHUTDOWN_ERROR' }
-      })
-    )
+    diag.error('Tracing shutdown error', error)
     throw error
   }
 }

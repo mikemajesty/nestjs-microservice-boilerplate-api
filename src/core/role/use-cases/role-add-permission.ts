@@ -4,35 +4,43 @@
 import { PermissionEntity, PermissionEntitySchema } from '@/core/permission/entity/permission'
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema, Schema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { RoleEntitySchema, RoleNotFoundException } from '../entity/role'
 import { IRoleRepository } from '../repository/role'
 
-export const RoleAddPermissionSchema = RoleEntitySchema.pick({
+export const RoleAddPermissionSchema = Schema.object({ permissions: Schema.array(PermissionEntitySchema.shape.name) })
+
+export const RoleAddPermissionParamsSchema = RoleEntitySchema.pick({
   id: true
-}).and(Schema.object({ permissions: Schema.array(PermissionEntitySchema.shape.name) }))
+})
+export type RoleAddPermissionUsecaseArgs = {
+  readonly repository: IRoleRepository
+  readonly permissionRepository: IPermissionRepository
+  readonly cacheAside: ICacheAsideAdapter
+}
 
+@WithErrorOperation()
 export class RoleAddPermissionUsecase implements IUsecase {
-  constructor(
-    private readonly roleRepository: IRoleRepository,
-    private readonly permissionRepository: IPermissionRepository,
-    private readonly cacheAside: ICacheAsideAdapter
-  ) {}
+  private readonly args: RoleAddPermissionUsecaseArgs
 
-  @ValidateSchema(RoleAddPermissionSchema)
-  async execute(input: RoleAddPermissionInput): Promise<RoleAddPermissionOutput> {
-    const role = await this.roleRepository.findOne({ id: input.id })
+  constructor(args: RoleAddPermissionUsecaseArgs) {
+    this.args = args
+  }
+
+  @ValidateSchema(RoleAddPermissionSchema, RoleAddPermissionParamsSchema)
+  async execute(input: RoleAddPermissionInput, params: RoleAddPermissionParamsInput): Promise<RoleAddPermissionOutput> {
+    const role = await this.args.repository.findOne({ id: params.id })
 
     if (!role) {
-      throw new RoleNotFoundException({ identifier: input.id })
+      throw new RoleNotFoundException({ identifier: params.id })
     }
 
-    const permissions = await this.permissionRepository.findIn({ name: input.permissions })
+    const permissions = await this.args.permissionRepository.findIn({ name: input.permissions })
 
     for (const permissionName of input.permissions) {
       const existingPermission = permissions.find((p) => p.exists(permissionName))
@@ -47,10 +55,12 @@ export class RoleAddPermissionUsecase implements IUsecase {
       role.addPermission(permission)
     }
 
-    await this.roleRepository.create(role.toData())
-    await this.cacheAside.invalidate(Namespaces.roleById(role.id))
+    await this.args.repository.create(role.toData())
+    await this.args.cacheAside.invalidate(Namespaces.roleById(role.id))
   }
 }
 
 export type RoleAddPermissionInput = InferSchema<typeof RoleAddPermissionSchema>
+export type RoleAddPermissionParamsInput = InferSchema<typeof RoleAddPermissionParamsSchema>
+
 export type RoleAddPermissionOutput = void

@@ -16,7 +16,10 @@ from `@/utils/test/e2e`.
 ## Template
 
 ```typescript
-export class {Entity}Fixture extends DatabaseFixture<{Entity}Schema> implements ITestFixture<{Entity}Entity> {
+export class {Entity}Fixture
+  extends DatabaseFixture<{Entity}PostgresSchema>
+  implements ITestFixture<{Entity}Entity>
+{
   public entity = new {Entity}Entity({
     id: UUIDUtils.v4(),
     // fields that drive the tests: literals or shared constants
@@ -24,11 +27,7 @@ export class {Entity}Fixture extends DatabaseFixture<{Entity}Schema> implements 
   })
 
   constructor() {
-    super({Entity}Schema)
-  }
-
-  override(overrides: Partial<{Entity}Entity>): {Entity}Entity {
-    return new {Entity}Entity({ ...this.entity.toData(), ...overrides })
+    super({Entity}PostgresSchema)
   }
 
   async up(repository: I{Entity}Repository): Promise<void> {
@@ -50,14 +49,13 @@ export class {Entity}Fixture extends DatabaseFixture<{Entity}Schema> implements 
 ### Types
 
 - Extend `DatabaseFixture<Schema>` with the **persistence schema**; it provides
-  `insertIfNotExists` and `deleteAllRows`.
+  `insertIfNotExists` and `deleteAllRows`. This base uses TypeORM's
+  `EntityManager`, so shared fixtures use PostgreSQL schemas such as
+  `UserPostgresSchema`; it is not a Mongo fixture base.
 - Implement `ITestFixture<Entity>` with the **domain entity**.
-- Implement only the members that apply, using `Omit` or `Pick` instead of
-  empty methods:
-  - `OmitProperties<ITestFixture<Entity>, 'override'>` when `entity` is a list with no
-    single item to override;
-  - `PickProperties<ITestFixture<Entity>, 'down'>` when the fixture only cleans rows the
-    API creates during the test.
+- Implement only the members that apply, using `Pick` instead of empty methods.
+  For example, use `PickProperties<ITestFixture<Entity>, 'down'>` when the
+  fixture only cleans rows the API creates during the test.
 
 ### `entity`
 
@@ -71,10 +69,9 @@ export class {Entity}Fixture extends DatabaseFixture<{Entity}Schema> implements 
   the controllers' metadata) instead of a hand-written copy, so they stay in
   sync with the code.
 
-### `override()`
-
-- Returns a **new** entity from `entity.toData()` plus the overrides.
-- Never mutates `entity`: the seeded data stays the same for every test.
+Scenario-specific entities belong in the test unless they represent a reusable
+relationship or seed behavior that belongs in a named fixture method. Keep the
+fixture's baseline entity stable across cases.
 
 ### `up()`
 

@@ -126,7 +126,7 @@ Use `markPermanentFailure` for a permanent error: it moves the record straight t
 
 ### Retryable failure
 
-`markFailed` stores the error and the caller-provided `nextAttemptAt`, then clears the token and lease. The provider validates the timestamp but does not calculate the delivery retry delay; retry policy belongs to the worker. The `nextAttemptAt` value must not be more than the configured clock-skew tolerance in the past.
+`markFailed` stores the error and the caller-provided `nextAttemptAt`, then clears the token and lease. The provider validates the timestamp but does not calculate the delivery retry delay; retry policy belongs to the worker. The `nextAttemptAt` value must not be more than the 1-second clock-skew tolerance in the past.
 
 - If `attempts < maxAttempts`, the row returns to `PENDING` and the provider emits `RETRY_SCHEDULED`.
 - If `attempts >= maxAttempts`, the row becomes `FAILED` with `failureKind = EXHAUSTED`; `nextAttemptAt` is not advanced and the provider emits `EXHAUSTED`.
@@ -155,6 +155,17 @@ The lifecycle signals are local notifications for observers, logs, or metrics. T
 
 ## Persistence notes
 
-The PostgreSQL entity declares unique `eventId`, claimable/sweepable/aggregate indexes, and state constraints. There is currently no dedicated PostgreSQL migration for the outbox table, so production deployments must create its table, indexes, and constraints before enabling the provider. MongoDB uses a migration because `autoIndex` is disabled; it creates unique indexes for `eventId` and `id`, plus claimable, claim-token, sweepable, and aggregate indexes. MongoDB's Mongoose schema validates fields, but does not enforce every cross-field state constraint at the database level.
+The PostgreSQL entity declares unique `eventId`, claimable/sweepable/aggregate
+indexes, and state constraints. There is currently no dedicated PostgreSQL
+migration for the outbox table, so production deployments must create its table,
+indexes, and constraints before enabling the provider.
+
+MongoDB's Mongoose schema validates fields, but does not enforce every
+cross-field state constraint at the database level. An index migration exists
+at [CreateTransactionalOutboxIndexes](../../src/infra/database/mongo/migrations/20261205044600000_createTransactionalOutboxIndexes.ts),
+but it is not currently included in the [`migrations` array](../../src/infra/database/mongo/migrations/cli.ts).
+Therefore, `npm run migration-mongo:run` does not apply those indexes yet;
+register the migration or create the indexes separately before enabling the
+MongoDB provider in production.
 
 PostgreSQL obtains enqueue defaults from database columns. MongoDB initializes enqueue timestamps from the application clock. Claim, transition, and sweep timestamps use the database clock in both providers. If application and MongoDB clocks differ, keep them synchronized.

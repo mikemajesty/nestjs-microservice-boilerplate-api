@@ -39,7 +39,7 @@ export class UserController {
   @Version('1')
   @Permission('user:update')
   async update(@Req() { body, params }: ApiRequest): Promise<UserUpdateOutput> {
-    return this.updateUsecase.execute({ ...body, id: params.id } as UserUpdateInput)
+    return this.updateUsecase.execute(body as UserUpdateInput, { id: String(params.id) })
   }
 
   @Get()
@@ -73,7 +73,7 @@ export class UserController {
   @Version('1')
   @Permission('user:changepassword')
   async changePassword(@Req() { params, body }: ApiRequest): Promise<UserChangePasswordOutput> {
-    return await this.changePassUsecase.execute({ id: params.id, ...body } as UserChangePasswordInput)
+    return await this.changePassUsecase.execute(body as UserChangePasswordInput, { id: String(params.id) })
   }
 
   @Delete(':id')

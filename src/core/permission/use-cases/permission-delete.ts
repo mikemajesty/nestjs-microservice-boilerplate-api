@@ -2,9 +2,9 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { IPermissionRepository } from '@/core/permission/repository/permission'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { PermissionEntity, PermissionEntitySchema, PermissionNotFoundException } from '../entity/permission'
 
@@ -12,12 +12,21 @@ export const PermissionDeleteSchema = PermissionEntitySchema.pick({
   id: true
 })
 
+export type PermissionDeleteUsecaseArgs = {
+  readonly repository: IPermissionRepository
+}
+
+@WithErrorOperation()
 export class PermissionDeleteUsecase implements IUsecase {
-  constructor(private readonly permissionRepository: IPermissionRepository) {}
+  private readonly args: PermissionDeleteUsecaseArgs
+
+  constructor(args: PermissionDeleteUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(PermissionDeleteSchema)
   async execute({ id }: PermissionDeleteInput): Promise<PermissionDeleteOutput> {
-    const permission = await this.permissionRepository.findOneWithRelation({ id }, { roles: true })
+    const permission = await this.args.repository.findOneWithRelation({ id }, { roles: true })
 
     if (!permission) {
       throw new PermissionNotFoundException({ identifier: id })
@@ -27,7 +36,7 @@ export class PermissionDeleteUsecase implements IUsecase {
 
     permission.deactivate()
 
-    await this.permissionRepository.create(permission.toData())
+    await this.args.repository.create(permission.toData())
 
     return permission.toData()
   }

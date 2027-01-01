@@ -8,7 +8,7 @@ import { Db } from 'mongodb'
 
 import { TransactionalOutboxUtils } from '@/infra/transactional-outbox/utils'
 
-import { TransactionalOutboxMongoRecord } from '../schemas/transactional-outbox'
+import { TransactionalOutboxMongo } from '../schemas/transactional-outbox'
 
 export class CreateTransactionalOutboxIndexes implements IMongoMigration {
   get version(): string {
@@ -16,7 +16,7 @@ export class CreateTransactionalOutboxIndexes implements IMongoMigration {
   }
 
   async up(db: Db): Promise<void> {
-    const collection = db.collection(TransactionalOutboxMongoRecord.COLLECTION_NAME)
+    const collection = db.collection(TransactionalOutboxMongo.COLLECTION_NAME)
 
     await collection.createIndex(
       { eventId: 1 },
@@ -43,7 +43,7 @@ export class CreateTransactionalOutboxIndexes implements IMongoMigration {
   }
 
   async down(db: Db): Promise<void> {
-    const collection = db.collection(TransactionalOutboxMongoRecord.COLLECTION_NAME)
+    const collection = db.collection(TransactionalOutboxMongo.COLLECTION_NAME)
 
     await collection.dropIndex(TransactionalOutboxUtils.AGGREGATE_INDEX)
     await collection.dropIndex(TransactionalOutboxUtils.SWEEPABLE_INDEX)

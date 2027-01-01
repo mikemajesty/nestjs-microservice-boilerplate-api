@@ -1,18 +1,22 @@
 # Modules Layer
 
-The **Modules Layer** is where **framework meets business logic**. Unlike the Core layer (pure TypeScript), here we **embrace NestJS** — decorators, dependency injection, HTTP concerns, and all the productivity they bring.
+The **Modules Layer** owns NestJS composition: controllers, modules, and
+provider wiring. Core use cases are usually plain TypeScript classes, but
+they may import project dependencies such as contracts from `infra/` and
+utilities from `utils/`.
 
 ## Philosophy: Framework by Design
 
 ```
-Core Layer    → Pure TypeScript, no frameworks, business logic only
+Core Layer    → Business logic; project dependencies are allowed
 Modules Layer → NestJS, decorators, HTTP, database specifics
 ```
 
-This separation is **intentional**:
-- Core can be tested without any framework
-- Modules handle all infrastructure concerns
-- Swapping frameworks only affects Modules, not Core
+Keep NestJS wiring and HTTP entry-point concerns in `modules/`. This is a
+responsibility convention, **not** a rule that Core must have zero
+dependencies on `infra/`, `utils/`, or other project code. Contracts can live
+in `core/`, `infra/`, or `modules/` according to ownership and reuse; use an
+abstraction when it helps rather than creating one for every dependency.
 
 ---
 
@@ -21,40 +25,42 @@ This separation is **intentional**:
 ```
 src/modules/
 ├── cat/
-│   ├── adapter.ts       # Use case contracts (ICatCreateAdapter, etc.)
+│   ├── interfaces.ts    # Module-level use case contracts
 │   ├── controller.ts    # HTTP entry point
 │   ├── module.ts        # NestJS wiring
 │   └── repository.ts    # ICatRepository implementation
 ├── user/
-│   └── ...
+│   ├── interfaces.ts    # IUserCreate, IUserUpdate, etc.
+│   ├── controller.ts
+│   └── module.ts
 ├── login/
 │   └── ...
 └── health/
     └── ...
 ```
 
-Each **module** has the same structure: `adapter.ts`, `controller.ts`, `module.ts`, `repository.ts`.
+Module files vary by feature. Current module-level use-case contracts are
+declared in `interfaces.ts`; repository implementations and auxiliary service
+files exist only in modules that need them.
 
 ---
 
-## Where Abstraction Meets Implementation
+## Where Dependencies Are Composed
 
-This is the key insight — Modules is where **Core abstractions become real**:
+Modules is where Nest providers are composed and bindings are made:
 
 ```
-Core (abstraction)           →  Modules (implementation)
-─────────────────────────────────────────────────────────
-ICatRepository               →  CatRepository
-ICatCreateAdapter            →  bound to CatCreateUsecase
-ICatUpdateAdapter            →  bound to CatUpdateUsecase
+ICatRepository (core)          →  CatRepository (modules)
+ICatCreate (modules)           →  CatCreateUsecase (core)
+IHttpAdapter (infra)           →  HttpResilienceService (infra)
 ```
 
-The `module.ts` is the glue:
+The `module.ts` is the glue for feature-level bindings:
 
 ```typescript
 // Binding abstraction to implementation
-{ provide: ICatRepository, useFactory: ... → new CatRepository(...) }
-{ provide: ICatCreateAdapter, useFactory: ... → new CatCreateUsecase(...) }
+{ provide: ICatRepository, useFactory: ... → new CatRepository({ repository }) }
+{ provide: ICatCreate, useFactory: ... → new CatCreateUsecase({ repository }) }
 ```
 
 ---
@@ -72,7 +78,9 @@ The `module.ts` is the glue:
 
 ---
 
-## Data Flow
+## Runtime Flow
+
+This shows runtime collaboration, not source import restrictions:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -86,7 +94,7 @@ The `module.ts` is the glue:
 │   │ Controller  │ ◄── @Version, @Permission, ApiRequest        │
 │   └─────────────┘                                              │
 │         │                                                       │
-│         │ Injects ICatCreateAdapter                            │
+│         │ Injects ICatCreate                                    │
 │         ▼                                                       │
 │   ┌─────────────┐                                              │
 │   │   Module    │ ◄── Binds Adapter → UseCase                  │
@@ -112,8 +120,8 @@ The `module.ts` is the glue:
 
 2. **Create the Adapter** — Define use case contracts
    ```typescript
-   // adapter.ts
-   export abstract class IProductCreateAdapter implements IUsecase { ... }
+   // interfaces.ts
+   export abstract class IProductCreate implements IUsecase { ... }
    ```
    See [adapter.md](./adapter.md)
 
@@ -156,4 +164,4 @@ The `module.ts` is the glue:
 - [Repository](./repository.md) — Database implementation
 - [Test (E2E)](./test.md) — Integration tests with Testcontainers
 - [Health](./health.md) — Probes, metrics and dashboard
-- [Core Layer](../core/README.md) — Business logic (abstractions)
+- [Core Layer](../core/README.md) — Domain entities and use cases

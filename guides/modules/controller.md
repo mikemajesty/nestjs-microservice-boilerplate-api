@@ -7,11 +7,13 @@ Controllers are the **HTTP entry point** of the application. Unlike the Core lay
 The Modules layer is where **framework productivity** meets **clean architecture**:
 
 ```
-Core Layer    → Pure TypeScript, no frameworks, business logic
+Core Layer    → Business logic; may use project dependencies, normally no Nest wiring
 Modules Layer → NestJS, decorators, HTTP concerns, framework features
 ```
 
-This is **intentional**. Controllers handle HTTP-specific concerns:
+This is **intentional**: HTTP entry-point and NestJS wiring belong here, but
+Core is not required to avoid imports from `infra/`, `utils/`, or other project
+areas. Controllers handle HTTP-specific concerns:
 - Route definitions
 - HTTP methods and status codes
 - Request parsing
@@ -48,16 +50,16 @@ import { ApiRequest } from '@/utils/request'
 import { SearchHttpSchema } from '@/utils/search'
 import { SortHttpSchema } from '@/utils/sort'
 
-import { ICatCreateAdapter, ICatDeleteAdapter, ICatGetByIdAdapter, ICatListAdapter, ICatUpdateAdapter } from './adapter'
+import { ICatCreate, ICatDelete, ICatGetById, ICatList, ICatUpdate } from './interfaces'
 
 @Controller('cats')
 export class CatController {
   constructor(
-    private readonly createUsecase: ICatCreateAdapter,
-    private readonly updateUsecase: ICatUpdateAdapter,
-    private readonly getByIdUsecase: ICatGetByIdAdapter,
-    private readonly listUsecase: ICatListAdapter,
-    private readonly deleteUsecase: ICatDeleteAdapter
+    private readonly createUsecase: ICatCreate,
+    private readonly updateUsecase: ICatUpdate,
+    private readonly getByIdUsecase: ICatGetById,
+    private readonly listUsecase: ICatList,
+    private readonly deleteUsecase: ICatDelete
   ) {}
 
   // ... methods
@@ -72,11 +74,11 @@ Use cases are injected via **Adapter interfaces**, not concrete classes:
 
 ```typescript
 constructor(
-  private readonly createUsecase: ICatCreateAdapter,
-  private readonly updateUsecase: ICatUpdateAdapter,
-  private readonly getByIdUsecase: ICatGetByIdAdapter,
-  private readonly listUsecase: ICatListAdapter,
-  private readonly deleteUsecase: ICatDeleteAdapter
+  private readonly createUsecase: ICatCreate,
+  private readonly updateUsecase: ICatUpdate,
+  private readonly getByIdUsecase: ICatGetById,
+  private readonly listUsecase: ICatList,
+  private readonly deleteUsecase: ICatDelete
 ) {}
 ```
 
@@ -209,11 +211,11 @@ See [Sort Utils](../utils/sort.md) and [Search Utils](../utils/search.md).
 @Controller('cats')
 export class CatController {
   constructor(
-    private readonly createUsecase: ICatCreateAdapter,
-    private readonly updateUsecase: ICatUpdateAdapter,
-    private readonly getByIdUsecase: ICatGetByIdAdapter,
-    private readonly listUsecase: ICatListAdapter,
-    private readonly deleteUsecase: ICatDeleteAdapter
+    private readonly createUsecase: ICatCreate,
+    private readonly updateUsecase: ICatUpdate,
+    private readonly getByIdUsecase: ICatGetById,
+    private readonly listUsecase: ICatList,
+    private readonly deleteUsecase: ICatDelete
   ) {}
 
   @Post()

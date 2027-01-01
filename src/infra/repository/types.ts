@@ -2,12 +2,19 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/repository.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
+import type { Document, Types } from 'mongoose'
 import type { Brackets, FindOptionsWhere } from 'typeorm'
 
 import type { IEntity } from '@/utils/domain'
 import { ApiConflictException, ApiPreconditionFailedException } from '@/utils/exception'
 import type { FieldQuery, FilterQuery } from '@/utils/mongoose'
-import type { AnyFunction, DatabaseTransaction, EntityPartialKeys, OmitProperties } from '@/utils/types'
+import type {
+  AnyFunction,
+  DatabaseTransaction,
+  EntityPartialKeys,
+  OmitProperties,
+  SchemaEntityKey
+} from '@/utils/types'
 
 export type UpdatedModel = {
   matchedCount: number
@@ -69,7 +76,7 @@ export type JoinType<T> = {
  */
 export type MakePartialFilter<T> = {
   [
-    K in keyof T as K extends '_schema'
+    K in keyof T as K extends SchemaEntityKey
       ? never
       : T[K] extends AnyFunction
         ? never
@@ -262,3 +269,5 @@ export class ApiOptimisticLockRejectedError extends ApiPreconditionFailedExcepti
     })
   }
 }
+
+export type MongoDocument = Document<string | Types.ObjectId>

@@ -3,12 +3,24 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
 import type {
+  CacheAsideInvalidateOptionsInput,
   CacheAsideJsonValue,
   CacheAsideReadThroughManyLoaderInput,
   CacheAsideReadThroughOptionsInput,
   CacheAsideSingleFlightOptionsInput
 } from './types'
 
+/**
+ * Cache-aside with TTL-based expiration.
+ *
+ * Consistency: invalidation does NOT cancel loads already in progress.
+ * A read that missed the cache before an invalidation may finish after it
+ * and write the old value back. That value stays until its TTL (plus
+ * jitter) expires, or until the next invalidation.
+ *
+ * Do not rely on this cache for data that requires immediate consistency,
+ * such as instant permission revocation.
+ */
 export abstract class ICacheAsideAdapter {
   /**
    * Read-through cache lookup.
@@ -20,6 +32,8 @@ export abstract class ICacheAsideAdapter {
    * every MISS triggers its own `loader` execution. Use
    * `readThroughSingleFlight` when concurrent calls for the same key
    * are expected and the `loader` is expensive.
+   * A call made after an invalidation may still join a load started before
+   * it and receive the old value.
    */
   abstract readThrough<T extends CacheAsideJsonValue>(
     key: string,
@@ -66,25 +80,26 @@ export abstract class ICacheAsideAdapter {
   /**
    * Invalidates a single cache key.
    *
-   * Failures are logged and swallowed: cache invalidation must never break
-   * the caller's flow.
+   * Retries failures and, by default, rejects with `CacheAsideException` after
+   * the final attempt. Set `onError: 'ignore'` to log and swallow the failure.
+   * A resolved promise does not guarantee the key was removed.
    */
-  abstract invalidate(key: string): Promise<void>
+  abstract invalidate(key: string, options?: CacheAsideInvalidateOptionsInput): Promise<void>
 
   /**
    * Invalidates multiple cache keys in a single operation.
    *
-   * No-op when the provided list is empty. Failures are logged and
-   * swallowed, consistent with `invalidate`.
+   * No-op when the list is empty. Same failure and consistency behavior
+   * as `invalidate`.
    */
-  abstract invalidateMany(keys: string[]): Promise<void>
+  abstract invalidateMany(keys: string[], options?: CacheAsideInvalidateOptionsInput): Promise<void>
 
   /**
    * Invalidates every cache key associated with the given tag.
    *
-   * Implementations should treat this as a single atomic operation so that
-   * keys written concurrently cannot become untracked by the tag. Failures
-   * are logged and swallowed.
+   * Removal of the currently tracked keys is atomic, but loads still in
+   * progress may write and tag old values afterwards. It uses the same retry
+   * and `onError` behavior as `invalidate`.
    */
-  abstract invalidateByTag(tag: string): Promise<void>
+  abstract invalidateByTag(tag: string, options?: CacheAsideInvalidateOptionsInput): Promise<void>
 }

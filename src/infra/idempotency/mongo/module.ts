@@ -6,10 +6,9 @@ import { Module } from '@nestjs/common'
 import { getConnectionToken } from '@nestjs/mongoose'
 import type { ClientSession, Connection } from 'mongoose'
 
-import { MongoConnectionName } from '@/infra/database'
-import { MongoDatabaseModule } from '@/infra/database/mongo'
+import { MongoDatabasePrimaryModule } from '@/infra/database/mongo'
 import type { IdempotencyMongoModelRepository } from '@/infra/database/mongo/schemas/idempotency'
-import { IdempotencyMongoRecord } from '@/infra/database/mongo/schemas/idempotency'
+import { IdempotencyMongo } from '@/infra/database/mongo/schemas/idempotency'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 
 import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../adapter'
@@ -17,39 +16,40 @@ import { IIdempotencyRepository, IIdempotencyTransactionRepository } from '../re
 import { IdempotencyMongoRepository } from './repository'
 import { IdempotencyMongoService } from './service'
 
+const schema = new IdempotencyMongo()
+
 @Module({
-  imports: [LoggerModule, MongoDatabaseModule],
+  imports: [LoggerModule, MongoDatabasePrimaryModule],
   providers: [
     {
-      provide: IdempotencyMongoRecord.name,
+      provide: IdempotencyMongo,
       useFactory: (connection: Connection) => {
-        const model: IdempotencyMongoModelRepository =
-          new IdempotencyMongoRecord().repository(connection)
+        const model: IdempotencyMongoModelRepository = schema.repository(connection)
 
         model.connection = connection
 
-        return new IdempotencyMongoRepository(model)
+        return new IdempotencyMongoRepository({ repository: model })
       },
-      inject: [getConnectionToken(MongoConnectionName.PRIMARY)]
+      inject: [getConnectionToken(schema.connectionName)]
     },
     {
       provide: IIdempotencyRepository,
-      useExisting: IdempotencyMongoRecord.name
+      useExisting: IdempotencyMongo
     },
     {
       provide: IIdempotencyTransactionRepository<ClientSession>,
-      useExisting: IdempotencyMongoRecord.name
+      useExisting: IdempotencyMongo
     },
     {
       provide: IIdempotencyAdapter,
       useFactory: (repository: IIdempotencyRepository, logger: ILoggerAdapter) =>
-        new IdempotencyMongoService(repository, logger),
+        new IdempotencyMongoService({ repository, logger }),
       inject: [IIdempotencyRepository, ILoggerAdapter]
     },
     {
       provide: IIdempotencyTransactionalAdapter<ClientSession>,
       useFactory: (repository: IIdempotencyTransactionRepository<ClientSession>, logger: ILoggerAdapter) =>
-        new IdempotencyMongoService(repository, logger),
+        new IdempotencyMongoService({ repository, logger }),
       inject: [IIdempotencyTransactionRepository<ClientSession>, ILoggerAdapter]
     }
   ],

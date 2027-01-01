@@ -1,46 +1,105 @@
 # Timeout Budget
 
-Single source of truth for the "dependency timeout" ceiling used by outbound dependencies (HTTP clients and database connections). It derives a safe value from `HTTP_REQUEST_TIMEOUT_MS` so a stuck dependency cancels/aborts **before** the HTTP layer would respond with a `408`, keeping the timeout chain coherent:
+`TimeoutBudget` derives a shared default for outbound dependency clients and
+connection pools from `HTTP_REQUEST_TIMEOUT_MS`:
 
+```text
+DEPENDENCY_TIMEOUT_MS = HTTP_REQUEST_TIMEOUT_MS - 1000
 ```
-dependency timeout < HTTP_REQUEST_TIMEOUT_MS < server.timeout < proxy < client
+
+This keeps the configured dependency defaults below the global inbound HTTP
+timeout. The intended outer budget is:
+
+```text
+dependency default < HTTP_REQUEST_TIMEOUT_MS < server.timeout < proxy < client
 ```
 
-## What it solves
+This ordering is a configuration guideline, not an invariant enforced across
+the server, proxy, client, or every dependency.
 
-Without this, each database connection config could set its own hardcoded timeout (e.g. `statement_timeout: 30000`) independent of `HTTP_REQUEST_TIMEOUT_MS` (e.g. `5000`). If the HTTP timeout is lower than the dependency timeout, the interceptor returns `408` while the query keeps running on the server — wasting connections/CPU and breaking the "fail fast at the innermost layer" principle.
+## What it does and does not guarantee
 
-`DEPENDENCY_TIMEOUT_MS` guarantees the dependency ceiling is always a safety margin below `HTTP_REQUEST_TIMEOUT_MS`, and throws on boot if that invariant is ever violated (e.g. someone sets the margin larger than the HTTP timeout).
+The shared value prevents supported default timeout settings from drifting
+independently. The actual effect depends on each client's timeout semantics:
+PostgreSQL's `statement_timeout` cancels a running statement on the server;
+driver-side timeouts and MongoDB/Redis connection or command timeouts do not
+provide that same guarantee.
 
-## How to use
+The HTTP request timeout is not a cancellation mechanism for arbitrary work.
+If the HTTP response times out first, a database query or other asynchronous
+operation may continue. Pool-level timeout settings are also static: they do
+not automatically shrink for a shorter route-level `@RequestTimeout` or an
+earlier inbound `X-Request-Deadline`. The outbound HTTP client does honor the
+active deadline; other integrations need an appropriate per-operation timeout.
+See [RequestTimeout](../decorators/request-timeout.md).
 
-Import the constant wherever an outbound dependency or connection pool config needs a timeout:
+## Configuring dependency defaults
+
+Use the shared value for supported runtime client and pool settings:
 
 ```typescript
 import { TimeoutBudget } from '@/utils/request'
 
-// Postgres (src/infra/database/postgres/pool-options.ts)
-extra: {
-  query_timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,     // client-side (driver `pg`)
-  statement_timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS  // server-side (Postgres cancels the statement)
+// PostgreSQL runtime pool (src/infra/database/postgres/pool-options.ts)
+const postgresPoolOptions = {
+  connectionTimeoutMillis: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
+  query_timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
+  statement_timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 }
 
-// Mongo (src/infra/database/mongo/module.ts)
-socketTimeoutMS: TimeoutBudget.DEPENDENCY_TIMEOUT_MS
+// MongoDB (src/infra/database/mongo/module.ts)
+const mongoTimeoutOptions = {
+  serverSelectionTimeoutMS: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
+  socketTimeoutMS: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
+  connectTimeoutMS: TimeoutBudget.DEPENDENCY_TIMEOUT_MS
+}
 
-// HTTP (src/infra/http/service.ts)
-timeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS
+// Redis (src/infra/cache/redis/module.ts)
+const redisTimeoutOptions = {
+  connectTimeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS,
+  commandTimeout: TimeoutBudget.DEPENDENCY_TIMEOUT_MS
+}
+
+// Outbound HTTP (src/infra/http/service.ts)
+const httpTimeout = TimeoutBudget.DEPENDENCY_TIMEOUT_MS
 ```
 
-Inside an inbound request, a use case or repository can also ask for the timeout of a dependency call made right now. It is the lower of the current [`Deadline`](../utils/deadline.md) and `DEPENDENCY_TIMEOUT_MS`, or `DEPENDENCY_TIMEOUT_MS` outside a request:
+The PostgreSQL CLI DataSource in `src/infra/database/postgres/config.ts`
+overrides `statement_timeout` and `query_timeout` to `0`; those two settings
+therefore do not limit migration queries.
+
+The HTTP client uses `DEPENDENCY_TIMEOUT_MS` by default. Per-instance and
+per-request timeout overrides are supported; an active request deadline caps
+the resolved timeout. See [HTTP Service](./http.md).
+
+## Using the current request deadline
+
+For custom dependency integrations, `getDependencyTimeoutMs()` returns the
+lower of `DEPENDENCY_TIMEOUT_MS` and the current deadline's remaining time
+minus `RESPONSE_SAFETY_MARGIN_MS`. Outside an inbound request, it returns
+`DEPENDENCY_TIMEOUT_MS`:
 
 ```typescript
 const timeoutMs = TimeoutBudget.getDependencyTimeoutMs()
 ```
 
+The result can be `0`; this helper does not call the dependency or throw an
+exception. Custom integrations must avoid starting work when no time remains.
+The HTTP client performs this check itself and throws `ApiTimeoutException`
+(408) rather than sending a request when the deadline budget is exhausted.
+
 ## Notes
 
-- Based on `process.env.HTTP_REQUEST_TIMEOUT_MS` directly (not `ConfigService`), so it works both in the app runtime and in standalone scripts (e.g. the migration CLI) that have no DI container.
-- `RESPONSE_SAFETY_MARGIN_MS` (`200`) is kept from **any** active deadline, including one received from the caller (`x-request-deadline`). Dependency calls, retries and fallbacks only use `deadline - RESPONSE_SAFETY_MARGIN_MS` (`TimeoutBudget.getDependencyRemainingMs(deadline)`), so the response can still reach the caller before its deadline. When that leaves no time, the dependency is not called and the request fails with `ApiTimeoutException` (408). The deadline propagated downstream also discounts this margin (`TimeoutBudget.getPropagatedDeadline(deadline)`).
-- `DEPENDENCY_SAFETY_MARGIN_MS` (default `1000`) is the gap subtracted from `HTTP_REQUEST_TIMEOUT_MS`. Adjust it only if you also understand the trade-off: a smaller margin leaves less room for the app to handle the dependency error and still respond before the HTTP timeout fires.
-- This covers single-query routes. For routes that run multiple sequential queries, a static per-query ceiling can still sum past the total HTTP budget — in that case, prefer a dedicated `QueryRunner`/transaction with a timeout sized for the whole operation instead of applying `DEPENDENCY_TIMEOUT_MS` to each query independently.
+- `HTTP_REQUEST_TIMEOUT_MS` is read from `process.env` through the secrets
+  schema, without requiring `ConfigService`; its schema default is `5000`.
+  `TimeoutBudget` resolves the value during module initialization.
+- The dependency safety margin is currently a private, fixed `1000` ms value.
+  The derived `DEPENDENCY_TIMEOUT_MS` must be at least `1000` ms, so the global
+  HTTP timeout must be at least `2000` ms for this budget to initialize.
+- `RESPONSE_SAFETY_MARGIN_MS` is `200` ms. For an active deadline, the HTTP
+  client, retries, fallbacks, and propagated deadline leave this margin for
+  the application to send its response. Static pool settings do not use this
+  per-request calculation.
+- A static per-query timeout can still exceed the total budget of a route that
+  runs several sequential queries. Use a transaction or `QueryRunner` with a
+  timeout sized for the whole operation when that is required.

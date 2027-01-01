@@ -7,14 +7,14 @@
 import type { Document, PaginateModel } from 'mongoose'
 import mongoose from 'mongoose'
 import paginate from 'mongoose-paginate-v2'
-import { BaseEntity as TypeOrmBaseEntity,EntitySchema } from 'typeorm'
+import { BaseEntity as TypeOrmBaseEntity, EntitySchema } from 'typeorm'
 
 import { MongoRepository } from '@/infra/repository/mongo/repository'
-import { TypeORMRepository } from '@/infra/repository/postgres/repository'
+import { PostgresRepository } from '@/infra/repository/postgres/repository'
 import { ApiFencingTokenRejectedError } from '@/infra/repository/types'
 import type { IEntity } from '@/utils/domain'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestMongoContainer, TestPostgresContainer, TestRedisContainer } from '@/utils/test/e2e'
 
 import type { IDistributedLockAdapter } from '../adapter'
@@ -72,7 +72,7 @@ class PostgresLockProtectedResourceEntity extends TypeOrmBaseEntity implements I
 }
 
 const PostgresLockProtectedResourceSchema = new EntitySchema<PostgresLockProtectedResourceEntity>({
-  name: 'PostgresLockProtectedResourceEntity',
+  name: PostgresLockProtectedResourceEntity.name,
   target: PostgresLockProtectedResourceEntity,
   tableName: 'distributed_lock_protected_resource_test',
   columns: {
@@ -105,25 +105,22 @@ describe(DistributedLockService.name, () => {
 
   let resourceModel: PaginateModel<LockProtectedResourceDocument>
   let resourceRepository: MongoRepository<LockProtectedResourceDocument, LockProtectedResourceEntity>
-  let postgresRepository: TypeORMRepository<PostgresLockProtectedResourceEntity, PostgresLockProtectedResourceEntity>
+  let postgresRepository: PostgresRepository<PostgresLockProtectedResourceEntity, PostgresLockProtectedResourceEntity>
 
   const lockInput = (key: string, ttlSeconds = 30) =>
     Schema.mock(DistributedLockTryAcquireLockSchema).generate({ overrides: { key, ttlSeconds } })
 
   beforeAll(async () => {
     await Promise.all([redisContainer.start(), mongoContainer.start(), postgresContainer.start()])
-    service = new DistributedLockService(redisContainer.getCache(), MockInfraUtils.Logger())
-    resourceModel = mongoContainer
-      .getConnection()
-      .model<LockProtectedResourceDocument, PaginateModel<LockProtectedResourceDocument>>(
-        PostgresLockProtectedResourceEntity.name,
-        LockProtectedResourceSchema
-      )
-    resourceRepository = new MongoRepository(resourceModel, LockProtectedResourceEntity)
+    service = new DistributedLockService({ cache: redisContainer.getCache(), logger: MockUtils.Infra.Logger() })
+
+    resourceModel = mongoContainer.getNativeRepository(LockProtectedResourceSchema, LockProtectedResourceEntity.name)
+
+    resourceRepository = new MongoRepository({ repository: resourceModel, entity: LockProtectedResourceEntity })
     postgresRepository = postgresContainer.getDomainRepository(
+      PostgresLockProtectedResourceSchema,
       PostgresLockProtectedResourceEntity,
-      PostgresLockProtectedResourceEntity,
-      TypeORMRepository
+      PostgresRepository
     )
   })
 
@@ -180,7 +177,7 @@ describe(DistributedLockService.name, () => {
       await resourceModel.create({ _id: new mongoose.Types.ObjectId(id), fencingToken: 0n, value: 'before' })
 
       const oldLock = await service.tryAcquireLock(lockInput(key, 1))
-      if (!oldLock) throw new Error('Expected the first lock acquisition to succeed')
+      if (!oldLock) throw TestUtils.thirdPartyError('Expected the first lock acquisition to succeed')
 
       let newLock = await service.tryAcquireLock(lockInput(key))
       const expiresAt = Date.now() + 5000
@@ -188,7 +185,7 @@ describe(DistributedLockService.name, () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 50))
         newLock = await service.tryAcquireLock(lockInput(key))
       }
-      if (!newLock) throw new Error('Expected the lock to be available after its lease expired')
+      if (!newLock) throw TestUtils.thirdPartyError('Expected the lock to be available after its lease expired')
 
       try {
         expect(newLock.fencingToken).toBeGreaterThan(oldLock.fencingToken)
@@ -230,7 +227,7 @@ describe(DistributedLockService.name, () => {
       })
 
       const oldLock = await service.tryAcquireLock(lockInput(key, 1))
-      if (!oldLock) throw new Error('Expected the first lock acquisition to succeed')
+      if (!oldLock) throw TestUtils.thirdPartyError('Expected the first lock acquisition to succeed')
 
       let newLock = await service.tryAcquireLock(lockInput(key))
       const expiresAt = Date.now() + 5000
@@ -238,7 +235,7 @@ describe(DistributedLockService.name, () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 50))
         newLock = await service.tryAcquireLock(lockInput(key))
       }
-      if (!newLock) throw new Error('Expected the lock to be available after its lease expired')
+      if (!newLock) throw TestUtils.thirdPartyError('Expected the lock to be available after its lease expired')
 
       try {
         expect(newLock.fencingToken).toBeGreaterThan(oldLock.fencingToken)

@@ -17,7 +17,8 @@ import {
 } from '@/infra/transactional-outbox/entity'
 import { TransactionalOutboxUtils } from '@/infra/transactional-outbox/utils'
 import { MongoRepositoryModelSessionType } from '@/utils/mongoose'
-import { IMongoSchema } from '@/utils/types'
+
+import { IMongoSchema, MongoConnectionName } from '../../types'
 
 @Schema({
   collection: TransactionalOutboxUtils.STORAGE_NAME,
@@ -27,7 +28,7 @@ import { IMongoSchema } from '@/utils/types'
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class TransactionalOutboxMongoRecord implements IMongoSchema<TransactionalOutboxMongoModel> {
+export class TransactionalOutboxMongo implements IMongoSchema<TransactionalOutboxMongoModel> {
   static readonly COLLECTION_NAME = TransactionalOutboxUtils.STORAGE_NAME
 
   @Prop({ required: true, type: String })
@@ -47,7 +48,7 @@ export class TransactionalOutboxMongoRecord implements IMongoSchema<Transactiona
 
   @Prop({
     type: MongooseSchema.Types.Mixed,
-    required (this: TransactionalOutboxMongoRecord) {
+    required(this: TransactionalOutboxMongo) {
       return this.payload === undefined
     }
   })
@@ -97,9 +98,11 @@ export class TransactionalOutboxMongoRecord implements IMongoSchema<Transactiona
       TransactionalOutboxMongoSchema as MongooseSchema
     )
   }
+
+  connectionName = MongoConnectionName.PRIMARY
 }
 
-const TransactionalOutboxMongoSchema = SchemaFactory.createForClass(TransactionalOutboxMongoRecord)
+const TransactionalOutboxMongoSchema = SchemaFactory.createForClass(TransactionalOutboxMongo)
 TransactionalOutboxMongoSchema.index(
   { eventId: 1 },
   { name: TransactionalOutboxUtils.EVENT_ID_UNIQUE_CONSTRAINT, unique: true }
@@ -122,7 +125,7 @@ TransactionalOutboxMongoSchema.plugin(paginate)
 
 export { TransactionalOutboxMongoSchema }
 
-export type TransactionalOutboxMongoModel = Document & TransactionalOutboxMongoRecord & TransactionalOutboxEntity
+export type TransactionalOutboxMongoModel = Document & TransactionalOutboxMongo & TransactionalOutboxEntity
 export type TransactionalOutboxMongoModelRepository = MongoRepositoryModelSessionType<
   PaginateModel<TransactionalOutboxMongoModel>
 >

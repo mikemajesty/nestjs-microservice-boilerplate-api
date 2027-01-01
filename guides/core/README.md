@@ -1,6 +1,10 @@
 # Core Layer
 
-The **Core Layer** contains the heart of the application — **pure business logic** with zero framework dependencies. This is where Clean Architecture shines: the core knows nothing about HTTP, databases, or external services.
+The **Core Layer** contains domain entities and use cases. Core code is usually
+plain TypeScript and keeps NestJS wiring and HTTP entry-point concerns in
+`modules/`, but it is **not isolated from the rest of the project by a strict
+dependency-direction rule**. It may import contracts and utilities from
+`infra/`, `utils/`, and other project areas when that is useful.
 
 ## Structure
 
@@ -32,20 +36,35 @@ Each **domain** (cat, user, role) has the same structure: `entity/`, `repository
 
 ## Core Principles
 
-### 1. Framework Agnostic
+### 1. Keep framework wiring out of use cases
 
-The core layer has **no NestJS decorators** (except validation decorators from utils). It's pure TypeScript:
+Core use cases are ordinary TypeScript classes; NestJS module and provider
+decorators belong in `modules/`. This convention does not prohibit imports
+from project code such as `infra/` or `utils/`:
 
 ```typescript
-// ✅ Core layer — no @Injectable(), no @Module()
+// ✅ Core class — no NestJS provider or module wiring
+type CatCreateUsecaseArgs = { readonly repository: ICatRepository }
+
 export class CatCreateUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatCreateUsecaseArgs
+
+  constructor(args: CatCreateUsecaseArgs) {
+    this.args = args
+  }
 }
 ```
 
-### 2. Database Agnostic
+Use cases define a `{UsecaseName}Args` type beside the class so their dependency
+contract is explicit and can be passed as one object.
 
-Core defines **abstractions** (interfaces), not implementations:
+### 2. Use contracts where they help
+
+Domain-specific contracts commonly live in `core/`, while shared provider
+contracts may live in `infra/`. For example, `ICatRepository` is a core
+contract built on the generic `IRepository` from `infra/`. Core is allowed to
+import either location; do not move a contract just to satisfy an
+inward-only-layer rule.
 
 ```typescript
 // ✅ Core defines the contract
@@ -53,8 +72,14 @@ export abstract class ICatRepository extends IRepository<CatEntity> {
   abstract findByName(name: string): Promise<CatEntity | null>
 }
 
-// Modules layer provides the implementation
+// A provider implementation is bound where it is composed.
 ```
+
+Use an abstraction when it provides meaningful decoupling, substitution, or
+testability. Do not add an interface or adapter for every dependency just to
+follow a layering convention. Contracts such as [`IHttpAdapter`](../infra/http.md)
+and [`ICacheAdapter`](../infra/cache.md) are infra-owned and may be consumed by
+Core code when appropriate.
 
 ### 3. Single Responsibility
 
@@ -81,7 +106,9 @@ cat-list.ts       → Lists cats with pagination
 
 ---
 
-## Data Flow
+## Runtime Flow
+
+This diagram shows runtime collaboration, not a restriction on source imports:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -128,7 +155,7 @@ cat-list.ts       → Lists cats with pagination
 
 4. **Create Use Cases** — Use the `usecase` snippet. See [usecase.md](./usecase.md)
 
-5. **Create Tests** — Use the `usecasetest` snippet. See [test.md](./test.md)
+5. **Create Tests** — Use the `testusecase` snippet. See [test.md](./test.md)
 
 ---
 
@@ -138,4 +165,4 @@ cat-list.ts       → Lists cats with pagination
 - [Repository](./repository.md) — Data access abstraction
 - [Use Case](./usecase.md) — Business operations
 - [Test](./test.md) — Unit testing patterns
-- [Modules Layer](../modules/README.md) — Where abstractions meet implementations
+- [Modules Layer](../modules/README.md) — NestJS composition and provider wiring

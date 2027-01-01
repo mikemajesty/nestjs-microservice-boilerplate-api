@@ -14,7 +14,7 @@ UUIDUtils.v5('user@email.com', ns) // deterministic
 
 | Method                | When                                                                                                                                          |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `v4()`                | The default. Entity IDs, session and token IDs, trace IDs. `BaseEntity.ensureID()` uses it.                                                   |
+| `v4()`                | The default. Entity IDs, session and token IDs, correlation IDs, and request IDs when their headers are absent. `BaseEntity.ensureID()` uses it. |
 | `v7()`                | IDs that should sort by creation time: event logs, outbox rows, large tables where sequential keys keep the index compact.                    |
 | `v5(name, namespace)` | A stable ID derived from a natural key. The same `name` and `namespace` always return the same ID, so it can be recomputed instead of stored. |
 

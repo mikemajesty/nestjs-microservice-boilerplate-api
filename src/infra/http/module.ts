@@ -17,8 +17,8 @@ import { HttpResilienceService } from './service'
     { provide: ICircuitBreakerHttpEvents, useExisting: CircuitBreakerHttpEvents },
     {
       provide: IHttpAdapter,
-      useFactory: (logger: ILoggerAdapter, circuitBreakerEvents: CircuitBreakerHttpEvents) => {
-        return new HttpResilienceService(logger, circuitBreakerEvents)
+      useFactory: (loggerService: ILoggerAdapter, circuitBreakerEvents: CircuitBreakerHttpEvents) => {
+        return new HttpResilienceService({ loggerService, circuitBreakerEvents })
       },
       inject: [ILoggerAdapter, CircuitBreakerHttpEvents]
     }

@@ -23,7 +23,7 @@ import { PrimaryGeneratedColumnType } from 'typeorm/driver/types/ColumnTypes.js'
 import { ColumnMetadata } from 'typeorm/metadata/ColumnMetadata.js'
 
 import { PostgresFencingTokenSeq } from '@/infra/database/types'
-import { NormalizeTypeOrmFilter } from '@/utils/decorators'
+import { NormalizeTypeormFilter } from '@/utils/decorators'
 import { IEntity } from '@/utils/domain'
 import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
@@ -48,19 +48,21 @@ import {
 } from '../types'
 import { createRelations, WithDatabaseErrorContext } from '../utils'
 
-const escapeLikeValue = (value: unknown): string => `${String(value)}`.replace(/[\\%_]/g, '\\$&')
+export type PostgresRepositoryArgs<Model extends BaseEntity & IEntity, Entity extends IEntity> = {
+  readonly repository: Repository<Model>
+  readonly entity: EntityConstructor<Entity>
+}
 
 @WithDatabaseErrorContext
-export class TypeORMRepository<
+export class PostgresRepository<
   TModel extends BaseEntity & IEntity = BaseEntity & IEntity,
   TEntity extends IEntity = TModel
 > implements IRepository<TEntity> {
-  private readonly BIGINT_COLUMN_TYPES = new Set<PrimaryGeneratedColumnType>(['bigint', 'int8']) as Set<ColumnType>
+  private readonly deps: Readonly<PostgresRepositoryArgs<TModel, TEntity>>
 
-  constructor(
-    readonly repository: Repository<TModel>,
-    private readonly Entity: EntityConstructor<TEntity>
-  ) {}
+  constructor(args: Readonly<PostgresRepositoryArgs<TModel, TEntity>>) {
+    this.deps = args
+  }
 
   async updateWithOptimisticLock<TProperty extends keyof EntityPartialKeys<TEntity> & string, R>(
     versionProperty: TProperty,
@@ -68,7 +70,7 @@ export class TypeORMRepository<
   ): Promise<R> {
     return fn({
       applyOptimisticUpdate: async ({ criteria, patch, expectedVersion }) => {
-        const column = this.repository.metadata.findColumnWithPropertyName(versionProperty)
+        const column = this.deps.repository.metadata.findColumnWithPropertyName(versionProperty)
 
         this.assertNumericColumn(column as ColumnMetadata, versionProperty)
 
@@ -83,7 +85,7 @@ export class TypeORMRepository<
 
         const where = { ...criteria, [versionProperty]: expectedVersion } as FindOptionsWhere<TModel>
 
-        const res = await this.repository.update(where, {
+        const res = await this.deps.repository.update(where, {
           ...patch,
           [versionProperty]: nextVersion
         } as QueryDeepPartialEntity<TModel>)
@@ -103,7 +105,7 @@ export class TypeORMRepository<
     fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>,
     fencingToken?: bigint
   ): Promise<R> {
-    const column = this.repository.metadata.findColumnWithPropertyName(fencingProperty)
+    const column = this.deps.repository.metadata.findColumnWithPropertyName(fencingProperty)
     this.assertNumericColumn(column, fencingProperty)
 
     if (fencingToken !== undefined && fencingToken <= 0n) {
@@ -128,7 +130,7 @@ export class TypeORMRepository<
     fencingToken: bigint,
     fn: (input: WithFencingTokenInput<TEntity, TProperty>) => Promise<R>
   ): Promise<R> {
-    const fencingColumn = this.repository.manager.dataSource.driver.escape(column.databaseName)
+    const fencingColumn = this.deps.repository.manager.dataSource.driver.escape(column.databaseName)
     const fencingTokenString = fencingToken.toString()
     const fencedCondition = `COALESCE(${fencingColumn}, 0) < CAST(:fencingToken AS bigint)`
     const applyFencedUpdate: WithFencingTokenInput<TEntity, TProperty>['applyFencedUpdate'] = async ({
@@ -144,7 +146,7 @@ export class TypeORMRepository<
 
       const res = await manager
         .createQueryBuilder()
-        .update(this.repository.target)
+        .update(this.deps.repository.target)
         .set({
           ...patch,
           [fencingProperty]: fencingTokenString
@@ -157,7 +159,7 @@ export class TypeORMRepository<
         const exists = await manager
           .createQueryBuilder()
           .select('1')
-          .from(this.repository.target, 't')
+          .from(this.deps.repository.target, 't')
           .where(criteria)
           .limit(1)
           .getExists()
@@ -170,7 +172,7 @@ export class TypeORMRepository<
           message: 'Fenced update criteria did not match any document',
           metadata: {
             code: 'POSTGRES_FENCING_CRITERIA_NO_MATCH',
-            model: this.repository.metadata.name
+            model: this.deps.repository.metadata.name
           }
         })
       }
@@ -183,7 +185,7 @@ export class TypeORMRepository<
     fn: (manager: EntityManager) => Promise<R>,
     params?: PostgresStartTransactionParams
   ): Promise<R> {
-    const queryRunner = this.repository.manager.dataSource.createQueryRunner()
+    const queryRunner = this.deps.repository.manager.dataSource.createQueryRunner()
     await queryRunner.connect()
     await queryRunner.startTransaction(params?.isolationLevel)
     try {
@@ -205,7 +207,7 @@ export class TypeORMRepository<
 
     const relations = createRelations(joins)
 
-    const [docs, total] = await this.repository.findAndCount({
+    const [docs, total] = await this.deps.repository.findAndCount({
       take: input.limit,
       skip,
       order: input.sort as FindOptionsOrder<TModel>,
@@ -227,25 +229,25 @@ export class TypeORMRepository<
       return { [property]: value, deletedAt: IsNull() }
     })
 
-    const models = await this.repository.find({
+    const models = await this.deps.repository.find({
       where: filter as FindOptionsWhere<TModel>[] | FindOptionsWhere<TModel>
     })
     return this.hydrateAll(models)
   }
 
   async create<TOptions = SaveOptions>(document: TEntity, saveOptions?: TOptions): Promise<CreatedModel> {
-    const entity = this.repository.create(document as unknown as TModel)
+    const entity = this.deps.repository.create(document as unknown as TModel)
     const model = await entity.save(saveOptions as SaveOptions)
     return { created: model.hasId(), id: model.id }
   }
 
   async findById(id: string): Promise<TEntity | null> {
-    const model = await this.repository.findOne({ where: { id } } as FindOneOptions<TModel>)
+    const model = await this.deps.repository.findOne({ where: { id } } as FindOneOptions<TModel>)
     return model ? this.hydrate(model) : null
   }
 
   async insertMany(document: TEntity[]): Promise<void> {
-    await this.repository.insert(document as object[])
+    await this.deps.repository.insert(document as object[])
   }
 
   async createOrUpdate<TUpdate = EntityPartialKeys<TEntity>>(updated: TUpdate): Promise<CreatedOrUpdateModel> {
@@ -267,18 +269,18 @@ export class TypeORMRepository<
       return { id: created.id, created: true, updated: false }
     }
 
-    const row = await this.repository.update({ id: exists.id } as FindOptionsWhere<TModel>, updated as object)
+    const row = await this.deps.repository.update({ id: exists.id } as FindOptionsWhere<TModel>, updated as object)
 
     return { id: exists.id, created: false, updated: (row.affected || 0) > 0 }
   }
 
   async findAll(): Promise<TEntity[]> {
-    return this.hydrateAll(await this.repository.find())
+    return this.hydrateAll(await this.deps.repository.find())
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async find<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<TEntity[]> {
-    const models = await this.repository.find({
+    const models = await this.deps.repository.find({
       where: filter
     } as FindOneOptions<TModel>)
     return this.hydrateAll(models)
@@ -294,7 +296,7 @@ export class TypeORMRepository<
       where[key] = In((filter as { [key: string]: string[] })[key])
     }
 
-    const models = await this.repository.find({
+    const models = await this.deps.repository.find({
       where
     } as FindOneOptions<TModel>)
     return this.hydrateAll(models)
@@ -332,7 +334,7 @@ export class TypeORMRepository<
       searchList[`${filter.property.toString()}`] = postgresSearch[filter.command].query(filter.value)
     }
 
-    const result = await this.repository.findOne({
+    const result = await this.deps.repository.findOne({
       where: searchList
     } as FindOneOptions<TModel>)
 
@@ -375,32 +377,32 @@ export class TypeORMRepository<
       searchList[`${filter.property.toString()}`] = postgresSearch[filter.command].query(filter.value)
     }
 
-    const models = await this.repository.find({
+    const models = await this.deps.repository.find({
       where: searchList
     } as FindOneOptions<TModel>)
     return this.hydrateAll(models)
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async remove<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<RemovedModel> {
-    const data = await this.repository.delete(filter as FindOptionsWhere<TModel>)
+    const data = await this.deps.repository.delete(filter as FindOptionsWhere<TModel>)
     return { deletedCount: data.affected || 0, deleted: !!data.affected }
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async findOne<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<TEntity | null> {
-    const model = await this.repository.findOne({
+    const model = await this.deps.repository.findOne({
       where: filter
     } as FindOneOptions<TModel>)
     return model ? this.hydrate(model) : null
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async updateOne<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
     updated: TUpdate
   ): Promise<UpdatedModel> {
-    const data = await this.repository.update(filter as FindOptionsWhere<TModel>, Object.assign({}, updated))
+    const data = await this.deps.repository.update(filter as FindOptionsWhere<TModel>, Object.assign({}, updated))
     return {
       modifiedCount: data.affected || 0,
       upsertedCount: 0,
@@ -410,22 +412,22 @@ export class TypeORMRepository<
     }
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async findOneAndUpdate<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
     updated: TUpdate
   ): Promise<TEntity | null> {
-    await this.repository.update(filter as FindOptionsWhere<TModel>, updated as object)
+    await this.deps.repository.update(filter as FindOptionsWhere<TModel>, updated as object)
 
     return this.findOne(filter)
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async updateMany<TQuery = MakePartialFilter<TEntity>, TUpdate = EntityPartialKeys<TEntity>>(
     filter: TQuery,
     updated: TUpdate
   ): Promise<UpdatedModel> {
-    const data = await this.repository.update(filter as FindOptionsWhere<TModel>, updated as object)
+    const data = await this.deps.repository.update(filter as FindOptionsWhere<TModel>, updated as object)
     return {
       modifiedCount: data.affected || 0,
       upsertedCount: 0,
@@ -435,56 +437,56 @@ export class TypeORMRepository<
     }
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async findOneWithSelectFields<TQuery = MakePartialFilter<TEntity>>(
     filter: TQuery,
     includeProperties: (keyof TEntity)[]
   ): Promise<TEntity | null> {
     const select = includeProperties.map((e) => `${e.toString()}`) as (keyof TModel)[]
-    const model = await this.repository.findOne({
+    const model = await this.deps.repository.findOne({
       where: filter as FindOptionsWhere<TModel>,
       select: this.createSelect(select)
     })
     return model ? this.hydrate(model) : null
   }
 
-  @NormalizeTypeOrmFilter(1)
+  @NormalizeTypeormFilter(1)
   async findAllWithSelectFields<TQuery = MakePartialFilter<TEntity>>(
     includeProperties: (keyof TEntity)[],
     filter?: TQuery
   ): Promise<TEntity[]> {
     const select = includeProperties.map((e) => `${e.toString()}`) as (keyof TModel)[]
-    const models = await this.repository.find({
+    const models = await this.deps.repository.find({
       where: filter as FindOptionsWhere<TModel>,
       select: this.createSelect(select)
     })
     return this.hydrateAll(models)
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async findOneWithExcludeFields(filter: unknown, excludeProperties: (keyof TEntity)[]): Promise<TEntity | null> {
     const select = excludeProperties.map((e) => `${e.toString()}`)
-    const model = await this.repository.findOne({
+    const model = await this.deps.repository.findOne({
       where: filter as FindOptionsWhere<TModel>,
       select: this.excludeColumns(select)
     })
     return model ? this.hydrate(model) : null
   }
 
-  @NormalizeTypeOrmFilter(1)
+  @NormalizeTypeormFilter(1)
   async findAllWithExcludeFields<TQuery = MakePartialFilter<TEntity>>(
     excludeProperties: (keyof TEntity)[],
     filter?: TQuery
   ): Promise<TEntity[]> {
     const select = excludeProperties.map((e) => `${e.toString()}`)
-    const models = await this.repository.find({
+    const models = await this.deps.repository.find({
       where: filter as FindOptionsWhere<TModel>,
       select: this.excludeColumns(select)
     })
     return this.hydrateAll(models)
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async findOneWithRelation<Filter = MakePartialFilter<TEntity>>(
     filter: Filter,
     joins?: JoinType<TEntity>
@@ -499,11 +501,11 @@ export class TypeORMRepository<
       options.relations = relations as FindOneOptions<TModel>['relations']
     }
 
-    const model = await this.repository.findOne(options)
+    const model = await this.deps.repository.findOne(options)
     return model ? this.hydrate(model) : null
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async findAllWithRelation<Filter = MakePartialFilter<TEntity>>(
     filter?: Filter,
     joins?: JoinType<TEntity>
@@ -518,26 +520,26 @@ export class TypeORMRepository<
       options.relations = relations as FindManyOptions<TModel>['relations']
     }
 
-    return this.hydrateAll(await this.repository.find(options))
+    return this.hydrateAll(await this.deps.repository.find(options))
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async exists<TQuery = MakePartialFilter<TEntity>>(filter: TQuery): Promise<boolean> {
-    const result = await this.repository.exists({ where: filter as FindOptionsWhere<TModel> })
+    const result = await this.deps.repository.exists({ where: filter as FindOptionsWhere<TModel> })
     return result
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async existsOnUpdate<TQuery = MakePartialFilter<TEntity>>(filter: TQuery, id: string | number): Promise<boolean> {
-    const result = await this.repository.exists({
+    const result = await this.deps.repository.exists({
       where: { ...filter, id: Not(id) } as FindOptionsWhere<TModel>
     })
     return result
   }
 
-  @NormalizeTypeOrmFilter()
+  @NormalizeTypeormFilter()
   async softRemove(entity: MakePartialFilter<TEntity>): Promise<TEntity> {
-    const model = await this.repository.findOne({
+    const model = await this.deps.repository.findOne({
       where: entity as unknown as FindOptionsWhere<TModel>
     })
 
@@ -551,14 +553,14 @@ export class TypeORMRepository<
       })
     }
 
-    return this.hydrate(await this.repository.softRemove(model))
+    return this.hydrate(await this.deps.repository.softRemove(model))
   }
 
   protected hydrate(model: TModel): TEntity {
-    if (!this.Entity || model instanceof this.Entity) {
+    if (!this.deps.entity || model instanceof this.deps.entity) {
       return model as unknown as TEntity
     }
-    return new this.Entity(model as unknown as TEntity)
+    return new this.deps.entity(model as unknown as TEntity)
   }
 
   private hydrateAll(models: TModel[]): TEntity[] {
@@ -577,6 +579,8 @@ export class TypeORMRepository<
 
     return select as FindOptionsSelect<TModel>
   }
+
+  private readonly BIGINT_COLUMN_TYPES = new Set<PrimaryGeneratedColumnType>(['bigint', 'int8']) as Set<ColumnType>
 
   private incrementVersion(
     version: number | bigint | string,
@@ -626,7 +630,7 @@ export class TypeORMRepository<
     const excludeSet = new Set(columnsToExclude)
     const select: Record<string, boolean> = {}
 
-    this.repository.metadata.columns.forEach((column) => {
+    this.deps.repository.metadata.columns.forEach((column) => {
       const columnName = column.propertyName
       if (!excludeSet.has(columnName)) {
         select[column.propertyPath] = true
@@ -682,3 +686,5 @@ export class TypeORMRepository<
     }
   }
 }
+
+const escapeLikeValue = (value: unknown): string => `${String(value)}`.replace(/[\\%_]/g, '\\$&')

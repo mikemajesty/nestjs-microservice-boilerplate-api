@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common'
-import { Redis } from 'ioredis'
 
 import { ICacheAdapter } from '@/infra/cache'
 import { CacheRedisModule } from '@/infra/cache/redis'
@@ -13,7 +12,7 @@ import { SessionService } from './service'
   providers: [
     {
       provide: ISessionAdapter,
-      useFactory: (token: ITokenAdapter, cache: ICacheAdapter<Redis>) => new SessionService(token, cache),
+      useFactory: (token: ITokenAdapter, cache: ICacheAdapter) => new SessionService({ token, cache }),
       inject: [ITokenAdapter, ICacheAdapter]
     }
   ],

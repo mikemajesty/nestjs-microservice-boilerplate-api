@@ -4,7 +4,7 @@
  */
 import { ApiInternalServerException, ApiServiceUnavailableException } from '../exception'
 import { SingleFlight } from '../single-flight'
-import { TestUtils } from '../test/utils'
+import { MockUtils } from '../test'
 
 /** An operation the test resolves or rejects by hand, counting how many times it started. */
 const controllable = <T>() => {
@@ -68,7 +68,7 @@ describe(SingleFlight.name, () => {
   })
 
   test('when the operation has settled, should run again on the next call (not a cache)', async () => {
-    const operation = TestUtils.mockResolvedValueOnce<number>(1).mockResolvedValueOnce(2)
+    const operation = MockUtils.mockResolvedValueOnce<number>(1).mockResolvedValueOnce(2)
 
     await expect(singleFlight.run({ key: 'user:1', operation })).resolves.toBe(1)
     await expect(singleFlight.run({ key: 'user:1', operation })).resolves.toBe(2)
@@ -198,6 +198,60 @@ describe(SingleFlight.name, () => {
       await Promise.resolve()
 
       expect(calls).toHaveLength(0)
+    })
+  })
+
+  describe('timeout', () => {
+    const timeoutError = { name: 'TimeoutError' }
+
+    beforeEach(() => {
+      singleFlight = new SingleFlight(20)
+    })
+
+    test('when the operation exceeds the timeout, should reject every waiter and abort the operation signal', async () => {
+      let received: AbortSignal | undefined
+      const operation = (signal: AbortSignal) => {
+        received = signal
+        return new Promise<string>(() => undefined)
+      }
+
+      const first = singleFlight.run({ key: 'user:1', operation })
+      const second = singleFlight.run({ key: 'user:1', operation })
+
+      await Promise.all([
+        expect(first).rejects.toMatchObject(timeoutError),
+        expect(second).rejects.toMatchObject(timeoutError)
+      ])
+      expect(received?.aborted).toBe(true)
+    })
+
+    test('when the operation times out, should release the key and ignore its late result', async () => {
+      const { operation, calls } = controllable<string>()
+
+      await expect(singleFlight.run({ key: 'user:1', operation })).rejects.toMatchObject(timeoutError)
+
+      const retry = singleFlight.run({ key: 'user:1', operation })
+      await Promise.resolve()
+      calls[0].resolve('late')
+      calls[1].resolve('fresh')
+
+      await expect(retry).resolves.toBe('fresh')
+      expect(calls).toHaveLength(2)
+    })
+
+    test('when the operation settles before the timeout, should not abort its signal early', async () => {
+      let received: AbortSignal | undefined
+
+      const result = singleFlight.run({
+        key: 'user:1',
+        operation: (signal) => {
+          received = signal
+          return 'value'
+        }
+      })
+
+      await expect(result).resolves.toBe('value')
+      expect(received?.aborted).toBe(false)
     })
   })
 })

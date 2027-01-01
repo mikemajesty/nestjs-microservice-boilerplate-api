@@ -14,6 +14,7 @@ import { AnyType } from '@/utils/types'
 import { ICacheAdapter } from '../adapter'
 import { ICacheAsideAdapter } from './adapter'
 import type {
+  CacheAsideInvalidateOptionsInput,
   CacheAsideJsonValue,
   CacheAsideReadThroughManyLoaderInput,
   CacheAsideReadThroughOptionsInput,
@@ -27,12 +28,11 @@ const CACHE_VALUE_ESCAPE_PREFIX = '__cache-aside:escaped-json:'
 const LEGACY_NULL_SENTINEL = JSON.stringify(NULL_SENTINEL)
 
 /**
- * Deletes all keys registered under a tag.
+ * Deletes all keys registered under a tag, and the tag index itself.
  *
- * Uses HKEYS + UNLINK instead of HGETALL + DEL:
  * - HKEYS returns only field names (the cache keys), not the values.
- * - UNLINK frees memory asynchronously, so a tag with many keys does not
- *   block the Redis event loop during deletion.
+ * - UNLINK reclaims memory asynchronously. The script itself still blocks
+ *   Redis while it runs, so very large tags add latency.
  *
  * Redis Lua limits the number of arguments passed to `unpack`, so keys are
  * unlinked in bounded batches.
@@ -48,19 +48,24 @@ const INVALIDATE_BY_TAG_SCRIPT = `
     end
     redis.call('UNLINK', unpack(batch))
   end
-  redis.call('DEL', KEYS[1])
+  redis.call('UNLINK', KEYS[1])
   return #keys
 `
+
+export type CacheAsideServiceArgs = {
+  readonly logger: ILoggerAdapter
+  readonly cache: ICacheAdapter
+}
 
 @Injectable()
 @WithErrorOperation()
 export class CacheAsideService implements ICacheAsideAdapter {
+  private readonly args: CacheAsideServiceArgs
   private readonly singleFlight = new SingleFlight()
 
-  constructor(
-    private readonly logger: ILoggerAdapter,
-    private readonly cache: ICacheAdapter
-  ) {}
+  constructor(args: CacheAsideServiceArgs) {
+    this.args = args
+  }
 
   async readThrough<T extends CacheAsideJsonValue>(
     key: string,
@@ -101,7 +106,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
     this.collectFromCache(uniqueKeys, raw, result, missing)
 
     if (missing.length) {
-      this.logger.debug({
+      this.args.logger.debug({
         message: `Cache MISS keys`,
         metadata: { keys: missing, count: missing.length }
       })
@@ -143,61 +148,75 @@ export class CacheAsideService implements ICacheAsideAdapter {
     return keys.map((key) => result.get(key) ?? null)
   }
 
-  async invalidate(key: string): Promise<void> {
-    await this.invalidateMany([key])
+  async invalidate(key: string, options?: CacheAsideInvalidateOptionsInput): Promise<void> {
+    await this.invalidateMany([key], options)
   }
 
-  async invalidateMany(keys: string[]): Promise<void> {
+  async invalidateMany(keys: string[], options?: CacheAsideInvalidateOptionsInput): Promise<void> {
     if (!keys?.length) return
 
     try {
-      await this.cache.del(keys)
-
-      this.logger.debug({
-        message: `Cache INVALIDATE keys`,
-        metadata: { keys, count: keys.length }
-      })
+      await this.withRetry(async () => this.args.cache.del(keys))
     } catch (error) {
-      this.logger.error(
-        new CacheAsideException({
-          message: `Error invalidating cache keys`,
-          metadata: { keys, cause: error, code: 'CACHE_ASIDE_INVALIDATE_KEYS_FAILED' }
-        })
-      )
+      const metadata = { keys, cause: error, code: 'CACHE_ASIDE_INVALIDATE_KEYS_FAILED' }
+
+      if (options?.onError === 'ignore') {
+        this.args.logger.warn({ message: `Error invalidating cache keys, ignored`, metadata })
+        return
+      }
+
+      throw new CacheAsideException({ message: `Error invalidating cache keys`, metadata })
     }
+
+    this.args.logger.debug({
+      message: `Cache INVALIDATE keys`,
+      metadata: { keys, count: keys.length }
+    })
   }
 
-  async invalidateByTag(tag: string): Promise<void> {
+  async invalidateByTag(tag: string, options?: CacheAsideInvalidateOptionsInput): Promise<void> {
     const tagKey = `${TAG_PREFIX}${tag}`
+    let raw: unknown
 
     try {
-      const raw = await this.cache.eval({
-        script: INVALIDATE_BY_TAG_SCRIPT,
-        keys: [tagKey],
-        args: []
-      })
-
-      const deleted = typeof raw === 'number' ? raw : 0
-
-      this.logger.debug({
-        message: `Cache INVALIDATE tag "${tag}"`,
-        metadata: { tag, deleted }
-      })
-    } catch (error) {
-      this.logger.error(
-        new CacheAsideException({
-          message: `Error invalidating tag "${tag}"`,
-          metadata: { tag, cause: error, code: 'CACHE_ASIDE_INVALIDATE_TAG_FAILED' }
-        })
+      raw = await this.withRetry(async () =>
+        this.args.cache.eval({ script: INVALIDATE_BY_TAG_SCRIPT, keys: [tagKey], args: [] })
       )
+    } catch (error) {
+      const metadata = { tag, cause: error, code: 'CACHE_ASIDE_INVALIDATE_TAG_FAILED' }
+
+      if (options?.onError === 'ignore') {
+        this.args.logger.warn({ message: `Error invalidating tag "${tag}", ignored`, metadata })
+        return
+      }
+
+      throw new CacheAsideException({ message: `Error invalidating tag "${tag}"`, metadata })
+    }
+
+    const deleted = typeof raw === 'number' ? raw : 0
+
+    this.args.logger.debug({
+      message: `Cache INVALIDATE tag "${tag}"`,
+      metadata: { tag, deleted }
+    })
+  }
+
+  private async withRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await operation()
+      } catch (error) {
+        if (attempt >= attempts) throw error
+        await new Promise((resolve) => setTimeout(resolve, attempt * 50))
+      }
     }
   }
 
   private async safeMGet(keys: string[]): Promise<(string | null)[]> {
     try {
-      return await this.cache.mGet(keys)
+      return await this.args.cache.mGet(keys)
     } catch (error) {
-      this.logger.error(
+      this.args.logger.error(
         new CacheAsideException({
           message: `Error fetching multiple cache keys`,
           metadata: { keys, cause: error, code: 'CACHE_ASIDE_MGET_FAILED' }
@@ -346,16 +365,16 @@ export class CacheAsideService implements ICacheAsideAdapter {
     if (!operations.length) return
 
     try {
-      await this.cache.multiExec(operations.flatMap((operation) => operation.commands))
+      await this.args.cache.multiExec(operations.flatMap((operation) => operation.commands))
 
       for (const operation of operations) {
-        this.logger.debug({
+        this.args.logger.debug({
           message: `Cache SET for key "${operation.key}"`,
           metadata: operation.metadata
         })
       }
     } catch (error) {
-      this.logger.error(
+      this.args.logger.error(
         new CacheAsideException({
           message: `Error writing cache keys`,
           metadata: {
@@ -370,10 +389,10 @@ export class CacheAsideService implements ICacheAsideAdapter {
 
   private async tryGetFromCache<T extends CacheAsideJsonValue>(key: string): Promise<T | null | undefined> {
     try {
-      const cached = await this.cache.get(key)
+      const cached = await this.args.cache.get(key)
 
       if (cached === undefined || cached === null) {
-        this.logger.debug({
+        this.args.logger.debug({
           message: `Cache MISS for key "${key}"`,
           metadata: { key }
         })
@@ -384,7 +403,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
       // Raw sentinel values represent cached nulls. Legacy null entries stored
       // the JSON-encoded sentinel; new writes escape a matching user value.
       if (this.isNullSentinel(cached)) {
-        this.logger.debug({
+        this.args.logger.debug({
           message: `Cache HIT (null) for key "${key}"`,
           metadata: { key }
         })
@@ -398,14 +417,14 @@ export class CacheAsideService implements ICacheAsideAdapter {
         return undefined
       }
 
-      this.logger.debug({
+      this.args.logger.debug({
         message: `Cache HIT for key "${key}"`,
         metadata: { key }
       })
 
       return parsed
     } catch (error) {
-      this.logger.error(
+      this.args.logger.error(
         new CacheAsideException({
           message: `Error reading cache key "${key}"`,
           metadata: { key, cause: error, code: 'CACHE_ASIDE_GET_FAILED' }
@@ -423,7 +442,7 @@ export class CacheAsideService implements ICacheAsideAdapter {
         : value
       return JSON.parse(serialized) as T
     } catch (error) {
-      this.logger.warn({
+      this.args.logger.warn({
         message: `Failed to parse cached value for key "${key}", treating as MISS`,
         metadata: {
           key,

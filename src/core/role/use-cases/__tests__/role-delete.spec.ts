@@ -10,7 +10,7 @@ import type { CreatedModel } from '@/infra/repository'
 import { IRoleDelete } from '@/modules/role/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { IRoleRepository } from '../../repository/role'
 import { RoleEntity, RoleEntitySchema } from './../../entity/role'
@@ -22,14 +22,14 @@ describe(RoleDeleteUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IRoleRepository),
-        TestUtils.mockProvider(ICacheAsideAdapter, {
-          invalidate: TestUtils.mockResolvedValue()
+        MockUtils.mockProvider(IRoleRepository),
+        MockUtils.mockProvider(ICacheAsideAdapter, {
+          invalidate: MockUtils.mockResolvedValue()
         }),
         {
           provide: IRoleDelete,
-          useFactory: (roleRepository: IRoleRepository, cacheAside: ICacheAsideAdapter) => {
-            return new RoleDeleteUsecase(roleRepository, cacheAside)
+          useFactory: (repository: IRoleRepository, cacheAside: ICacheAsideAdapter) => {
+            return new RoleDeleteUsecase({ repository, cacheAside })
           },
           inject: [IRoleRepository, ICacheAsideAdapter]
         }
@@ -44,12 +44,7 @@ describe(RoleDeleteUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as RoleDeleteInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<RoleDeleteInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(RoleDeleteSchema)
       }
     )
   })
@@ -57,13 +52,13 @@ describe(RoleDeleteUsecase.name, () => {
   const input: RoleDeleteInput = Schema.mock(RoleDeleteSchema).generate()
 
   test('when role not found, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<RoleEntity>(null)
+    repository.findById = MockUtils.mockResolvedValue<RoleEntity>(null)
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
 
   test('when role has association with permission, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<RoleEntity>(
+    repository.findById = MockUtils.mockResolvedValue<RoleEntity>(
       Schema.mock(RoleEntitySchema).generate({
         factory: (data) => new RoleEntity(data)
       })
@@ -83,8 +78,8 @@ describe(RoleDeleteUsecase.name, () => {
   test('when role has no permissions property, should delete successfully', async () => {
     const roleWithoutPermissions = { ...role, permissions: [] }
     const roleEntityWithoutPermissions = new RoleEntity(roleWithoutPermissions)
-    repository.findById = TestUtils.mockResolvedValue<RoleEntity>(roleEntityWithoutPermissions)
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
+    repository.findById = MockUtils.mockResolvedValue<RoleEntity>(roleEntityWithoutPermissions)
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
 
     await expect(usecase.execute(input)).resolves.toEqual({
       ...roleEntityWithoutPermissions.toData(),
@@ -94,8 +89,8 @@ describe(RoleDeleteUsecase.name, () => {
   })
 
   test('when role deleted successfully, should expect a role deleted', async () => {
-    repository.findById = TestUtils.mockResolvedValue<RoleEntity>(role.clone())
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>()
+    repository.findById = MockUtils.mockResolvedValue<RoleEntity>(role.clone())
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>()
 
     await expect(usecase.execute(input)).resolves.toEqual({
       ...role.toData(),

@@ -2,7 +2,7 @@
 
 # Docker Reference
 
-Docker reference guide for this project.
+Docker reference for building and running the API and its local infrastructure.
 
 ## Quick Reference
 
@@ -22,23 +22,29 @@ The Dockerfile uses **multi-stage build** for optimization:
 ### Stage 1: Build
 
 ```dockerfile
-FROM node:26.13.1 AS build
+ARG NODE_VERSION=26.13.1
+FROM node:${NODE_VERSION} AS build
 ```
 
-- **Full image** (not Alpine): required for SWC which needs glibc
+- **Full image** (not Alpine): supports build dependencies such as SWC that require glibc
 - **npm ci**: deterministic installation from `package-lock.json`
-- **Compiles** TypeScript to JavaScript
+- **Builds** the application with `npm run build`
 
 ### Stage 2: Production
 
 ```dockerfile
-FROM node:26.13.1-alpine AS production
+FROM node:${NODE_VERSION}-alpine AS production
 ```
 
-- **Alpine**: ~5x smaller image (~150MB vs ~800MB)
+- **Alpine**: smaller runtime base image
 - **Non-root user**: security (doesn't run as root)
-- **npm ci --omit=dev**: production dependencies only
-- **Health check**: verifies the API is responding
+- **npm ci --omit=dev --ignore-scripts**: production dependencies only
+- **Runtime config**: `NODE_ENV=prod`, `APP_MAIN=main`; the app listens on `PORT` (default `5000`)
+- **Health check**: probes `http://localhost:5000/health`
+- **OpenAPI assets**: copies `api-spec/tsp-output` for Swagger
+
+The Dockerfile's `EXPOSE` and health check use port `5000`; if you override
+`PORT`, update those Dockerfile settings as well.
 
 ### Best Practices Applied
 
@@ -70,13 +76,15 @@ The `docker-compose-infra.yml` manages all local infrastructure:
 
 ### Observability
 
-| Service                 | Port      | Description          |
-| ----------------------- | --------- | -------------------- |
-| Zipkin                  | 9411      | Distributed tracing  |
-| Prometheus              | 9090      | Metrics              |
-| Grafana                 | 3000      | Dashboards           |
-| Loki                    | 3100      | Log aggregation      |
-| OpenTelemetry Collector | 4317/4318 | Telemetry collection |
+| Service                     | Port      | Description                     |
+| --------------------------- | --------- | ------------------------------- |
+| Zipkin                      | 9411      | Distributed tracing             |
+| Prometheus                  | 9090      | Metrics                         |
+| Grafana                     | 3000      | Dashboards                      |
+| Loki                        | 3100      | Log aggregation                 |
+| OpenTelemetry Collector     | 4317/4318 | Telemetry collection            |
+| Collector Prometheus export | 9464      | Collector metrics endpoint      |
+| Alertmanager                | 9093      | Alert management                |
 
 ### Admin UIs
 
@@ -84,11 +92,12 @@ The `docker-compose-infra.yml` manages all local infrastructure:
 | ------------- | ----- | ------------- |
 | Mongo Express | 8081  | MongoDB UI    |
 | pgAdmin       | 16543 | PostgreSQL UI |
+| RedisInsight  | 5540  | Start separately with `npm run redis:web` |
 
 ### Commands
 
 ```bash
-# Start all infrastructure (clears old volumes)
+# Recreates infrastructure and deletes its volumes/data
 npm run setup
 
 # Just start (without clearing)
@@ -97,9 +106,17 @@ docker-compose -f docker-compose-infra.yml up -d
 # Stop everything
 docker-compose -f docker-compose-infra.yml down
 
+# Stop and remove infrastructure volumes/data
+docker-compose -f docker-compose-infra.yml down -v
+
 # View logs
 docker-compose -f docker-compose-infra.yml logs -f
 ```
+
+`npm run setup` runs `docker-compose ... down -v --remove-orphans` before starting
+the services, so it deletes their persistent database and observability data.
+Use `up -d` to start the existing services without clearing volumes.
+MongoDB's `mongo-init-replica` service initializes the three-node replica set.
 
 ---
 
@@ -112,29 +129,47 @@ docker-compose -f docker-compose-infra.yml logs -f
 
 ### macOS/Windows
 
-On macOS/Windows, Docker runs in a VM. For the container to access host services, use `host.docker.internal`:
+`npm run docker:run` uses `--network host`, which is intended for Linux and may
+not behave the same on Docker Desktop. Build the image with `npm run docker:build`,
+then use bridge networking and `host.docker.internal` to reach the ports published
+by `docker-compose-infra.yml`:
 
 ```bash
 docker run -p 5000:5000 --env-file .env \
-  --add-host=host.docker.internal:host-gateway \
-  -e MONGO_URL='mongodb://admin:admin123@host.docker.internal:27017/...' \
+  -e MONGO_URL='mongodb://admin:admin123@host.docker.internal:27017/nestjs_microservice?authSource=admin&replicaSet=rs0&directConnection=true' \
   -e POSTGRES_HOST=host.docker.internal \
   -e REDIS_URL='redis://:redis123@host.docker.internal:6379' \
   --name nestjs-api --rm nestjs-api
 ```
 
+The MongoDB URL uses `directConnection=true` because this container connects to
+the primary through its published host port; without it, MongoDB discovery can
+return replica-set hostnames that are only resolvable on the Compose network.
+Replace the example credentials with the values from your local `.env`.
+
 ### Linux
 
-On Linux, `--network host` works directly:
+On Linux, `npm run docker:run` uses host networking and reads `.env`. With host
+networking, port publishing (`-p`) has no effect; the API listens directly on
+the host's configured `PORT` (default `5000`).
 
 ```bash
-docker run -p 5000:5000 --env-file .env --network host --name nestjs-api --rm nestjs-api
+npm run docker:run
 ```
+
+## Compose note
+
+`docker-compose-infra.yml` is the Compose file for local dependencies. The root
+`docker-compose.yml` is not used by the commands above and currently maps
+`3000:3000`, while the Dockerfile and application default to port `5000`. It
+also mounts `./src` into an image that starts the compiled `/app/dist` output.
+Do not use it to run the API without reconciling the port and mount behavior.
 
 ---
 
 ## Related Files
 
 - [Dockerfile](../../Dockerfile) - Image build
+- [docker-compose.yml](../../docker-compose.yml) - Root API Compose file (see the note above)
 - [docker-compose-infra.yml](../../docker-compose-infra.yml) - Infrastructure
 - [.dockerignore](../../.dockerignore) - Files ignored during build

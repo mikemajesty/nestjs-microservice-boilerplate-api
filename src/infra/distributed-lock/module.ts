@@ -16,7 +16,7 @@ import { DistributedLockService } from './service'
     {
       provide: IDistributedLockAdapter,
       useFactory: (cache: ICacheAdapter, logger: ILoggerAdapter) => {
-        return new DistributedLockService(cache, logger)
+        return new DistributedLockService({ cache, logger })
       },
       inject: [ICacheAdapter, ILoggerAdapter]
     }

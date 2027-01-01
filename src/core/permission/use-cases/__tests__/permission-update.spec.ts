@@ -10,12 +10,11 @@ import type { UpdatedModel } from '@/infra/repository'
 import { IPermissionUpdate } from '@/modules/permission/interfaces'
 import { ApiConflictException, ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { MockUtils } from '@/utils/test'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { IPermissionRepository } from '../../repository/permission'
-import type { PermissionUpdateInput } from '../permission-update'
-import { PermissionUpdateSchema, PermissionUpdateUsecase } from '../permission-update'
+import type { PermissionUpdateInput, PermissionUpdateParamsInput } from '../permission-update'
+import { PermissionUpdateParamsSchema, PermissionUpdateSchema, PermissionUpdateUsecase } from '../permission-update'
 import { PermissionEntity, PermissionEntitySchema } from './../../entity/permission'
 
 describe(PermissionUpdateUsecase.name, () => {
@@ -25,21 +24,17 @@ describe(PermissionUpdateUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IPermissionRepository),
-        TestUtils.mockProvider(ILoggerAdapter, {
-          info: TestUtils.mockReturnValue()
+        MockUtils.mockProvider(IPermissionRepository),
+        MockUtils.mockProvider(ILoggerAdapter, {
+          info: MockUtils.mockReturnValue()
         }),
-        TestUtils.mockProvider(ICacheAsideAdapter, {
-          invalidateMany: TestUtils.mockResolvedValue()
+        MockUtils.mockProvider(ICacheAsideAdapter, {
+          invalidateMany: MockUtils.mockResolvedValue()
         }),
         {
           provide: IPermissionUpdate,
-          useFactory: (
-            permissionRepository: IPermissionRepository,
-            logger: ILoggerAdapter,
-            cacheAside: ICacheAsideAdapter
-          ) => {
-            return new PermissionUpdateUsecase(permissionRepository, logger, cacheAside)
+          useFactory: (repository: IPermissionRepository, logger: ILoggerAdapter, cacheAside: ICacheAsideAdapter) => {
+            return new PermissionUpdateUsecase({ repository, logger, cacheAside })
           },
           inject: [IPermissionRepository, ILoggerAdapter, ICacheAsideAdapter]
         }
@@ -52,24 +47,20 @@ describe(PermissionUpdateUsecase.name, () => {
 
   test('when no input is specified, should expect an error', async () => {
     await TestUtils.expectZodError(
-      () => usecase.execute({} as PermissionUpdateInput),
+      () => usecase.execute({} as PermissionUpdateInput, {} as PermissionUpdateParamsInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<PermissionUpdateInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(PermissionUpdateSchema, PermissionUpdateParamsSchema)
       }
     )
   })
 
   const input: PermissionUpdateInput = Schema.mock(PermissionUpdateSchema).generate()
+  const params = Schema.mock(PermissionUpdateParamsSchema).generate()
 
   test('when permission not found, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(null)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<PermissionEntity>(null)
 
-    await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
+    await expect(usecase.execute(input, params)).rejects.toThrow(ApiNotFoundException)
   })
 
   const permission = Schema.mock(PermissionEntitySchema).generate({
@@ -79,20 +70,23 @@ describe(PermissionUpdateUsecase.name, () => {
     factory: (data) => new PermissionEntity(data)
   })
   test('when permission exists, should expect an error', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(permission.clone())
-    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(true)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<PermissionEntity>(permission.clone())
+    repository.existsOnUpdate = MockUtils.mockResolvedValue<boolean>(true)
 
     await expect(
-      usecase.execute({ ...input, name: Schema.mock(PermissionEntitySchema.pick({ name: true })).generate().name })
+      usecase.execute(
+        { ...input, name: Schema.mock(PermissionEntitySchema.pick({ name: true })).generate().name },
+        params
+      )
     ).rejects.toThrow(ApiConflictException)
   })
 
   test('when permission updated successfully, should expect a permission updated', async () => {
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(permission.clone())
-    repository.updateOne = TestUtils.mockResolvedValue<UpdatedModel>(null)
-    repository.existsOnUpdate = TestUtils.mockResolvedValue<boolean>(false)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<PermissionEntity>(permission.clone())
+    repository.updateOne = MockUtils.mockResolvedValue<UpdatedModel>(null)
+    repository.existsOnUpdate = MockUtils.mockResolvedValue<boolean>(false)
 
-    await expect(usecase.execute(input)).resolves.toBeDefined()
+    await expect(usecase.execute(input, params)).resolves.toBeDefined()
   })
 
   test('when name is not provided, should update without checking for duplicates', async () => {
@@ -101,9 +95,9 @@ describe(PermissionUpdateUsecase.name, () => {
         name: undefined
       }
     })
-    repository.findOneWithRelation = TestUtils.mockResolvedValue<PermissionEntity>(permission.clone())
-    repository.updateOne = TestUtils.mockResolvedValue<UpdatedModel>(null)
+    repository.findOneWithRelation = MockUtils.mockResolvedValue<PermissionEntity>(permission.clone())
+    repository.updateOne = MockUtils.mockResolvedValue<UpdatedModel>(null)
 
-    await expect(usecase.execute(inputWithoutName)).resolves.toBeDefined()
+    await expect(usecase.execute(inputWithoutName, params)).resolves.toBeDefined()
   })
 })

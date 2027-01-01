@@ -7,8 +7,15 @@ import type { FastifyRequest } from 'fastify'
 import type { DataSourceOptions } from 'typeorm'
 
 import type { UserEntity } from '@/core/user/entity/user'
-import { PostgresConnectionName } from '@/infra/database'
-import type { ISessionAdapter } from '@/libs/session'
+import type {
+  ISessionAdapter,
+  SessionIsActiveOutput,
+  SessionRevokeAllOutput,
+  SessionRevokeOutput,
+  SessionRotateOutput,
+  SessionStartOutput,
+  SessionUserInput
+} from '@/libs/session'
 import { AlertController } from '@/modules/alert/controller'
 import { CatController } from '@/modules/cat/controller'
 import { HealthController } from '@/modules/health/controller'
@@ -72,15 +79,16 @@ export class TestEnd2EndUtils {
   static readonly AUTHORIZATION_HEADER: [string, string] = ['Authorization', 'Bearer fake-token']
 
   /** Session id carried by the mocked access token (`sid` claim). */
-  static readonly SESSION_ID = 'e2e-session'
+  static readonly SESSION_ID = MockUtils.SESSION_ID
 
-  static sessionMock(): jest.Mocked<ISessionAdapter> {
+  static sessionMock(user: SessionUserInput): jest.Mocked<ISessionAdapter> {
     return {
-      start: jest.fn(),
-      rotate: jest.fn(),
-      isActive: jest.fn().mockResolvedValue(true),
-      revoke: jest.fn().mockResolvedValue(undefined),
-      revokeAll: jest.fn().mockResolvedValue(undefined)
+      start: MockUtils.mockResolvedValue<SessionStartOutput>(),
+      rotate: MockUtils.mockResolvedValue<SessionRotateOutput>(),
+      isActive: MockUtils.mockResolvedValue<SessionIsActiveOutput>(true),
+      revoke: MockUtils.mockResolvedValue<SessionRevokeOutput>(),
+      revokeAll: MockUtils.mockResolvedValue<SessionRevokeAllOutput>(),
+      toSessionUser: MockUtils.mockReturnValue(user ?? undefined)
     }
   }
 
@@ -107,9 +115,13 @@ export class TestEnd2EndUtils {
     })
   }
 
-  static getPostgresModule(postgresContainer: TestPostgresContainer, postgresConfig: DataSourceOptions) {
+  static getPostgresModule({
+    connectionName,
+    config: postgresConfig,
+    container: postgresContainer
+  }: GetPostgresModuleInput) {
     return TypeOrmModule.forRootAsync({
-      name: PostgresConnectionName.PRIMARY,
+      name: connectionName,
       useFactory: async () => {
         return postgresConfig
       },
@@ -118,6 +130,12 @@ export class TestEnd2EndUtils {
       }
     })
   }
+}
+
+export type GetPostgresModuleInput = {
+  container: TestPostgresContainer
+  config: DataSourceOptions
+  connectionName: string
 }
 
 export type PermisisonRequestMinimal = {

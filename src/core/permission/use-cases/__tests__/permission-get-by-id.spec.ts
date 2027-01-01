@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing'
 import { IPermissionGetById } from '@/modules/permission/interfaces'
 import { ApiNotFoundException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
-import { TestUtils } from '@/utils/test/utils'
+import { MockUtils, TestUtils } from '@/utils/test'
 
 import { IPermissionRepository } from '../../repository/permission'
 import type { PermissionGetByIdInput } from '../permission-get-by-id'
@@ -20,11 +20,11 @@ describe(PermissionGetByIdUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IPermissionRepository),
+        MockUtils.mockProvider(IPermissionRepository),
         {
           provide: IPermissionGetById,
-          useFactory: (permissionRepository: IPermissionRepository) => {
-            return new PermissionGetByIdUsecase(permissionRepository)
+          useFactory: (repository: IPermissionRepository) => {
+            return new PermissionGetByIdUsecase({ repository })
           },
           inject: [IPermissionRepository]
         }
@@ -39,12 +39,7 @@ describe(PermissionGetByIdUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionGetByIdInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<PermissionGetByIdInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(PermissionGetByIdSchema)
       }
     )
   })
@@ -52,7 +47,7 @@ describe(PermissionGetByIdUsecase.name, () => {
   const input: PermissionGetByIdInput = Schema.mock(PermissionGetByIdSchema).generate()
 
   test('when permission not found, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<PermissionEntity>(null)
+    repository.findById = MockUtils.mockResolvedValue<PermissionEntity>(null)
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiNotFoundException)
   })
@@ -65,7 +60,7 @@ describe(PermissionGetByIdUsecase.name, () => {
   })
 
   test('when permission found, should expect a permission found', async () => {
-    repository.findById = TestUtils.mockResolvedValue<PermissionEntity>(permission.clone())
+    repository.findById = MockUtils.mockResolvedValue<PermissionEntity>(permission.clone())
 
     await expect(usecase.execute(input)).resolves.toEqual(permission.toData())
   })

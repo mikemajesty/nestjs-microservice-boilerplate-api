@@ -12,8 +12,7 @@ import { CatGetByIdUsecase } from '@/core/cat/use-cases/cat-get-by-id'
 import { CatListUsecase } from '@/core/cat/use-cases/cat-list'
 import { CatUpdateUsecase } from '@/core/cat/use-cases/cat-update'
 import { CacheRedisModule } from '@/infra/cache/redis'
-import { MongoConnectionName } from '@/infra/database'
-import { Cat, CatMongoModelRepository } from '@/infra/database/mongo/schemas/cat'
+import { CatMongo, CatMongoModelRepository } from '@/infra/database/mongo/schemas/cat'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { TokenLibModule } from '@/libs/token'
 
@@ -21,6 +20,7 @@ import { CatController } from './controller'
 import { ICatCreate, ICatDelete, ICatGetById, ICatList, ICatUpdate } from './interfaces'
 import { CatRepository } from './repository'
 
+const schema = new CatMongo()
 @Module({
   imports: [TokenLibModule, LoggerModule, CacheRedisModule],
   controllers: [CatController],
@@ -28,40 +28,40 @@ import { CatRepository } from './repository'
     {
       provide: ICatRepository,
       useFactory: async (connection: Connection) => {
-        const repository: CatMongoModelRepository = new Cat().repository(connection)
+        const repository: CatMongoModelRepository = schema.repository(connection)
 
         repository.connection = connection
 
         // use if you not want transaction
         // const repository = new Cat().repository(connection)
 
-        return new CatRepository(repository)
+        return new CatRepository({ repository })
       },
-      inject: [getConnectionToken(MongoConnectionName.PRIMARY)]
+      inject: [getConnectionToken(schema.connectionName)]
     },
     {
       provide: ICatCreate,
-      useFactory: (repository: ICatRepository) => new CatCreateUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatCreateUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatUpdate,
-      useFactory: (logger: ILoggerAdapter, repository: ICatRepository) => new CatUpdateUsecase(repository, logger),
+      useFactory: (logger: ILoggerAdapter, repository: ICatRepository) => new CatUpdateUsecase({ repository, logger }),
       inject: [ILoggerAdapter, ICatRepository]
     },
     {
       provide: ICatGetById,
-      useFactory: (repository: ICatRepository) => new CatGetByIdUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatGetByIdUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatList,
-      useFactory: (repository: ICatRepository) => new CatListUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatListUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatDelete,
-      useFactory: (repository: ICatRepository) => new CatDeleteUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatDeleteUsecase({ repository }),
       inject: [ICatRepository]
     }
   ],

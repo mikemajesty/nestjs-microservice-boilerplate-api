@@ -8,6 +8,7 @@ import type { ILoggerAdapter } from '@/infra/logger'
 import { WithErrorOperation } from '@/utils/decorators'
 import { ApiInternalServerException } from '@/utils/exception'
 import { type InferSchema, Schema } from '@/utils/schema'
+import { OmitProperties } from '@/utils/types'
 
 import type { ITransactionalOutboxSweeperAdapter } from './adapter'
 
@@ -19,6 +20,14 @@ export const TransactionalOutboxSweeperServiceConfigSchema = Schema.object({
 
 export type TransactionalOutboxSweeperServiceConfig = InferSchema<typeof TransactionalOutboxSweeperServiceConfigSchema>
 
+export type TransactionalOutboxSweeperServiceArgs = {
+  readonly sweeper: ITransactionalOutboxSweeperAdapter
+  readonly logger: ILoggerAdapter
+  readonly scheduler: SchedulerRegistry
+  readonly config: TransactionalOutboxSweeperServiceConfig
+  readonly database: `mongo` | `postgres`
+}
+
 /**
  * Schedules the outbox sweeper on a fixed interval.
  *
@@ -28,6 +37,8 @@ export type TransactionalOutboxSweeperServiceConfig = InferSchema<typeof Transac
  */
 @WithErrorOperation()
 export class TransactionalOutboxSweeperService implements OnModuleInit, OnModuleDestroy {
+  private readonly args: OmitProperties<TransactionalOutboxSweeperServiceArgs, `config`>
+
   private readonly intervalName: string
 
   private readonly intervalMs: number
@@ -36,26 +47,22 @@ export class TransactionalOutboxSweeperService implements OnModuleInit, OnModule
 
   private stopped = false
 
-  constructor(
-    private readonly sweeper: ITransactionalOutboxSweeperAdapter,
-    private readonly logger: ILoggerAdapter,
-    private readonly scheduler: SchedulerRegistry,
-    config: TransactionalOutboxSweeperServiceConfig
-  ) {
-    const { intervalMs, dbConnectionName } = TransactionalOutboxSweeperServiceConfigSchema.parse(config)
+  constructor(args: TransactionalOutboxSweeperServiceArgs) {
+    const { intervalMs, dbConnectionName } = TransactionalOutboxSweeperServiceConfigSchema.parse(args.config)
     this.intervalMs = intervalMs
     this.intervalName = `transactional-outbox-sweeper:${dbConnectionName}`
+    this.args = args
   }
 
   onModuleInit(): void {
     const interval = setInterval(() => this.tick(), this.intervalMs)
     interval.unref()
-    this.scheduler.addInterval(this.intervalName, interval)
+    this.args.scheduler.addInterval(this.intervalName, interval)
   }
 
   async onModuleDestroy(): Promise<void> {
     this.stopped = true
-    this.scheduler.deleteInterval(this.intervalName)
+    this.args.scheduler.deleteInterval(this.intervalName)
     await this.inFlight
   }
 
@@ -68,23 +75,26 @@ export class TransactionalOutboxSweeperService implements OnModuleInit, OnModule
   }
 
   private async runOnce(): Promise<void> {
+    this.args.logger.info({
+      message: `Sweeper started for database ${this.args.database}, running every ${this.intervalMs} ms`
+    })
     try {
       let total = 0
       let batch: number
 
       do {
-        batch = (await this.sweeper.sweepExhausted()).length
+        batch = (await this.args.sweeper.sweepExhausted()).length
         total += batch
-      } while (batch === this.sweeper.batchSize && !this.stopped)
+      } while (batch === this.args.sweeper.batchSize && !this.stopped)
 
       if (total > 0) {
-        this.logger.warn({
+        this.args.logger.warn({
           message: `outbox sweeper moved ${total} event(s) to FAILED/EXHAUSTED`,
           metadata: { code: 'OUTBOX_SWEEPER_SWEPT', count: total }
         })
       }
     } catch (error) {
-      this.logger.error(
+      this.args.logger.error(
         new ApiInternalServerException({
           message: 'outbox sweeper failed',
           metadata: { cause: error, code: 'OUTBOX_SWEEPER_FAILED' }

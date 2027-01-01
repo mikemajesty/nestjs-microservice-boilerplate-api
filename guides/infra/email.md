@@ -45,7 +45,7 @@ The **EmailService** centralizes all email sending with:
 - **Centralized configuration** — SMTP via `SecretsModule`
 - **Abstracted interface** — `IEmailAdapter` allows easy mocking in tests
 
-**Flow:** `UseCase` → `EventLib` → `EmailService` → `Handlebars` → `SMTP`
+**Flow:** `UseCase` → `InProcessEventEmitter` → `EmailService` → `Handlebars` → `SMTP`
 
 ---
 
@@ -110,41 +110,37 @@ src/infra/email/
 
 ```typescript
 import { EmailSendInput } from '@/infra/email'
-import { IEventAdapter } from '@/libs/event'
-import { EventNameEnum } from '@/libs/event/types'
+import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
 
-export class UserCreateUsecase implements IUsecase {
-  constructor(
-    private readonly userRepository: IUserRepository,
-    private readonly event: IEventAdapter
-  ) {}
-
-  async execute(input: UserCreateInput) {
-    const user = await this.userRepository.create(entity.toData())
-
-    // ✅ Fires event and returns immediately
-    this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
-      email: input.email,
-      subject: 'Welcome',
-      template: 'welcome', // Name of .handlebars file
-      payload: { name: input.name } // Template variables
-    })
-
-    return user // Response doesn't wait for email
+// Inside UserCreateUsecase, after the user is created. The event listener's
+// async send is not awaited by this in-process emit call.
+this.args.event.emit<EmailSendInput>({
+  event: InProcessEventNameEnum.SEND_EMAIL,
+  payload: {
+    email: input.email,
+    subject: 'Welcome',
+    template: 'welcome',
+    payload: { name: input.name }
   }
-}
+})
 ```
 
 ### 2️⃣ EmailService Processes the Event
 
 ```typescript
+type EmailServiceArgs = {
+  readonly secrets: ISecretsAdapter
+  readonly logger: ILoggerAdapter
+  readonly transporter: Transporter<SMTPTransport.SentMessageInfo>
+}
+
 @Injectable()
 export class EmailService implements IEmailAdapter {
-  constructor(
-    private readonly secrets: ISecretsAdapter,
-    private readonly logger: ILoggerAdapter,
-    private readonly transporter: Transporter<SMTPTransport.SentMessageInfo>
-  ) {}
+  private readonly args: EmailServiceArgs
+
+  constructor(args: EmailServiceArgs) {
+    this.args = args
+  }
 
   async send(input: EmailSendInput): Promise<EmailSendOutput> {
     // 1. Reads template from filesystem
@@ -155,7 +151,7 @@ export class EmailService implements IEmailAdapter {
 
     // 3. Builds options
     const options = () => ({
-      from: this.secrets.EMAIL.FROM,
+      from: this.args.secrets.EMAIL.FROM,
       to: input.email,
       subject: input.subject,
       html: compiledTemplate(input.payload) // Injects variables
@@ -163,7 +159,7 @@ export class EmailService implements IEmailAdapter {
 
     // 4. Sends via nodemailer
     return new Promise((res, rej) => {
-      this.transporter.sendMail(options(), (error, info) => {
+      this.args.transporter.sendMail(options(), (error, info) => {
         if (error) return rej(error)
         return res(info)
       })
@@ -171,10 +167,10 @@ export class EmailService implements IEmailAdapter {
   }
 
   // 👇 This decorator listens to the event automatically
-  @OnEvent(EventNameEnum.SEND_EMAIL)
+  @OnEvent(InProcessEventNameEnum.SEND_EMAIL)
   async handleSendEmailEvent(payload: EmailSendInput) {
     await this.send(payload)
-    this.logger.info({ message: 'email sended successfully.' })
+    this.args.logger.info({ message: 'email sended successfully.' })
   }
 }
 ```
@@ -187,18 +183,18 @@ export class EmailService implements IEmailAdapter {
 sequenceDiagram
     participant Client
     participant UseCase
-    participant EventLib
+    participant InProcessEventEmitter
     participant EmailService
     participant SMTP
 
     Client->>UseCase: POST /users
     UseCase->>UseCase: Creates user in database
-    UseCase->>EventLib: emit(SEND_EMAIL, payload)
+    UseCase->>InProcessEventEmitter: emit({ event, payload })
     UseCase-->>Client: 201 Created (immediate!)
 
-    Note over EventLib,EmailService: Asynchronous processing
+    Note over InProcessEventEmitter,EmailService: Listener work is not awaited by emit()
 
-    EventLib->>EmailService: @OnEvent(SEND_EMAIL)
+    InProcessEventEmitter->>EmailService: @OnEvent(SEND_EMAIL)
     EmailService->>EmailService: Compiles template
     EmailService->>SMTP: sendMail()
     SMTP-->>EmailService: OK
@@ -211,7 +207,7 @@ sequenceDiagram
 | ----------------- | ---------------------------------------- |
 | **Fast response** | Client doesn't wait for email to be sent |
 | **Decoupling**    | Use case doesn't know email details      |
-| **Resilience**    | Email failure doesn't affect response    |
+| **Non-blocking**  | The immediate response does not wait for the async email listener; this in-process event has no durable retry |
 | **Testability**   | Can test use case without sending emails |
 
 ---
@@ -224,13 +220,9 @@ export abstract class IEmailAdapter {
   abstract send(input: EmailSendInput): Promise<EmailSendOutput>
 }
 
-// Types
-export type EmailSendInput = {
-  subject: string
-  email: string
-  template: string
-  payload: object
-}
+// EmailSendInput is inferred from EmailSendSchema in src/infra/email/types.ts.
+// Its template is restricted to the registered template names and payload
+// values are strings.
 
 export type EmailSendOutput = SMTPTransport.SentMessageInfo
 ```
@@ -257,7 +249,7 @@ The module injects the already configured Transporter via factory:
             pass: secret.EMAIL.PASS
           }
         })
-        return new EmailService(secret, logger, transporter)
+        return new EmailService({ secrets: secret, logger, transporter })
       },
       inject: [ISecretsAdapter, ILoggerAdapter]
     }
@@ -270,7 +262,7 @@ export class EmailModule {}
 ### Required Environment Variables
 
 ```env
-EMAIL_HOST=smtp.gmail.com
+EMAIL_HOST=smtp-mail.outlook.com
 EMAIL_PORT=587
 EMAIL_USER=your-email@gmail.com
 EMAIL_PASS=your-app-password
@@ -285,11 +277,14 @@ EMAIL_FROM=noreply@yourapp.com
 
 ```typescript
 // src/core/user/use-cases/user-create.ts
-this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
-  email: input.email,
-  subject: 'Welcome',
-  template: 'welcome',
-  payload: { name: input.name }
+this.args.event.emit<EmailSendInput>({
+  event: InProcessEventNameEnum.SEND_EMAIL,
+  payload: {
+    email: input.email,
+    subject: 'Welcome',
+    template: 'welcome',
+    payload: { name: input.name }
+  }
 })
 ```
 
@@ -299,13 +294,16 @@ this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
 
 ```typescript
 // src/core/reset-password/use-cases/reset-password-send-email.ts
-this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
-  email: user.email,
-  subject: 'Reset password',
-  template: 'reque-reset-password',
+this.args.event.emit<EmailSendInput>({
+  event: InProcessEventNameEnum.SEND_EMAIL,
   payload: {
-    name: user.name,
-    link: `${this.secret.HOST}/api/v1/reset-password/${token}`
+    email: user.email,
+    subject: 'Reset password',
+    template: 'reque-reset-password',
+    payload: {
+      name: user.name,
+      link: `${this.args.secret.HOST}/api/v1/reset-password/${token}`
+    }
   }
 })
 ```
@@ -316,11 +314,14 @@ this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
 
 ```typescript
 // src/core/reset-password/use-cases/reset-password-confirm.ts
-this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
-  email: user.email,
-  subject: 'Password changed',
-  template: 'reset-password',
-  payload: { name: user.name }
+this.args.event.emit<EmailSendInput>({
+  event: InProcessEventNameEnum.SEND_EMAIL,
+  payload: {
+    email: user.email,
+    subject: 'Password changed',
+    template: 'reset-password',
+    payload: { name: user.name }
+  }
 })
 ```
 
@@ -345,51 +346,62 @@ this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
 </html>
 ```
 
-### 2️⃣ Emit event in use case
+### 2️⃣ Register the template name, then emit the event
 
 ```typescript
-this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
-  email: customer.email,
-  subject: 'Order Confirmed! 🎉',
-  template: 'order-confirmation',
+// Add 'order-confirmation' to EmailSendSchema's template list in src/infra/email/types.ts.
+this.args.event.emit<EmailSendInput>({
+  event: InProcessEventNameEnum.SEND_EMAIL,
   payload: {
-    name: customer.name,
-    orderId: order.id,
-    total: order.total.toFixed(2),
-    trackingLink: `${this.secret.HOST}/orders/${order.id}/track`
+    email: customer.email,
+    subject: 'Order Confirmed! 🎉',
+    template: 'order-confirmation',
+    payload: {
+      name: customer.name,
+      orderId: order.id,
+      total: order.total.toFixed(2),
+      trackingLink: `${this.args.secret.HOST}/orders/${order.id}/track`
+    }
   }
 })
 ```
 
-**Done!** The EmailService handles the rest automatically.
+The registered schema template name must match the `.handlebars` file name.
+The event listener handles the send, but `emit()` does not wait for async
+listener completion.
 
 ---
 
 ## Tests
 
-### Mocking IEmailAdapter
+### Verifying event emission
 
 ```typescript
-const mockEventAdapter = {
-  emit: jest.fn()
-}
+import { MockUtils, TestUtils } from '@/utils/test'
+import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
+
+const mockEventAdapter = MockUtils.Mock<IInProcessEventEmitterAdapter>()
 
 // In test, verify that event was emitted
 expect(mockEventAdapter.emit).toHaveBeenCalledWith(
-  EventNameEnum.SEND_EMAIL,
-  TestUtils.objectContaining<EmailSendInput>({
-    email: 'user@test.com',
-    template: 'welcome'
+  TestUtils.objectContaining({
+    event: InProcessEventNameEnum.SEND_EMAIL,
+    payload: TestUtils.objectContaining<EmailSendInput>({
+      email: 'user@test.com',
+      template: 'welcome'
+    })
   })
 )
 ```
 
-### Mocking EmailService directly
+### Mocking IEmailAdapter directly
 
 ```typescript
-const mockEmailService = {
-  send: jest.fn().mockResolvedValue({ messageId: 'test-123' })
-}
+import { IEmailAdapter } from '@/infra/email'
+import type { EmailSendOutput } from '@/infra/email'
+
+const mockEmailAdapter = MockUtils.Mock<IEmailAdapter>()
+mockEmailAdapter.send = MockUtils.mockResolvedValue<EmailSendOutput>({ messageId: 'test-123' })
 ```
 
 ---
@@ -405,8 +417,8 @@ flowchart TB
     end
 
     subgraph "Event Layer"
-        EV[EventLib]
-        EN[EventNameEnum.SEND_EMAIL]
+        EV[InProcessEventEmitter]
+        EN[InProcessEventNameEnum.SEND_EMAIL]
     end
 
     subgraph "Infra Layer"
@@ -438,6 +450,6 @@ flowchart TB
 
 ## Related Links
 
-- [Event Library](../libs/event.md) — Event system used to trigger emails
+- [Event Emitter](../libs/event-emitter.md) — In-process event used to trigger emails
 - [Secrets](./secrets.md) — SMTP variables configuration
 - [Logger](./logger.md) — Sent emails logging

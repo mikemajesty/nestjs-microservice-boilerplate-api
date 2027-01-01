@@ -2,8 +2,16 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/transactional-outbox.md
  */
+import type { PaginateModel } from 'mongoose'
+import type { Repository } from 'typeorm'
+
+import type { IInProcessEventEmitterAdapter } from '@/libs/event-emitter'
+import type { MongoRepositoryModelSessionType } from '@/utils/mongoose'
 import { type InferSchema, Schema } from '@/utils/schema'
 
+import type { TransactionalOutboxMongoModel } from '../database/mongo/schemas/transactional-outbox'
+import type { TransactionalOutboxPostgresModel } from '../database/postgres/schemas/transactional-outbox'
+import type { ILoggerAdapter } from '../logger'
 import { TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from './entity'
 
 export const TransactionalOutboxRepositoryConfigSchema = Schema.object({
@@ -271,4 +279,26 @@ export type TransactionalOutboxModuleOptions = {
      */
     batchSize?: number
   }
+}
+
+export type TransactionalOutboxRepositoryArgs<
+  IRepo extends
+    | Repository<TransactionalOutboxPostgresModel>
+    | MongoRepositoryModelSessionType<PaginateModel<TransactionalOutboxMongoModel>>
+> = {
+  readonly event: IInProcessEventEmitterAdapter
+  readonly repository: IRepo
+  readonly logger: ILoggerAdapter
+  readonly config: TransactionalOutboxRepositoryConfig
+}
+
+export type TransactionalOutboxSweeperRepositoryArgs<
+  IRepo extends
+    | Repository<TransactionalOutboxPostgresModel>
+    | MongoRepositoryModelSessionType<PaginateModel<TransactionalOutboxMongoModel>>
+> = {
+  readonly event: IInProcessEventEmitterAdapter
+  readonly repository: IRepo
+  readonly logger: ILoggerAdapter
+  readonly config: TransactionalOutboxSweeperConfig
 }

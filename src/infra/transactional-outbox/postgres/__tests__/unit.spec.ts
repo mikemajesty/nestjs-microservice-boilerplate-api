@@ -9,7 +9,7 @@ import type { TransactionalOutboxPostgresModelRepository } from '@/infra/databas
 import type { ILoggerAdapter } from '@/infra/logger'
 import { InProcessEventEmitterService } from '@/libs/event-emitter/service'
 import { Schema } from '@/utils/schema'
-import { MockInfraUtils, MockUtils, TestUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import type { DeepPartial } from '@/utils/types'
 
 import type { ITransactionalOutboxRepository } from '../../adapter'
@@ -37,7 +37,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
   let events: string[]
 
   beforeEach(() => {
-    logger = MockInfraUtils.Logger()
+    logger = MockUtils.Infra.Logger()
     eventEmitter = new EventEmitter2()
     events = []
     eventEmitter.onAny((event) => events.push(String(event)))
@@ -45,7 +45,6 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
   afterEach(() => {
     eventEmitter.removeAllListeners()
-    TestUtils.restoreMocks()
   })
 
   /**
@@ -58,12 +57,12 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
       sql
     } as DeepPartial<TransactionalOutboxPostgresModelRepository> as TransactionalOutboxPostgresModelRepository
 
-    return new TransactionalOutboxPostgresRepository(
-      new InProcessEventEmitterService(eventEmitter),
+    return new TransactionalOutboxPostgresRepository({
+      event: new InProcessEventEmitterService(eventEmitter),
       repository,
       logger,
-      { maxAttempts: 3 }
-    )
+      config: { maxAttempts: 3 }
+    })
   }
 
   const invalidClaim = (overrides: Record<string, unknown> = {}) => ({
@@ -79,22 +78,13 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
   })
 
   test('when claim input is missing, should report all required validation issues', async () => {
-    const sql = TestUtils.mockResolvedValue<unknown[]>([])
+    const sql = MockUtils.mockResolvedValue<unknown[]>([])
     const repository = createRepository(sql)
 
     await TestUtils.expectZodError(
       () => repository.claimPending({} as OutboxClaimInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected number, received undefined',
-            path: TestUtils.nameOf<OutboxClaimInput>('limit')
-          },
-          {
-            message: 'Invalid input: expected number, received undefined',
-            path: TestUtils.nameOf<OutboxClaimInput>('leaseSeconds')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(OutboxClaimSchema)
       }
     )
     expect(sql).not.toHaveBeenCalled()
@@ -102,7 +92,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
   test('when the claim query fails, should propagate the dependency error', async () => {
     const databaseError = TestUtils.thirdPartyError('claim query failed')
-    const sql = TestUtils.mockRejectedValue<unknown[]>(databaseError)
+    const sql = MockUtils.mockRejectedValue<unknown[]>(databaseError)
     const repository = createRepository(sql)
 
     await expect(repository.claimPending(validInput)).rejects.toBe(databaseError)
@@ -110,7 +100,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
   test('when markPublished query fails, should propagate and emit no success event', async () => {
     const databaseError = TestUtils.thirdPartyError('markPublished query failed')
-    const sql = TestUtils.mockRejectedValue<unknown[]>(databaseError)
+    const sql = MockUtils.mockRejectedValue<unknown[]>(databaseError)
     const repository = createRepository(sql)
     const input = Schema.mock(OutboxMarkPublishedSchema).generate()
 
@@ -120,7 +110,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
   test('when markFailed query fails, should propagate and emit no retry signal', async () => {
     const databaseError = TestUtils.thirdPartyError('markFailed query failed')
-    const sql = TestUtils.mockRejectedValue<unknown[]>(databaseError)
+    const sql = MockUtils.mockRejectedValue<unknown[]>(databaseError)
     const repository = createRepository(sql)
     const input = Schema.mock(OutboxMarkFailedSchema).generate({
       overrides: { nextAttemptAt: new Date(Date.now() + 60_000) }
@@ -132,7 +122,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
   test('when markPermanentFailure query fails, should propagate and emit no permanent-failure signal', async () => {
     const databaseError = TestUtils.thirdPartyError('markPermanentFailure query failed')
-    const sql = TestUtils.mockRejectedValue<unknown[]>(databaseError)
+    const sql = MockUtils.mockRejectedValue<unknown[]>(databaseError)
     const repository = createRepository(sql)
     const input = Schema.mock(OutboxMarkPermanentFailureSchema).generate()
 
@@ -143,7 +133,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
   test('when an invalid claimed row is deferred, should use bounded backoff without logging its value', async () => {
     const row = invalidClaim()
     const sqlCalls: SqlCall[] = []
-    const sql = TestUtils.mockImplementation<Promise<unknown[]>>((...args: unknown[]) => {
+    const sql = MockUtils.mockImplementation<Promise<unknown[]>>((...args: unknown[]) => {
       const [strings, ...values] = args as [TemplateStringsArray, ...unknown[]]
       sqlCalls.push({ query: strings.join(' ? '), values })
       return Promise.resolve(sqlCalls.length === 1 ? [row] : [[{ outboxId: row.id }], 1])
@@ -164,7 +154,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     expect(logger.warn).not.toHaveBeenCalled()
     expect(events).toEqual([])
 
-    const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).first().params(0)
+    const logged = TestUtils.getMockCalls(logger, `error`).first().params(0)
     expect(logged.Medatada.code).toBe('OUTBOX_CLAIM_INVALID_ROW')
     expect(logged.Medatada.reason).toContain('eventType')
     expect(JSON.stringify(logged.metadata)).not.toContain('payload-value')
@@ -172,7 +162,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
   test('when invalid row identity or claim token is missing, should log and leave the lease untouched', async () => {
     for (const row of [invalidClaim({ id: null }), invalidClaim({ claimToken: null })]) {
-      const sql = TestUtils.mockResolvedValue<unknown[]>([row])
+      const sql = MockUtils.mockResolvedValue<unknown[]>([row])
       const repository = createRepository(sql)
 
       await expect(repository.claimPending(validInput)).resolves.toEqual({ events: [] })
@@ -185,7 +175,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
   test('when the invalid-row CAS no longer matches, should warn and leave the newer claim untouched', async () => {
     const row = invalidClaim()
     let callCount = 0
-    const sql = TestUtils.mockImplementation<Promise<unknown[]>>(() => {
+    const sql = MockUtils.mockImplementation<Promise<unknown[]>>(() => {
       callCount += 1
       return Promise.resolve(callCount === 1 ? [row] : [[], 0])
     })
@@ -202,7 +192,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
     const row = invalidClaim()
     const databaseError = TestUtils.thirdPartyError('defer query failed')
     let callCount = 0
-    const sql = TestUtils.mockImplementation<Promise<unknown[]>>(() => {
+    const sql = MockUtils.mockImplementation<Promise<unknown[]>>(() => {
       callCount += 1
       return callCount === 1 ? Promise.resolve([row]) : Promise.reject(databaseError)
     })
@@ -210,7 +200,7 @@ describe(TransactionalOutboxPostgresRepository.name, () => {
 
     await expect(repository.claimPending(validInput)).resolves.toEqual({ events: [] })
 
-    const logged = TestUtils.getMockCalls<ILoggerAdapter>(logger)(`error`).order(2).params(0)
+    const logged = TestUtils.getMockCalls(logger, `error`).order(2).params(0)
     expect(logged.Medatada.code).toBe('OUTBOX_DEFER_INVALID_ROW_FAILED')
     expect(logged.getCause()).toBe(databaseError)
   })

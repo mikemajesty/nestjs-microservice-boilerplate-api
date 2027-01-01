@@ -8,7 +8,7 @@ import { Controller, Get, Res } from '@nestjs/common'
 import type { FastifyReply } from 'fastify'
 
 import { CryptoUtils } from '@/utils/crypto'
-import { Public } from '@/utils/decorators'
+import { Permission, Public } from '@/utils/decorators'
 
 import { version } from '../../../package.json'
 import { IHealthAdapter } from './interfaces'
@@ -33,11 +33,11 @@ const buildLivenessOutput = (): LivenessOutput => ({
 })
 
 @Controller('health')
-@Public()
 export class HealthController {
   constructor(private readonly service: IHealthAdapter) {}
 
   @Get('dashboard')
+  @Public()
   getDashboard(@Res({ passthrough: true }) reply: FastifyReply): string {
     // The global helmet CSP only allows 'self' scripts. The page ships inline
     // CSS/JS, so this response gets its own stricter policy with a per-request nonce.
@@ -48,6 +48,7 @@ export class HealthController {
   }
 
   @Get('ready')
+  @Public()
   async getReadiness(@Res({ passthrough: true }) reply: FastifyReply): Promise<ReadinessOutput> {
     const { checkedAt, dependencies } = await this.service.checkDependencies()
     const ready = this.isEveryDependencyUp(dependencies)
@@ -66,17 +67,20 @@ export class HealthController {
   }
 
   @Get('metrics')
+  @Permission('health:metrics')
   async getMetrics(@Res({ passthrough: true }) reply: FastifyReply): Promise<MetricsOutput> {
     reply.header('Cache-Control', 'no-store')
     return this.service.getMetrics(reply.server.server)
   }
 
   @Get(['live'])
+  @Public()
   async getLiveness(): Promise<LivenessOutput> {
     return buildLivenessOutput()
   }
 
   @Get('startup')
+  @Public()
   async getStartup(@Res({ passthrough: true }) reply: FastifyReply): Promise<StartupOutput> {
     const { checkedAt, dependencies } = await this.service.checkDependencies()
     const { mongo, postgres, redis } = dependencies

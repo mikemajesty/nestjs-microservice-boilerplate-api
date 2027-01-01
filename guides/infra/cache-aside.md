@@ -7,14 +7,14 @@ Without it, every caller needs to repeat the same cache flow:
 
 ```ts
 const cached = await cache.get(key)
-if (cached) return JSON.parse(cached)
+if (cached !== null) return JSON.parse(cached)
 
 const value = await repository.findById(id)
 await cache.set(key, JSON.stringify(value))
 return value
 ```
 
-`ICacheAsideAdapter` centralizes that flow, serialization, TTL jitter, null caching, batched reads, and best-effort invalidation.
+`ICacheAsideAdapter` centralizes that flow, serialization, TTL jitter, null caching, batched reads, and retried invalidation.
 
 ```
 Request
@@ -36,12 +36,15 @@ Benefits:
 - applies TTL jitter to reduce simultaneous expirations;
 - caches `null` temporarily to limit repeated lookups for missing data;
 - supports one `MGET` and one write transaction for multiple related keys;
-- keeps cache failures from interrupting the primary business flow.
+- treats cache read failures as misses and cache write failures as best-effort;
+  loader errors still reach the caller, and invalidation failures reject by
+  default unless `onError: 'ignore'` is selected.
 
 The module uses Redis through `CacheRedisModule` and exposes `ICacheAsideAdapter`.
 
 ```ts
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
+import { Namespaces, NamespacesKeys } from '@/utils/namespaces'
 
 @Injectable()
 export class UserService {
@@ -71,7 +74,7 @@ Negative caching applies to both `readThrough` and `readThroughMany` when enable
 Reads one key. Calls `loader` only when the key is missing or contains invalid JSON.
 
 ```ts
-const user = await this.cacheAside.readThrough(`user:id:${id}`, () => this.userRepository.findById(id), {
+const user = await this.cacheAside.readThrough(Namespaces.userById(id), () => this.userRepository.findById(id), {
   ttlSeconds: 300,
   cacheNullResults: true,
   nullTtlSeconds: 30
@@ -99,15 +102,15 @@ Use it when a loader is expensive and several local requests can miss the same k
 Reads multiple keys with one `MGET`. The loader receives only missing keys and must return a `Map` keyed by the full cache key. The returned array preserves the input key order; a key not returned by the loader is `null`.
 
 ```ts
-const keys = roleIds.map((id) => `role:id:${id}`)
+const keys = roleIds.map((id) => Namespaces.roleById(id))
 
 const roles = await this.cacheAside.readThroughMany(
   keys,
   async (missingKeys) => {
-    const ids = missingKeys.map((key) => key.replace('role:id:', ''))
+    const ids = missingKeys.map((key) => key.replace(NamespacesKeys.roleById, ''))
     const found = await this.roleRepository.findIn({ id: ids })
 
-    return new Map(found.map((role) => [`role:id:${role.id}`, role]))
+    return new Map(found.map((role) => [Namespaces.roleById(role.id), role]))
   },
   { ttlSeconds: 600 }
 )
@@ -120,25 +123,40 @@ Values returned by the loader and, when `cacheNullResults` is enabled, missing k
 Removes one key.
 
 ```ts
-await this.cacheAside.invalidate(`user:id:${userId}`)
+await this.cacheAside.invalidate(Namespaces.userById(userId))
 ```
 
-Call it after a successful database write that changes the cached representation.
+Call it after a successful database write that changes the cached representation. It does not guarantee that later reads see the new value. See [Consistency](#consistency).
 
 ## `invalidateMany`
 
 Removes several keys in one cache operation. An empty list is a no-op.
 
 ```ts
-await this.cacheAside.invalidateMany(roleIds.map((id) => `role:id:${id}`))
+await this.cacheAside.invalidateMany(roleIds.map((id) => Namespaces.roleById(id)))
 ```
+
+### Failure handling
+
+`invalidate`, `invalidateMany` and `invalidateByTag` try the deletion up to 3 times. If all attempts fail, `onError` decides what happens:
+
+| `onError`           | Result                             | Logging                                                   | Use it when                                    |
+| ------------------- | ---------------------------------- | --------------------------------------------------------- | ---------------------------------------------- |
+| `'throw'` (default) | rejects with `CacheAsideException` | Error logging is left to the caller's error handling     | stale data is not acceptable, e.g. permissions |
+| `'ignore'`          | resolves                           | Logs a warning through the cache-aside logger             | stale data is tolerable until the TTL expires  |
+
+```ts
+await this.cacheAside.invalidate(`product:id:${productId}`, { onError: 'ignore' })
+```
+
+In both cases the old value may remain cached until its TTL expires. With `'throw'`, the database write has usually already happened, and throwing does not undo it.
 
 ## `invalidateByTag`
 
 Removes all keys associated with a tag. Tags are registered when values are stored with `options.tags`.
 
 ```ts
-await this.cacheAside.readThrough(`role:id:${role.id}`, () => role, {
+await this.cacheAside.readThrough(Namespaces.roleById(role.id), () => role, {
   ttlSeconds: 600,
   tags: [{ key: `permission:id:${permissionId}`, ttlSeconds: 600 }]
 })
@@ -150,13 +168,26 @@ The tag index expiration is extended to at least the lifetime of each tagged ent
 
 ## Failure behavior
 
-Cache reads, writes, and invalidations are best-effort. Failures are logged and do not interrupt the caller:
-
-- a read failure behaves as a cache miss;
-- a write failure still returns the loader result;
-- invalidation failure does not fail the database flow.
+- A cache read failure is logged and behaves as a cache miss.
+- A cache write failure is logged, but the loader result is still returned.
+- `invalidate`, `invalidateMany` and `invalidateByTag` reject after 3 failed
+  attempts, unless `onError` is `'ignore'`.
 
 The loader itself is not swallowed: its errors continue to the caller.
+
+## Consistency
+
+Invalidation removes what is cached at that moment. It does **not** cancel loads that are already in progress:
+
+1. A read misses the cache and calls the loader.
+2. The data changes and the key is invalidated.
+3. The loader returns the old value, which is written back to the cache.
+
+The old value is then served until its TTL (plus jitter) expires or the key is invalidated again. This applies to every read method and to `invalidateByTag`. With `readThroughSingleFlight`, a call made after the invalidation may also join the older load and receive the old value.
+
+A failed invalidation has a similar effect: the old value stays until it expires, even when the error is thrown.
+
+Do not rely on this cache for data that requires immediate consistency, such as instant permission revocation. If you cache such data, treat the TTL as the maximum time you accept it being stale after a successful write, and keep it short.
 
 ## Catalog example
 

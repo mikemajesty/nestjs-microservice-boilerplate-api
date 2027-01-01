@@ -7,10 +7,10 @@ import { EmailSendInput } from '@/infra/email'
 import { ILoggerAdapter } from '@/infra/logger'
 import { CreatedModel } from '@/infra/repository'
 import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { ApiTracingInput } from '@/utils/request'
 import { InferSchema, Schema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { UserEntity, UserEntitySchema, UserExistsException } from '../entity/user'
@@ -24,17 +24,24 @@ export const UserCreateSchema = UserEntitySchema.pick({
   .and(UserPasswordEntitySchema.pick({ password: true }))
   .and(Schema.object({ roles: Schema.array(Schema.enum(RoleEnum)).min(1) }))
 
+export type UserCreateUsecaseArgs = {
+  readonly repository: IUserRepository
+  readonly logger: ILoggerAdapter
+  readonly event: IInProcessEventEmitterAdapter
+  readonly roleRepository: IRoleRepository
+}
+
+@WithErrorOperation()
 export class UserCreateUsecase implements IUsecase {
-  constructor(
-    private readonly userRepository: IUserRepository,
-    private readonly loggerService: ILoggerAdapter,
-    private readonly event: IInProcessEventEmitterAdapter,
-    private readonly roleRepository: IRoleRepository
-  ) {}
+  private readonly args: UserCreateUsecaseArgs
+
+  constructor(args: UserCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(UserCreateSchema)
   async execute(input: UserCreateInput, { tracing, user: userData }: ApiTracingInput): Promise<UserCreateOutput> {
-    const roles = await this.roleRepository.findIn({ name: input.roles })
+    const roles = await this.args.roleRepository.findIn({ name: input.roles })
 
     if (roles.length < input.roles.length) {
       throw new RoleNotFoundException({ input: input.roles, found: roles.map((role) => role.name) })
@@ -48,7 +55,7 @@ export class UserCreateUsecase implements IUsecase {
 
     entity.set(`password`, password)
 
-    const userExists = await this.userRepository.findOne({
+    const userExists = await this.args.repository.findOne({
       email: entity.email
     })
 
@@ -56,11 +63,11 @@ export class UserCreateUsecase implements IUsecase {
       throw new UserExistsException({ identifier: entity.email })
     }
 
-    const user = await this.userRepository.create(entity.toData())
+    const user = await this.args.repository.create(entity.toData())
 
-    this.loggerService.info({ message: 'user created successfully', metadata: { user, createdBy: userData.id } })
+    this.args.logger.info({ message: 'user created successfully', metadata: { user, createdBy: userData.id } })
 
-    this.event.emit<EmailSendInput>({
+    this.args.event.emit<EmailSendInput>({
       event: InProcessEventNameEnum.SEND_EMAIL,
       payload: {
         email: input.email,
@@ -70,7 +77,7 @@ export class UserCreateUsecase implements IUsecase {
       }
     })
 
-    tracing.logEvent('user-created', { action: 'created', by: userData.id, entity: entity.id })
+    tracing.addEvent('user-created', { action: 'created', by: userData.id, entity: entity.id })
 
     return user
   }

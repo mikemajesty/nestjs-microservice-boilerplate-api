@@ -3,10 +3,10 @@
  */
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { RoleEntity, RoleEntitySchema, RoleNotFoundException } from '../entity/role'
 
@@ -14,15 +14,22 @@ export const RoleDeleteSchema = RoleEntitySchema.pick({
   id: true
 })
 
+export type RoleDeleteUsecaseArgs = {
+  readonly repository: IRoleRepository
+  readonly cacheAside: ICacheAsideAdapter
+}
+
+@WithErrorOperation()
 export class RoleDeleteUsecase implements IUsecase {
-  constructor(
-    private readonly roleRepository: IRoleRepository,
-    private readonly cacheAside: ICacheAsideAdapter
-  ) {}
+  private readonly args: RoleDeleteUsecaseArgs
+
+  constructor(args: RoleDeleteUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(RoleDeleteSchema)
   async execute({ id }: RoleDeleteInput): Promise<RoleDeleteOutput> {
-    const role = await this.roleRepository.findById(id)
+    const role = await this.args.repository.findById(id)
 
     if (!role) {
       throw new RoleNotFoundException({ identifier: id })
@@ -32,8 +39,8 @@ export class RoleDeleteUsecase implements IUsecase {
 
     role.deactivate()
 
-    await this.roleRepository.create(role.toData())
-    await this.cacheAside.invalidate(Namespaces.roleById(id))
+    await this.args.repository.create(role.toData())
+    await this.args.cacheAside.invalidate(Namespaces.roleById(id))
 
     return role.toData()
   }

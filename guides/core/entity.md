@@ -17,7 +17,7 @@ Entities are the **heart of the domain layer**. They represent business concepts
 ```typescript
 // src/core/cat/entity/cat.ts
 import { BaseEntity } from '@/utils/domain'
-import { InferSchema, Schema } from '@/utils/schema'
+import { type InferSchema, Schema } from '@/utils/schema'
 
 // 1️⃣ Define each field's validation rules
 const ID = Schema.uuid()
@@ -39,9 +39,9 @@ type Cat = InferSchema<typeof CatEntitySchema>
 // 4️⃣ Create the entity class (always: {Domain}Entity)
 export class CatEntity extends BaseEntity<CatEntity>() {
   // 5️⃣ Properties use inferred type
-  name!: Cat['name']
-  breed!: Cat['breed']
-  age!: Cat['age']
+  readonly name!: Cat['name']
+  readonly breed!: Cat['breed']
+  readonly age!: Cat['age']
 
   // 6️⃣ Constructor receives the inferred type
   constructor(entity: Cat) {
@@ -51,6 +51,57 @@ export class CatEntity extends BaseEntity<CatEntity>() {
   }
 }
 ```
+
+### Shared lifecycle fields
+
+Extend each applicable domain entity schema with `Schema.EntityFields` instead
+of redeclaring the lifecycle dates:
+
+```typescript
+export const CatEntitySchema = Schema.object({
+  id: Schema.uuid(),
+  name: Schema.string().trim().min(1).max(200),
+  breed: Schema.string().trim().min(1).max(200),
+  age: Schema.int().min(0).max(30)
+}).extend(Schema.EntityFields)
+
+type Cat = InferSchema<typeof CatEntitySchema>
+```
+
+`Schema.EntityFields` defines optional `createdAt` and `updatedAt` dates plus a
+nullish `deletedAt`. These match `IEntity`; `BaseEntity` initializes missing
+timestamps and manages soft deletion. Inferring `Cat` from the extended schema
+keeps those field types aligned without maintaining a second interface.
+
+Use the shared fields when their optionality and meaning match the entity. Do
+not force this schema onto persistence records whose timestamps have different
+requirements or which have no soft-delete field.
+
+### Value Objects inside entities
+
+When an entity contains a Value Object, embed the Value Object's schema as the
+field schema. `BaseEntity` validates that nested data but does not hydrate it
+into a Value Object instance automatically. Reconstruct the value object when
+its behavior is needed, then write its `toData()` back through an entity
+method. See [using Value Object data inside an Entity](../utils/value-object.md#use-value-object-data-inside-an-entity)
+for a complete example.
+
+### Schema.mock for test data
+
+`Schema.mock(schema)` creates a generator from the same Zod schema used for
+validation. Use it in tests to create valid entity-shaped data and override
+fields that matter to the scenario:
+
+```typescript
+const catData = Schema.mock(CatEntitySchema).generate({
+  overrides: { name: 'Mia' }
+})
+const cat = new CatEntity(catData)
+```
+
+This is a test-data helper, not a replacement for schema validation or a
+runtime entity factory. See [Test Mocks](../tests/mock.md) for generator
+options.
 
 ## Step by Step
 
@@ -74,7 +125,7 @@ export const CatEntitySchema = Schema.object({
   id: ID,
   name: Name
   // ...
-})
+}).extend(Schema.EntityFields)
 ```
 
 ### 3️⃣ Infer the Type
@@ -131,9 +182,9 @@ constructor(entity: Cat) {
 ```typescript
 // Just a data container - no behavior
 export class OrderEntity extends BaseEntity<OrderEntity>() {
-  items!: Order['items']
-  total!: Order['total']
-  status!: Order['status']
+  readonly items!: Order['items']
+  readonly total!: Order['total']
+  readonly status!: Order['status']
 
   constructor(entity: Order) {
     super(OrderEntitySchema)
@@ -162,9 +213,9 @@ import { ApiBadRequestException, ApiConflictException } from '@/utils/exception'
 import type { MetadataDomainException } from '@/utils/exception'
 
 export class OrderEntity extends BaseEntity<OrderEntity>() {
-  items!: Order['items']
-  total!: Order['total']
-  status!: Order['status']
+  readonly items!: Order['items']
+  readonly total!: Order['total']
+  readonly status!: Order['status']
 
   constructor(entity: Order) {
     super(OrderEntitySchema)
@@ -338,4 +389,4 @@ Selecting template...
 ## Related Links
 
 - [Entity Utils](../utils/entity.md) — BaseEntity class documentation
-- [Validator](../utils/validator.md) — Schema (Zod) documentation
+- [Schema](../utils/schema.md) — shared Zod schemas, lifecycle fields, and test-data generation

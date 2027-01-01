@@ -16,7 +16,7 @@ const delay = JitterUtils.apply({
   percentage: 0.1
 })
 
-// Integer between 900 and 1,100
+// Value between 900 and 1,100
 ```
 
 The default percentage is `0.1` (10%).
@@ -36,6 +36,20 @@ const value = JitterUtils.apply({
 `min` and `max` clamp the final value. `integer` rounds down to an integer.
 
 When `base` is zero or negative, `apply` returns it unchanged.
+
+## `applyFull`
+
+Returns a random value from zero up to (but not including) the positive `base`.
+It accepts the same `min`, `max`, and `integer` finalization options:
+
+```ts
+const delayMs = JitterUtils.applyFull({
+  base: 1_000,
+  options: { min: 100, integer: true }
+})
+```
+
+For zero or negative `base`, it returns `base` unchanged.
 
 ## `applyTtl`
 

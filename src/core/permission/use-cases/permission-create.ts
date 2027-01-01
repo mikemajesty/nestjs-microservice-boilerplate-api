@@ -2,9 +2,9 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 import { UUIDUtils } from '@/utils/uuid'
 
 import { IPermissionRepository } from '../repository/permission'
@@ -14,15 +14,22 @@ export const PermissionCreateSchema = PermissionEntitySchema.pick({
   name: true
 })
 
+export type PermissionCreateUsecaseArgs = {
+  readonly repository: IPermissionRepository
+  readonly logger: ILoggerAdapter
+}
+
+@WithErrorOperation()
 export class PermissionCreateUsecase implements IUsecase {
-  constructor(
-    private readonly permissionRepository: IPermissionRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: PermissionCreateUsecaseArgs
+
+  constructor(args: PermissionCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(PermissionCreateSchema)
   async execute(input: PermissionCreateInput): Promise<PermissionCreateOutput> {
-    const permission = await this.permissionRepository.findOne({ name: input.name })
+    const permission = await this.args.repository.findOne({ name: input.name })
 
     if (permission) {
       throw new PermissionExistsException({ identifier: input.name })
@@ -30,9 +37,9 @@ export class PermissionCreateUsecase implements IUsecase {
 
     const entity = new PermissionEntity({ id: UUIDUtils.v4(), ...input })
 
-    await this.permissionRepository.create(entity.toData())
+    await this.args.repository.create(entity.toData())
 
-    this.loggerService.info({ message: 'permission created.', metadata: { permission } })
+    this.args.logger.info({ message: 'permission created.', metadata: { permission } })
 
     return entity.toData()
   }

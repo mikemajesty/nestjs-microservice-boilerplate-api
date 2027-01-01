@@ -1,105 +1,69 @@
-# Validator
+# Schema
 
-Multi-language validation system that automatically adapts error messages to user's preferred language while providing centralized validation logic for the entire application.
+`src/utils/schema.ts` centralizes the Zod API used by the application. `Schema`
+re-exports Zod's schema builders and adds helpers used for entity lifecycle
+fields and generated test data.
 
-## Language Support
+## Defining schemas and inferring types
 
-The validator system supports automatic language detection and translation of validation error messages:
-
-### Supported Languages
-
-- **English (en-US)** - Default fallback
-- **Portuguese (pt-BR)** - Brazilian Portuguese
-- **Spanish (es-ES)** - Spanish
-
-### How Language Changes Work
-
-The system automatically adapts validation messages based on user context:
+Use the shared `Schema` entry point for runtime validation. Infer TypeScript
+types from the schema instead of maintaining a duplicate handwritten shape:
 
 ```typescript
-// User requests come with Accept-Language header
-// Validation errors are automatically translated
+import { type InferSchema, Schema } from '@/utils/schema'
 
-// Portuguese user sees:
-'Campo obrigatório'
-'E-mail inválido'
-'CPF inválido'
+export const ProductInputSchema = Schema.object({
+  id: Schema.uuid(),
+  name: Schema.string().trim().min(1).max(200)
+})
 
-// English user sees:
-'Required field'
-'Invalid email'
-'Invalid CPF'
-
-// Spanish user sees:
-'Campo requerido'
-'Correo electrónico no válido'
-'CPF inválido'
+export type ProductInput = InferSchema<typeof ProductInputSchema>
 ```
 
-### Language Configuration
+`InferSchemaInput<typeof SomeSchema>` gives the schema's input type before
+parsing; `InferSchema<typeof SomeSchema>` gives the parsed output type.
 
-The system initializes with a default language defined in `main.ts` and can be changed dynamically:
+## Entity lifecycle fields
+
+`Schema.EntityFields` centralizes the lifecycle date schemas shared by domain
+entities:
+
+- `createdAt` and `updatedAt` are optional dates.
+- `deletedAt` is a nullish date.
+
+Extend an applicable entity schema rather than redeclaring these fields:
 
 ```typescript
-// main.ts - Set application-wide default language
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule)
-
-  // Initialize validation system with default language
-  await initI18n('pt-BR') // Brazilian Portuguese as default
-
-  await app.listen(8080)
-}
-
-// Change language dynamically during runtime
-await changeLanguage('en-US') // Switch to English
-await changeLanguage('es-ES') // Switch to Spanish
+export const ProductEntitySchema = Schema.object({
+  id: Schema.uuid(),
+  name: Schema.string().trim().min(1).max(200)
+}).extend(Schema.EntityFields)
 ```
 
-### How It Benefits Users
+The inferred entity type then includes the lifecycle fields. Use this shared
+shape only when its optionality and soft-delete meaning fit the entity.
+See [Entity](../core/entity.md) for the complete schema and `BaseEntity`
+pattern.
 
-**For End Users:**
+## Schema.mock
 
-- Receive validation errors in their native language
-- Better user experience with localized messages
-- Consistent terminology across different features
-
-**For Developers:**
-
-- Write validation logic once, get translations automatically
-- No need to manage error message translations manually
-- Consistent validation patterns across the entire application
-
-## Centralized Validation
-
-The `Schema` serves as the single entry point for all validation needs in the application:
-
-### Why Centralization Matters
-
-Instead of importing Zod directly throughout the app, everything goes through `Schema`:
+`Schema.mock(schema)` creates a generator tied to the supplied Zod schema.
+Use it in tests to produce valid schema-shaped data, overriding fields that
+define the scenario:
 
 ```typescript
-// ❌ Don't import Zod directly
-import { z } from 'zod'
-
-// ✅ Use centralized Schema
-import { Schema } from '@/utils/schema'
-
-// All standard Zod functionality available
-const UserSchema = Schema.object({
-  email: Schema.string().email(),
-  age: Schema.number().min(18),
-  name: Schema.string().min(2)
+const product = Schema.mock(ProductEntitySchema).generate({
+  overrides: { name: 'Keyboard' }
 })
 ```
 
-### Benefits of Centralization
+The generator returns plain data by default; it does not create an entity
+instance. Supply a `factory` when the test needs an instance with entity
+behavior. See [test mocks](../tests/mock.md) for `generate`, `generateMany`,
+overrides, and factories.
 
-- **Consistent behavior**: All validations use the same internationalization setup
-- **Easy maintenance**: Update validation logic in one place
-- **Enhanced functionality**: Additional validators beyond standard Zod
-- **Type safety**: Full TypeScript support with proper inference
+## Validation error localization
 
-## Integration with @ValidateSchema
-
-The validator works seamlessly with the `@ValidateSchema` decorator used throughout the application's use cases, automatically applying internationalization to all validation errors without additional configuration.
+Zod's error map is configured by `initI18n` to use the current request locale.
+See [i18n](../libs/i18n.md#localized-validation-errors) for initialization,
+locale resolution, and supported languages.

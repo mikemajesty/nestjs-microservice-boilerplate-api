@@ -85,7 +85,7 @@ const advancedConfig = [
 ]
 ```
 
-### Conditional Formatting
+### Per-column styling
 
 ```typescript
 export class OrderExportService {
@@ -272,14 +272,12 @@ export class StreamingExportService {
     if ((await this.getRecordCount(filters)) > 10000) {
       // Queue background job for large exports
       await this.jobQueue.add('large-export', { filters })
-      throw new ApiUnprocessableEntityException('largeExportQueued', {
-        operation: `${StreamingExportService.name}.exportWithStreaming',
-        details: [
-          {
-            message: 'Export queued for background processing',
-            estimatedTime: '5-10 minutes'
-          }
-        ]
+      throw new ApiUnprocessableEntityException({
+        message: 'largeExportQueued',
+        metadata: {
+          operation: `${StreamingExportService.name}.exportWithStreaming`,
+          details: ['Export queued for background processing; estimated time: 5-10 minutes']
+        }
       })
     }
 
@@ -291,45 +289,46 @@ export class StreamingExportService {
 ## Controller Integration
 
 ```typescript
+import type { FastifyReply } from 'fastify'
+
 @Controller('exports')
 export class ExportController {
   @Get('users.xlsx')
   @HttpCode(200)
-  async exportUsers(@Query() filters: UserExportFilters, @Res() res: Response): Promise<void> {
+  async exportUsers(@Query() filters: UserExportFilters, @Res() reply: FastifyReply): Promise<void> {
     const users = await this.userService.findForExport(filters)
     const excelBuffer = await this.userExportService.exportUsers(users)
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="users-${Date.now()}.xlsx"`)
-    res.setHeader('Content-Length', excelBuffer.length)
-
-    res.end(excelBuffer)
+    reply
+      .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('Content-Disposition', `attachment; filename="users-${Date.now()}.xlsx"`)
+      .send(excelBuffer)
   }
 
   @Get('financial-report.xlsx')
-  async exportFinancialReport(@Query() filters: ReportFilters, @Res() res: Response): Promise<void> {
+  async exportFinancialReport(@Query() filters: ReportFilters, @Res() reply: FastifyReply): Promise<void> {
     // Pre-check data size to avoid hitting the limit
     const recordCount = await this.transactionService.countRecords(filters)
 
     if (recordCount > 10000) {
-      throw new ApiBadRequestException('datasetTooLarge', {
-        operation: 'ExportController.exportFinancialReport',
-        details: [
-          {
-            recordCount,
-            limit: 10000,
-            suggestion: 'Apply date range or category filters to reduce dataset size'
-          }
-        ]
+      throw new ApiBadRequestException({
+        message: 'datasetTooLarge',
+        metadata: {
+          operation: `${ExportController.name}.exportFinancialReport`,
+          details: [
+            `Record count ${recordCount} exceeds limit 10000. Apply date range or category filters to reduce the dataset.`
+          ]
+        }
       })
     }
 
     const transactions = await this.transactionService.findForReport(filters)
     const excelBuffer = await this.financialReportService.generateMonthlyReport(transactions)
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="financial-report-${Date.now()}.xlsx"`)
-    res.end(excelBuffer)
+    reply
+      .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('Content-Disposition', `attachment; filename="financial-report-${Date.now()}.xlsx"`)
+      .send(excelBuffer)
   }
 }
 ```

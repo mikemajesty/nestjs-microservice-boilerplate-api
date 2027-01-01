@@ -1,6 +1,6 @@
 # Async Context
 
-`AsyncContext<T>` is a thin, typed wrapper around Node's `AsyncLocalStorage`. It propagates a value across an asynchronous call chain — a request handler and everything it `await`s — without threading that value through every function signature in between.
+`AsyncContext<T>` is a thin, typed wrapper around Node's `AsyncLocalStorage`. It propagates a value across an asynchronous call chain — a request handler and everything it `await`s — without threading that value through every function signature in between. The request store carries distinct correlation, request, trace, and span IDs; see [Request Context](./request-context.md).
 
 ## Why
 
@@ -39,7 +39,7 @@ const deadline = Deadline.getCurrent()
 ## Existing consumers
 
 - [`Deadline`](./deadline.md) — propagates the remaining time budget of the current inbound HTTP request.
-- [`RequestContextStore`](../../src/utils/request/context.ts) — propagates the current request's `traceid` and `authorization`, read by the logger and the HTTP client.
+- [`RequestContextStore`](../../src/utils/request/context.ts) — propagates correlation ID, request ID, OpenTelemetry trace/span IDs, and authorization. See [Request Context](./request-context.md) for what each ID means and where it is used.
 - [`Locale`](./locale.md) — propagates the current request's locale, used by [`Schema`](./schema.md) for translated validation messages.
 
 ## When not to use it

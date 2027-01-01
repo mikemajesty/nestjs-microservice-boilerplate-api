@@ -10,12 +10,12 @@ import { CreateFencingTokenSequence1796270452742 } from '@/infra/database/postgr
 import type { IEntity } from '@/utils/domain'
 import { ApiBadRequestException, ApiInternalServerException, ApiNotFoundException } from '@/utils/exception'
 import { SortEnum } from '@/utils/sort'
-import { MockUtils } from '@/utils/test'
+import { MockUtils, TestUtils } from '@/utils/test'
 import { TestPostgresContainer } from '@/utils/test/e2e'
 
 import type { DatabaseOperationCommand, WithFencingTokenInput } from '../../types'
 import { ApiFencingTokenRejectedError, ApiOptimisticLockRejectedError, DatabaseOperationEnum } from '../../types'
-import { TypeORMRepository } from '../repository'
+import { PostgresRepository } from '../repository'
 
 const TABLE_NAME = 'fencing_token_repository_test'
 class FencingResourceEntity extends TypeOrmBaseEntity implements IEntity {
@@ -69,7 +69,7 @@ const FencingResourceSchema = new EntitySchema<FencingResourceEntity>({
   }
 })
 
-describe(TypeORMRepository.name, () => {
+describe(PostgresRepository.name, () => {
   describe('repository operations', () => {
     const postgres = new TestPostgresContainer((container) => ({
       type: 'postgres',
@@ -80,18 +80,19 @@ describe(TypeORMRepository.name, () => {
       synchronize: true,
       logging: false
     }))
-    let repository: TypeORMRepository<FencingResourceEntity, FencingResourceEntity> | null = null
+
+    let repository: PostgresRepository<FencingResourceEntity, FencingResourceEntity> | null = null
 
     const getManager = (
       transaction: WithFencingTokenInput<FencingResourceEntity, 'fencingToken'>['transaction']
     ): EntityManager => {
       if (transaction instanceof EntityManager) return transaction
 
-      throw new Error('Expected a PostgreSQL EntityManager')
+      throw TestUtils.thirdPartyError('Expected a PostgreSQL EntityManager')
     }
 
-    const getRepository = (): TypeORMRepository<FencingResourceEntity, FencingResourceEntity> => {
-      if (!repository) throw new Error('Expected the fencing resource repository to be initialized')
+    const getRepository = (): PostgresRepository<FencingResourceEntity, FencingResourceEntity> => {
+      if (!repository) throw TestUtils.thirdPartyError('Expected the fencing resource repository to be initialized')
       return repository
     }
 
@@ -116,7 +117,7 @@ describe(TypeORMRepository.name, () => {
 
     beforeAll(async () => {
       await postgres.start()
-      repository = postgres.getDomainRepository(FencingResourceEntity, FencingResourceEntity, TypeORMRepository)
+      repository = postgres.getDomainRepository(FencingResourceEntity, FencingResourceEntity, PostgresRepository)
     })
 
     afterEach(async () => {
@@ -277,7 +278,8 @@ describe(TypeORMRepository.name, () => {
 
         expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
         expect(rejected?.status).toBe('rejected')
-        if (rejected?.status !== 'rejected') throw new Error('Expected one optimistic update to be rejected')
+        if (rejected?.status !== 'rejected')
+          throw TestUtils.thirdPartyError('Expected one optimistic update to be rejected')
         expect(rejected.reason).toBeInstanceOf(ApiOptimisticLockRejectedError)
 
         const record = await getNativeRepository().findOneByOrFail({ id })
@@ -408,7 +410,7 @@ describe(TypeORMRepository.name, () => {
 
       const record = await getNativeRepository().findOneByOrFail({ id })
 
-      expect(record).toMatchObject({ fencingToken, value: 'saved' })
+      TestUtils.toMatchObject(record, { fencingToken, value: 'saved' })
     })
 
     test('when the stored fencing token is null, should accept and persist the new token', async () => {
@@ -421,7 +423,7 @@ describe(TypeORMRepository.name, () => {
       })
 
       const record = await getNativeRepository().findOneByOrFail({ id })
-      expect(record).toMatchObject({ fencingToken, value: 'updated' })
+      TestUtils.toMatchObject(record, { fencingToken, value: 'updated' })
     })
 
     test('when an older writer resumes after a newer write, should reject the stale write', async () => {
@@ -469,7 +471,7 @@ describe(TypeORMRepository.name, () => {
 
       const [freshResult, staleResult] = await Promise.allSettled([freshWrite, staleWrite])
       if (freshResult.status === 'rejected') throw freshResult.reason
-      if (staleToken === null) throw new Error('Expected the stale writer to receive a fencing token')
+      if (staleToken === null) throw TestUtils.thirdPartyError('Expected the stale writer to receive a fencing token')
 
       expect(freshResult.value).toBeGreaterThan(staleToken)
       expect(staleResult).toMatchObject({
@@ -492,7 +494,7 @@ describe(TypeORMRepository.name, () => {
         getRepository().updateWithFencingToken('fencingToken', async (context) => {
           rolledBackToken = context.fencingToken
           await insertRecord(context.transaction, id, context.fencingToken)
-          throw new Error('rollback callback')
+          throw TestUtils.thirdPartyError('rollback callback')
         })
       ).rejects.toBeInstanceOf(Error)
 
@@ -500,7 +502,7 @@ describe(TypeORMRepository.name, () => {
       expect(record).toBeNull()
       expect(rolledBackToken).not.toBeNull()
 
-      if (rolledBackToken === null) throw new Error('Expected the callback to receive a fencing token')
+      if (rolledBackToken === null) throw TestUtils.thirdPartyError('Expected the callback to receive a fencing token')
 
       const nextToken = await withFencingToken()
       expect(nextToken).toBeGreaterThan(rolledBackToken)
@@ -570,8 +572,8 @@ describe(TypeORMRepository.name, () => {
       )
       const updated = await getRepository().createOrUpdate({ id, value: 'updated' })
 
-      expect(created).toMatchObject({ id, created: true, updated: false })
-      expect(updated).toMatchObject({ id, created: false, updated: true })
+      TestUtils.toMatchObject(created, { id, created: true, updated: false })
+      TestUtils.toMatchObject(updated, { id, created: false, updated: true })
       await expect(getNativeRepository().findOneByOrFail({ id })).resolves.toMatchObject({
         value: 'updated'
       })
@@ -621,7 +623,7 @@ describe(TypeORMRepository.name, () => {
         search: {}
       })
 
-      expect(page).toMatchObject({ page: 2, limit: 1, total: 3, totalPages: 3 })
+      TestUtils.toMatchObject(page, { page: 2, limit: 1, total: 3, totalPages: 3 })
       expect(page.docs).toHaveLength(1)
     })
 
@@ -637,8 +639,8 @@ describe(TypeORMRepository.name, () => {
       const selected = await getRepository().findOneWithSelectFields({ id }, ['value'])
       const excluded = await getRepository().findOneWithExcludeFields({ id }, ['value'])
 
-      expect(selected).toMatchObject({ value: 'projected' })
-      expect(excluded).toMatchObject({ id })
+      TestUtils.toMatchObject(selected, { value: 'projected' })
+      TestUtils.toMatchObject(excluded, { id })
       expect(excluded?.value).toBeUndefined()
     })
 
@@ -706,7 +708,7 @@ describe(TypeORMRepository.name, () => {
             value: 'rolled back',
             deletedAt: null
           })
-          throw new Error('rollback transaction')
+          throw TestUtils.thirdPartyError('rollback transaction')
         })
       ).rejects.toThrow('rollback transaction')
 

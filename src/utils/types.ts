@@ -1,13 +1,9 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/utils/types.md
  */
-import type { ClientSession, Connection, Model, PaginateModel } from 'mongoose'
+import type { ClientSession } from 'mongoose'
 import type { EntityManager } from 'typeorm'
 import type { z } from 'zod'
-
-type Equals<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false
-
-type NonUndefined<T> = Exclude<T, undefined>
 
 export type ZodInferSchema<T extends object> = {
   [Key in keyof T]-?: Equals<T[Key], NonUndefined<T[Key]>> extends false
@@ -17,7 +13,7 @@ export type ZodInferSchema<T extends object> = {
 }
 
 export type EntityPartialKeys<T> = {
-  [P in keyof T as P extends '_schema' ? never : T[P] extends AnyFunction ? never : P]?: T[P]
+  [P in keyof T as P extends ProtectedEntityKeys ? never : NonNullable<T[P]> extends AnyFunction ? never : P]?: T[P]
 }
 
 export type ArrayKeys<T> = {
@@ -25,14 +21,6 @@ export type ArrayKeys<T> = {
 }
 
 export type PredicateType<T> = (item: EntityPartialKeys<T>) => boolean
-
-export interface IMongoSchema<T> {
-  repository(connection: Connection): PaginateModel<T> | Model<T>
-}
-
-export interface IPostgresSchema {
-  repository(): AnyFunction | string
-}
 
 // oxlint-disable-next-line typescript/no-explicit-any
 export type AnyType = any
@@ -55,10 +43,18 @@ export type DeepPartial<T> =
               }
             : T)
 
-type KnownKeys<T> = {
-  [K in keyof T as string extends K ? never : number extends K ? never : symbol extends K ? never : K]: T[K]
-}
+export type SchemaEntityKey = '_schema'
+
+export type ProtectedEntityKeys = SchemaEntityKey | 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'
 
 export type OmitProperties<T, K extends keyof KnownKeys<T>> = Omit<KnownKeys<T>, K>
 
 export type PickProperties<T, K extends keyof KnownKeys<T>> = Pick<KnownKeys<T>, K>
+
+type Equals<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false
+
+type NonUndefined<T> = Exclude<T, undefined>
+
+type KnownKeys<T> = {
+  [K in keyof T as string extends K ? never : number extends K ? never : symbol extends K ? never : K]: T[K]
+}

@@ -10,7 +10,7 @@ import { MockUtils, TestUtils } from '@/utils/test'
 import { CatEntity, CatEntitySchema, CatNotFoundException } from '../../entity/cat'
 import { ICatRepository } from '../../repository/cat'
 import type { CatGetByIdInput } from '../cat-get-by-id'
-import { CatGetByIdUsecase } from '../cat-get-by-id'
+import { CatGetByIdSchema, CatGetByIdUsecase } from '../cat-get-by-id'
 
 describe(CatGetByIdUsecase.name, () => {
   let usecase: ICatGetById
@@ -20,11 +20,11 @@ describe(CatGetByIdUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(ICatRepository),
+        MockUtils.mockProvider(ICatRepository),
         {
           provide: ICatGetById,
-          useFactory: (catRepository: ICatRepository) => {
-            return new CatGetByIdUsecase(catRepository)
+          useFactory: (repository: ICatRepository) => {
+            return new CatGetByIdUsecase({ repository })
           },
           inject: [ICatRepository]
         }
@@ -39,18 +39,13 @@ describe(CatGetByIdUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as CatGetByIdInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<CatGetByIdInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(CatGetByIdSchema)
       }
     )
   })
 
   test('when cat not found, should expect an error', async () => {
-    repository.findById = TestUtils.mockResolvedValue<CatEntity>(null)
+    repository.findById = MockUtils.mockResolvedValue<CatEntity>(null)
 
     await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(CatNotFoundException)
   })
@@ -58,7 +53,7 @@ describe(CatGetByIdUsecase.name, () => {
   const input = Schema.mock(CatEntitySchema).generate({ factory: (data) => new CatEntity(data) })
 
   test('when cat found, should expect a cat found', async () => {
-    repository.findById = TestUtils.mockResolvedValue<CatEntity>(input.clone())
+    repository.findById = MockUtils.mockResolvedValue<CatEntity>(input.clone())
 
     await expect(usecase.execute({ id: MockUtils.UUID() })).resolves.toEqual(input.toData())
   })

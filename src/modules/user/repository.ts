@@ -7,19 +7,26 @@ import { UserEntity } from '@/core/user/entity/user'
 import { IUserRepository } from '@/core/user/repository/user'
 import { UserListInput, UserListOutput } from '@/core/user/use-cases/user-list'
 import { UserPostgresModel, UserPostgresModelRepository } from '@/infra/database/postgres/schemas/user'
-import { TypeORMRepository } from '@/infra/repository/postgres/repository'
+import { PostgresRepository } from '@/infra/repository/postgres/repository'
 import { WithDatabaseErrorContext } from '@/infra/repository/utils'
-import { SearchTypeEnum, TransformSort, TransformTypeOrmSearch } from '@/utils/decorators'
+import { SearchTypeEnum, TransformSort, TransformTypeormSearch } from '@/utils/decorators'
 import { ApiUnprocessableEntityException } from '@/utils/exception'
+
+export type UserRepositoryArgs = {
+  readonly repository: UserPostgresModelRepository
+}
 
 @Injectable()
 @WithDatabaseErrorContext
-export class UserRepository extends TypeORMRepository<UserPostgresModel, UserEntity> implements IUserRepository {
-  constructor(readonly repository: UserPostgresModelRepository) {
-    super(repository, UserEntity)
+export class UserRepository extends PostgresRepository<UserPostgresModel, UserEntity> implements IUserRepository {
+  private readonly args: UserRepositoryArgs
+
+  constructor(args: UserRepositoryArgs) {
+    super({ repository: args.repository, entity: UserEntity })
+    this.args = args
   }
 
-  @TransformTypeOrmSearch<UserEntity>([
+  @TransformTypeormSearch<UserEntity>([
     { name: 'email', type: SearchTypeEnum.equal },
     { name: 'name', type: SearchTypeEnum.like }
   ])
@@ -44,7 +51,7 @@ export class UserRepository extends TypeORMRepository<UserPostgresModel, UserEnt
       })
     }
 
-    const queryRunner = this.repository.manager.dataSource.createQueryRunner()
+    const queryRunner = this.args.repository.manager.dataSource.createQueryRunner()
     const client: PgClientWithParameters = await queryRunner.connect()
     const previousQueryTimeout = client.connectionParameters.query_timeout
     client.connectionParameters.query_timeout = timeoutMs + 300
@@ -53,7 +60,9 @@ export class UserRepository extends TypeORMRepository<UserPostgresModel, UserEnt
       await queryRunner.startTransaction()
       await queryRunner.query(`SET LOCAL statement_timeout = ${timeoutMs}`)
 
-      const repository = new UserRepository(queryRunner.manager.getRepository(this.repository.target))
+      const repository = new UserRepository({
+        repository: queryRunner.manager.getRepository(this.args.repository.target)
+      })
       const result = await fn(repository)
 
       await queryRunner.commitTransaction()

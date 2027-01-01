@@ -4,9 +4,10 @@
 import { isDeepStrictEqual } from 'node:util'
 
 import { ApiUnprocessableEntityException } from '../exception'
+import { ObjectUtils } from '../object'
 import type { BaseZodType } from '../schema'
 
-export const BaseValueObject = <T>(schema: BaseZodType) => {
+export const BaseValueObject = <T extends object>(schema: BaseZodType) => {
   abstract class ValueObject {
     protected constructor(value: T) {
       if (!schema) {
@@ -16,9 +17,8 @@ export const BaseValueObject = <T>(schema: BaseZodType) => {
         })
       }
 
-      const parsed = schema.parse(value) as T
-
-      Object.assign(this, parsed)
+      Object.assign(this, schema.parse(value) as T)
+      Object.freeze(this)
     }
 
     toData(): T {
@@ -27,13 +27,25 @@ export const BaseValueObject = <T>(schema: BaseZodType) => {
 
     equals(other: unknown): boolean {
       if (!(other instanceof ValueObject) || other.constructor !== this.constructor) return false
-      return isDeepStrictEqual(this.toData(), other.toData())
+      return isDeepStrictEqual(withoutUndefined(this.toData()), withoutUndefined(other.toData()))
     }
 
+    /** The instance is already frozen on creation. Kept for existing callers. */
     freeze(): void {
       Object.freeze(this)
     }
   }
 
   return ValueObject
+}
+
+const withoutUndefined = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(withoutUndefined)
+  if (!ObjectUtils.isPlainObject(value)) return value
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .map(([key, item]) => [key, withoutUndefined(item)])
+  )
 }

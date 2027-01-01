@@ -140,6 +140,7 @@ The tracing module is imported **before anything else** to instrument all module
 - **Zipkin integration** for distributed tracing
 - **Request correlation** across microservices
 - **Performance bottleneck identification**
+- Bootstrap diagnostics use OpenTelemetry `diag`; the Nest `LoggerService` is not available during this module initialization.
 - References: [5.1 Monitoring](https://github.com/goldbergyoni/nodebestpractices/blob/master/sections/production/monitoring.md)
 
 ### 📝 Structured Logging

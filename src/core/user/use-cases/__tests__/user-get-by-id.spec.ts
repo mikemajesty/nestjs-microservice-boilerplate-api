@@ -12,7 +12,7 @@ import { MockUtils, TestUtils } from '@/utils/test'
 import { UserEntity, UserEntitySchema } from '../../entity/user'
 import { IUserRepository } from '../../repository/user'
 import type { UserGetByIdInput } from '../user-get-by-id'
-import { UserGetByIdUsecase } from '../user-get-by-id'
+import { UserGetByIdSchema, UserGetByIdUsecase } from '../user-get-by-id'
 
 describe(UserGetByIdUsecase.name, () => {
   let usecase: IUserGetById
@@ -22,11 +22,11 @@ describe(UserGetByIdUsecase.name, () => {
     const app = await Test.createTestingModule({
       imports: [],
       providers: [
-        TestUtils.mockProvider(IUserRepository),
+        MockUtils.mockProvider(IUserRepository),
         {
           provide: IUserGetById,
-          useFactory: (userRepository: IUserRepository) => {
-            return new UserGetByIdUsecase(userRepository)
+          useFactory: (repository: IUserRepository) => {
+            return new UserGetByIdUsecase({ repository })
           },
           inject: [IUserRepository]
         }
@@ -41,18 +41,13 @@ describe(UserGetByIdUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as UserGetByIdInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<UserGetByIdInput>('id')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(UserGetByIdSchema)
       }
     )
   })
 
   test('when user not found, should expect an error', async () => {
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(null)
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(null)
 
     await expect(usecase.execute({ id: MockUtils.UUID() })).rejects.toThrow(ApiNotFoundException)
   })
@@ -72,7 +67,7 @@ describe(UserGetByIdUsecase.name, () => {
   })
 
   test('when user getById successfully, should expect a user', async () => {
-    repository.findOne = TestUtils.mockResolvedValue<UserEntity>(user.clone())
+    repository.findOne = MockUtils.mockResolvedValue<UserEntity>(user.clone())
 
     await expect(usecase.execute({ id: MockUtils.UUID() })).resolves.toEqual(user.toData())
   })

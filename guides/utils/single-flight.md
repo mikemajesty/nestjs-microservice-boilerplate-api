@@ -25,11 +25,20 @@ export class ExchangeRateService {
 
 Fifty requests asking for `USD` at the same moment trigger **one** HTTP call; all fifty get its result.
 
-| Method                                     | What it does                                                                              |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `run({ key, operation, signal? })`         | Runs `operation`, or joins the one already running for `key`                              |
-| `runDetailed({ key, operation, signal? })` | Same as `run()`, returning `{ value, joined }`                                            |
-| `forget(key)`                              | Releases `key` now: the next `run()` starts fresh; current waiters keep the old operation |
+| Method                                     | What it does |
+| ------------------------------------------ | --- |
+| `run({ key, operation, signal? })`         | Runs `operation`, or joins the one already running for `key`. `signal` stops only this caller from waiting. |
+| `runDetailed({ key, operation, signal? })` | Same as `run()`, returning `{ value, joined }`. |
+| `forget(key)`                              | Releases `key` now: the next `run()` starts fresh; current waiters keep the old operation. |
+
+The shared execution has a 30-second timeout by default. Pass a different
+timeout in the `SingleFlight` constructor to change it. The timeout abort signal
+is passed to the shared `operation`; the operation must honor it to stop its
+underlying work.
+
+```typescript
+const singleFlight = new SingleFlight(5_000)
+```
 
 ---
 
@@ -46,17 +55,20 @@ request's `@Timeout` only drops that request:
 getRate(currency: string, signal?: AbortSignal): Promise<number> {
   return this.singleFlight.run({
     key: `exchange-rate:${currency}`,
-    operation: () => this.http.get(`/rates/${currency}`),
+    operation: (operationSignal) => this.http.get(`/rates/${currency}`, { signal: operationSignal }),
     signal
   })
 }
 ```
 
-**Do not pass a caller's signal into the shared operation.** The operation serves every waiter; if it
-uses the signal of the caller that started it, that caller's timeout cancels the work for everyone
-who joined. To bound the operation itself, give it its own timeout inside `operation`.
+**Do not pass a caller's signal into the shared operation.** The operation
+serves every waiter; use the signal supplied to `operation` to honor the shared
+timeout. A caller's `signal` only cancels that caller's wait.
 
-Aborting does not release the key: calls that arrive afterwards still join the running operation.
+Aborting a caller's signal does not release the key: later calls still join the
+running operation. When the shared timeout expires, all remaining waiters reject
+with its timeout error, the key is released, and the operation signal is
+aborted.
 
 ## `runDetailed`: started or joined
 
@@ -135,8 +147,10 @@ sees the old data, and becomes the one everyone joins.
   accident. Share the instance only when you want calls to be deduplicated together.
 - **Process-local.** With N instances of the application, up to N operations run at once. Deduplicating
   across instances needs a distributed lock.
-- **No timeout on the operation.** A stuck operation keeps waiters without a `signal` stuck. Each
-  caller can stop waiting with its own `signal`; to bound the operation itself, add a timeout inside it.
+- **Shared timeout.** The default timeout is 30 seconds. When it expires, the
+  shared promise rejects and the key is released; the underlying operation
+  stops only if it honors the signal passed to `operation`. If it ignores the
+  signal, it may continue after callers have received the timeout.
 
 ## Cautions
 

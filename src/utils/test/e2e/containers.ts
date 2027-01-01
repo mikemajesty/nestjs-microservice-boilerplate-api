@@ -10,9 +10,10 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import type { StartedRedisContainer } from '@testcontainers/redis'
 import { RedisContainer } from '@testcontainers/redis'
 import { Redis } from 'ioredis'
+import type { PaginateModel } from 'mongoose'
 import mongoose from 'mongoose'
 import path from 'path'
-import type { BaseEntity, DataSourceOptions, EntityTarget, Repository } from 'typeorm'
+import type { BaseEntity, DataSourceOptions, EntityTarget } from 'typeorm'
 import { DataSource } from 'typeorm'
 
 import type { ICacheAdapter } from '@/infra/cache'
@@ -20,22 +21,18 @@ import { CacheRedisService } from '@/infra/cache/redis/service'
 import { MongoConnectionName } from '@/infra/database'
 import { PostgresService } from '@/infra/database/postgres/service'
 import type { EntityConstructor } from '@/infra/repository'
+import type { MongoRepositoryArgs } from '@/infra/repository/mongo/repository'
+import type { PostgresRepositoryArgs } from '@/infra/repository/postgres/repository'
 import { SnakeNamingStrategy } from '@/infra/repository/utils'
 import type { IEntity } from '@/utils/domain'
+import type { MongoRepositoryModelSessionType } from '@/utils/mongoose'
 import type { OmitProperties } from '@/utils/types'
 
 import { ApiInternalServerException, ApiUnprocessableEntityException } from '../../exception'
-import { MockInfraUtils } from '../mock'
-
-type TestPostgresDataSourceOptions = DataSourceOptions | ((container: StartedPostgreSqlContainer) => DataSourceOptions)
-
-type RepositoryConstructor<M extends BaseEntity & IEntity, E extends IEntity, R> = new (
-  repository: Repository<M>,
-  mapper: EntityConstructor<E>
-) => R
+import { MockUtils } from '../mock'
 
 export class TestPostgresContainer {
-  private static readonly POSTGRES_IMAGE = 'postgres:16.1-alpine'
+  private static readonly POSTGRES_IMAGE = 'postgres:19.0-alpine'
 
   private readonly containerPending: Promise<StartedPostgreSqlContainer>
   private container: StartedPostgreSqlContainer | null = null
@@ -76,9 +73,9 @@ export class TestPostgresContainer {
   getDomainRepository<M extends BaseEntity & IEntity, E extends IEntity, R>(
     entity: EntityTarget<M>,
     mapper: EntityConstructor<E>,
-    repository: RepositoryConstructor<M, E, R>
+    repository: TestPostgresRepositoryConstructor<M, E, R>
   ): R {
-    return new repository(this.getDataSource().getRepository(entity), mapper)
+    return new repository({ repository: this.getDataSource().getRepository(entity), entity: mapper })
   }
 
   getNativeRepository<M extends BaseEntity>(entity: EntityTarget<M>) {
@@ -141,7 +138,7 @@ export class TestPostgresContainer {
   }
 
   private getStartedDataSource(): DataSource {
-    if (!this.datasource) {
+    if (!this.datasource?.isInitialized) {
       throw new ApiInternalServerException({
         message: 'Test PostgreSQL container has not been started. Call start() before accessing it.',
         metadata: {
@@ -165,8 +162,14 @@ export class TestPostgresContainer {
   }
 }
 
+type TestPostgresRepositoryConstructor<M extends BaseEntity & IEntity, E extends IEntity, R> = new (
+  args: PostgresRepositoryArgs<M, E>
+) => R
+
+type TestPostgresDataSourceOptions = DataSourceOptions | ((container: StartedPostgreSqlContainer) => DataSourceOptions)
+
 export class TestMongoContainer {
-  private static readonly MONGO_IMAGE = 'mongo:7.0.2'
+  private static readonly MONGO_IMAGE = 'mongo:8.3.18-noble'
 
   private readonly containerPending: Promise<StartedMongoDBContainer>
   private container: StartedMongoDBContainer | null = null
@@ -191,6 +194,24 @@ export class TestMongoContainer {
 
   async start(): Promise<void> {
     await this.connectionPending
+  }
+
+  getNativeRepository<TDocument extends mongoose.Document>(
+    schema: mongoose.Schema,
+    name: string
+  ): PaginateModel<TDocument> {
+    return this.getConnection().model<TDocument, PaginateModel<TDocument>>(name, schema)
+  }
+
+  getDomainRepository<M extends mongoose.Document, E extends IEntity, R>(
+    model: TestMongoModelClass<M>,
+    mapper: EntityConstructor<E>,
+    repository: TestMongoRepositoryConstructor<M, E, R>
+  ): R {
+    return new repository({
+      repository: new model().repository(this.getConnection()),
+      entity: mapper
+    })
   }
 
   getContainer(): StartedMongoDBContainer {
@@ -266,7 +287,7 @@ export class TestMongoContainer {
 }
 
 export class TestRedisContainer {
-  private static readonly REDIS_IMAGE = 'redis:7.2.4-alpine'
+  private static readonly REDIS_IMAGE = 'redis:8.12.2-alpine'
 
   private readonly containerPending: Promise<StartedRedisContainer>
   private container: StartedRedisContainer | null = null
@@ -327,7 +348,7 @@ export class TestRedisContainer {
   }
 
   getCache(): ICacheAdapter {
-    return new CacheRedisService(MockInfraUtils.Logger(), this.getStartedClient())
+    return new CacheRedisService({ logger: MockUtils.Infra.Logger(), client: this.getStartedClient() })
   }
 
   async close(): Promise<void> {
@@ -370,6 +391,13 @@ export class TestRedisContainer {
     return this.client
   }
 }
+
+type TestMongoModelClass<M extends mongoose.Document> = new () => {
+  repository(connection: mongoose.Connection): MongoRepositoryModelSessionType<PaginateModel<M>>
+}
+type TestMongoRepositoryConstructor<M extends mongoose.Document, E extends IEntity, R> = new (
+  args: MongoRepositoryArgs<M, E>
+) => R
 
 export class TestContainerEnvironmentException extends ApiUnprocessableEntityException {
   static readonly code = 'TEST_CONTAINER_ENVIRONMENT_MISSING'

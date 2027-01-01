@@ -2,14 +2,24 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import type { ISessionAdapter } from '@/libs/session'
+import { WithErrorOperation } from '@/utils/decorators'
+import type { IUsecase } from '@/utils/domain/usecase'
 import type { UserRequest } from '@/utils/request'
-import type { IUsecase } from '@/utils/usecase'
 
+export type LogoutUsecaseArgs = {
+  readonly session: ISessionAdapter
+}
+
+@WithErrorOperation()
 export class LogoutUsecase implements IUsecase {
-  constructor(private readonly sessionService: ISessionAdapter) {}
+  private readonly args: LogoutUsecaseArgs
+
+  constructor(args: LogoutUsecaseArgs) {
+    this.args = args
+  }
 
   async execute({ user }: LogoutInput): LogoutOutput {
-    await this.sessionService.revoke({ userId: user.id, sessionId: user.sid })
+    await this.args.session.revoke({ userId: user.id, sessionId: user.sid })
   }
 }
 

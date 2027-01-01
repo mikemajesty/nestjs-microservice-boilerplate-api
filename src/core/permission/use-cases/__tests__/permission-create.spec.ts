@@ -22,14 +22,14 @@ describe(PermissionCreateUsecase.name, () => {
   beforeEach(async () => {
     const app = await Test.createTestingModule({
       providers: [
-        TestUtils.mockProvider(IPermissionRepository),
-        TestUtils.mockProvider(ILoggerAdapter, {
-          info: TestUtils.mockReturnValue()
+        MockUtils.mockProvider(IPermissionRepository),
+        MockUtils.mockProvider(ILoggerAdapter, {
+          info: MockUtils.mockReturnValue()
         }),
         {
           provide: IPermissionCreate,
-          useFactory: (permissionRepository: IPermissionRepository, logger: ILoggerAdapter) => {
-            return new PermissionCreateUsecase(permissionRepository, logger)
+          useFactory: (repository: IPermissionRepository, logger: ILoggerAdapter) => {
+            return new PermissionCreateUsecase({ repository, logger })
           },
           inject: [IPermissionRepository, ILoggerAdapter]
         }
@@ -44,12 +44,7 @@ describe(PermissionCreateUsecase.name, () => {
     await TestUtils.expectZodError(
       () => usecase.execute({} as PermissionCreateInput),
       (issues) => {
-        expect(issues).toEqual([
-          {
-            message: 'Invalid input: expected string, received undefined',
-            path: TestUtils.nameOf<PermissionCreateInput>('name')
-          }
-        ])
+        expect(issues).toMatchEmptyInputIssues(PermissionCreateSchema)
       }
     )
   })
@@ -61,14 +56,14 @@ describe(PermissionCreateUsecase.name, () => {
   })
 
   test('when permission exists, should expect an error', async () => {
-    repository.findOne = TestUtils.mockResolvedValue<PermissionEntity>(output.clone())
+    repository.findOne = MockUtils.mockResolvedValue<PermissionEntity>(output.clone())
 
     await expect(usecase.execute(input)).rejects.toThrow(ApiConflictException)
   })
 
   test('when permission created successfully, should expect a permission created', async () => {
-    repository.create = TestUtils.mockResolvedValue<CreatedModel>({ created: true, id: MockUtils.UUID() })
-    repository.findOne = TestUtils.mockResolvedValue<PermissionEntity>(null)
+    repository.create = MockUtils.mockResolvedValue<CreatedModel>({ created: true, id: MockUtils.UUID() })
+    repository.findOne = MockUtils.mockResolvedValue<PermissionEntity>(null)
 
     await expect(usecase.execute(input)).resolves.toBeDefined()
   })

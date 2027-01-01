@@ -3,10 +3,10 @@
  */
 import { ISessionAdapter } from '@/libs/session'
 import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
+import { IUsecase } from '@/utils/domain/usecase'
 import { ApiNotFoundException, ApiUnauthorizedException } from '@/utils/exception'
 import { ObjectUtils } from '@/utils/object'
 import { InferSchema } from '@/utils/schema'
-import { IUsecase } from '@/utils/usecase'
 
 import { UserEntitySchema } from '../entity/user'
 import { UserPasswordEntity, UserPasswordEntitySchema } from '../entity/user-password'
@@ -16,16 +16,22 @@ export const LoginSchema = UserEntitySchema.pick({
   email: true
 }).and(UserPasswordEntitySchema.pick({ password: true }))
 
+export type LoginUsecaseArgs = {
+  readonly repository: IUserRepository
+  readonly session: ISessionAdapter
+}
+
 @WithErrorOperation()
 export class LoginUsecase implements IUsecase {
-  constructor(
-    private readonly userRepository: IUserRepository,
-    private readonly sessionService: ISessionAdapter
-  ) {}
+  private readonly args: LoginUsecaseArgs
+
+  constructor(args: LoginUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(LoginSchema)
   async execute(input: LoginInput): Promise<LoginOutput> {
-    const user = await this.userRepository.findOneWithRelation({ email: input.email }, { password: true })
+    const user = await this.args.repository.findOneWithRelation({ email: input.email }, { password: true })
 
     if (!user) {
       throw new ApiUnauthorizedException({
@@ -53,7 +59,14 @@ export class LoginUsecase implements IUsecase {
       })
     }
 
-    return this.sessionService.start(user)
+    const session = await this.args.session.start({
+      email: user.email,
+      id: user.id,
+      name: user.name,
+      roles: user.getRoleNames()
+    })
+
+    return session
   }
 }
 

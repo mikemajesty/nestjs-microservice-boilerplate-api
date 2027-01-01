@@ -99,8 +99,41 @@ request bursts do not shrink the window.
 | `mongo.connection` | `serverStatus` | **Server-wide**: all clients of the Mongo server |
 | `mongo.memory` | `serverStatus.wiredTiger.cache` | `null` on DocumentDB, which has no WiredTiger |
 | `postgres.connection` | `pg_stat_activity` | `current`/`active` for the app database; `available` for the whole server |
+| `postgres.pool` | TypeORM's PostgreSQL driver's `pg.Pool` | **This process/pod only**: connections in use and requests waiting for a local connection |
 | `postgres.databaseSizeBytes` | `pg_database_size(current_database())` | App database only |
 | `redis` | `INFO` | `evictedKeys` growing means `maxMemory` is too small |
+
+### PostgreSQL: server connections vs. this pod's pool
+
+These are different views of the connection path:
+
+- `postgres.connection` comes from `pg_stat_activity`. It describes connections visible to the
+  PostgreSQL server: `current` and `active` are for the application database, while `available` is
+  free connection capacity across the server.
+- `postgres.pool` is a point-in-time snapshot of the `pg.Pool` used by this application's TypeORM
+  PostgreSQL driver. It is local to the process that answered the request; other replicas have
+  separate pools.
+
+The pool fields are:
+
+| Field | Meaning |
+|-------|---------|
+| `total` | Connections currently created in this process's pool |
+| `idle` | Connections available for reuse in this process |
+| `inUse` | `total - idle`; connections not idle in this pool, not a direct count of SQL statements currently executing |
+| `waiting` | Requests waiting in this process for a pool connection |
+| `max` | Maximum pool size configured for this process |
+
+`waiting: 0` is normal. A nonzero value in one snapshot can be a brief burst; `waiting` that stays
+above zero across observations, especially with `inUse` near `max`, suggests pool contention. Check
+query latency and transaction duration before increasing the pool limit: every replica has its own
+pool, and raising the limit can consume more of PostgreSQL's server-wide connection capacity.
+
+This is a best-effort diagnostic, not a historical metric. `/health/metrics` caches each snapshot
+for 5 seconds and the dashboard polls every 30 seconds, so short spikes can be missed. Also, reading
+the pool uses TypeORM's internal `PostgresDriver.master` property; an upgrade to TypeORM may change
+that implementation detail. If `postgres.pool` is `null`, the pool was not available to the health
+collector at that moment.
 
 HTTP request rate, latency percentiles and 5xx rate are not here: they are exported through
 OpenTelemetry (see `main.ts`) and live in Grafana.
