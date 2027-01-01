@@ -51,6 +51,7 @@ For infrastructure setup and deployment instructions, see the
 - [Layer Boundaries and Collaboration](#layer-boundaries-and-collaboration)
 - [Project Structure](#project-structure)
 - [Quick Start](#quick-start)
+- [Load Testing](#load-testing)
 - [User Flow](#user-flow)
 - [Documentation Guides](#documentation-guides)
 - [Key Features](#key-features)
@@ -86,7 +87,7 @@ Where the classical patterns do not pay for their cost, this project makes its o
 
 | Decision                   | Classical pattern says                                      | This project does                                                                                        | Why                                                                                                 |
 | -------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Where "Adapter" lives      | On the implementation class                                 | On the contract                                                                                           | The class has no identity without the contract                                                      |
+| Where "Adapter" lives      | On the implementation class                                 | On the contract                                                                                          | The class has no identity without the contract                                                      |
 | Validation location        | Controller / Validator layer                                | Use Case (via `@ValidateSchema`)                                                                         | Validation is business logic; must be unit-testable                                                 |
 | Service layer              | Domain Service + Application Service                        | Unified in `UseCase`                                                                                     | The split adds boilerplate without benefit here                                                     |
 | Value Objects              | Separate classes in `value-objects/`, even without behavior | Live in `entity/{domain}-{subdomain}.ts`, extend `BaseValueObject`, **only when the value has behavior** | The Zod schema already covers validation; the base class and the `ValueObject` suffix mark the role |
@@ -140,14 +141,14 @@ The patterns are guides, not mandates.
 
 "Explicit exception" only works if you measure when the exception stops being an exception. These are the signals we watch:
 
-| Signal                                              | Suggested threshold | Action                                               |
-| --------------------------------------------------- | ------------------- | ---------------------------------------------------- |
-| Use Cases validating transport in Controller        | > 20% of Use Cases  | Revisit whether validation should leave the Use Case |
-| Sub-entities with their own repository              | > 10% of domains    | Introduce a Unit of Work pattern                     |
-| `any` with `eslint-disable`                         | > 5 occurrences     | Revisit typing or create a wrapper                   |
+| Signal                                             | Suggested threshold | Action                                               |
+| -------------------------------------------------- | ------------------- | ---------------------------------------------------- |
+| Use Cases validating transport in Controller       | > 20% of Use Cases  | Revisit whether validation should leave the Use Case |
+| Sub-entities with their own repository             | > 10% of domains    | Introduce a Unit of Work pattern                     |
+| `any` with `eslint-disable`                        | > 5 occurrences     | Revisit typing or create a wrapper                   |
 | `I*Adapter` contracts with a single implementation | > 6 months          | Evaluate whether the contract is premature           |
-| External libraries in Core                          | > 1 (currently Zod) | Require an ADR for each addition                     |
-| Same helper function around a schema field          | > 2 Use Cases       | Move the behavior into a Value Object                |
+| External libraries in Core                         | > 1 (currently Zod) | Require an ADR for each addition                     |
+| Same helper function around a schema field         | > 2 Use Cases       | Move the behavior into a Value Object                |
 
 **The principle:** an exception is allowed, but it must be **visible**. If a threshold is crossed, the architecture is revisited — not silently patched.
 
@@ -311,7 +312,7 @@ This project inverts the perspective: **the point of adaptation is the contract 
 
 | Aspect                         | Classical Hexagonal                           | This Project                                           |
 | ------------------------------ | --------------------------------------------- | ------------------------------------------------------ |
-| Where the name "Adapter" lives | On the concrete class                         | On the contract                                      |
+| Where the name "Adapter" lives | On the concrete class                         | On the contract                                        |
 | What "Adapter" describes       | The class that adapts                         | The point of adaptation                                |
 | Implementation naming          | `PostgresUserRepository`, `RedisCacheService` | `HttpService`, `RedisService` (technology-descriptive) |
 | Signal to new developers       | "This class is an adapter"                    | "This contract is a plug point"                        |
@@ -904,13 +905,13 @@ This is the most important rule: **the Use Case receives abstractions, never imp
 - ✅ Utils and decorators (`utils/`)
 - ✅ Types and interfaces
 
-| ❌ Avoid                                                   | ✅ Prefer                                                    |
-| ---------------------------------------------------------- | ------------------------------------------------------------ |
-| `import { Controller } from '@nestjs/common'`              | No framework imports                                         |
-| `import { UserRepository } from 'modules/user/repository'` | `import { IUserRepository } from 'core/user/repository'`     |
+| ❌ Avoid                                                   | ✅ Prefer                                                   |
+| ---------------------------------------------------------- | ----------------------------------------------------------- |
+| `import { Controller } from '@nestjs/common'`              | No framework imports                                        |
+| `import { UserRepository } from 'modules/user/repository'` | `import { IUserRepository } from 'core/user/repository'`    |
 | `import { HttpService } from 'infra/http'`                 | `import { IHttpAdapter } from 'infra/http'` (contract only) |
-| Direct database calls (TypeORM, Mongoose)                  | Repository contract methods                                  |
-| `new RedisService()`                                       | Receive `ICacheAdapter` via constructor                      |
+| Direct database calls (TypeORM, Mongoose)                  | Repository contract methods                                 |
+| `new RedisService()`                                       | Receive `ICacheAdapter` via constructor                     |
 
 **The golden rule:**
 
@@ -1071,7 +1072,7 @@ TypeORM, Mongoose, or Redis clients.
 | ❌ Avoid in Core                       | ✅ Prefer                                |
 | -------------------------------------- | ---------------------------------------- |
 | `import axios from 'axios'`            | Use the `IHttpAdapter` contract          |
-| `import { Repository } from 'typeorm'` | Use the `IRepository<T>` contract         |
+| `import { Repository } from 'typeorm'` | Use the `IRepository<T>` contract        |
 | `import moment from 'moment'`          | Use `utils/date` or native Date          |
 | `import _ from 'lodash'`               | Use `utils/collection` or native methods |
 | `import Redis from 'ioredis'`          | Use the `ICacheAdapter` contract         |
@@ -1146,8 +1147,8 @@ class GroupProductsUsecase {
 
 **Current conscious exceptions in this project:**
 
-| Library | Where                    | Why it is allowed                                                                                                     |
-| ------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Library | Where                    | Why it is allowed                                                                                            |
+| ------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | **Zod** | `core/` (schemas, types) | Provides schema validation and inferred types. `Schema.mock()` is a project helper for test-data generation. |
 
 **What is _not_ a conscious exception:**
@@ -1221,13 +1222,13 @@ type UserOutput = InferSchema<typeof UserOutputSchema>
 
 **Never use** prefixes or suffixes like `DTO`, `ViewModel`, `Request`, `Response`. The standard naming convention is:
 
-| ❌ Avoid           | ✅ Use             |
-| ------------------ | ------------------ |
-| `CreateUserDTO`    | `UserCreateInput`  |
-| `UserResponseDTO`  | `UserCreateOutput` |
-| `UserViewModel`    | `UserOutput`       |
-| `GetUserRequest`   | `UserGetInput`     |
-| `UserListResponse` | `UserListOutput`   |
+| ❌ Avoid           | ✅ Use                  |
+| ------------------ | ----------------------- |
+| `CreateUserDTO`    | `UserCreateInput`       |
+| `UserResponseDTO`  | `UserCreateOutput`      |
+| `UserViewModel`    | `UserOutput`            |
+| `GetUserRequest`   | `UserGetInput`          |
+| `UserListResponse` | `UserListOutput`        |
 | `UpdateUserParams` | `UserUpdateParamsInput` |
 
 **Pattern:** `{Entity}{Action}{Input|Output}`. When route params have their
@@ -1370,11 +1371,11 @@ The project keeps these types under `core/{domain}/entity/` rather than
 creating separate `value-objects/` or `aggregates/` folders. The base class and
 class name communicate the intended role:
 
-| Type | Typical file | Class convention | Base class | Identity |
-| --- | --- | --- | --- | --- |
-| Root entity | `{domain}.ts` | `{Domain}Entity` | `BaseEntity` | Yes |
-| Sub-entity | `{domain}-{subdomain}.ts` | `{Domain}{Subdomain}Entity` | `BaseEntity` | Yes |
-| Value Object | `{domain}-{subdomain}.ts` | `{Domain}{Subdomain}ValueObject` | `BaseValueObject` | No |
+| Type         | Typical file              | Class convention                 | Base class        | Identity |
+| ------------ | ------------------------- | -------------------------------- | ----------------- | -------- |
+| Root entity  | `{domain}.ts`             | `{Domain}Entity`                 | `BaseEntity`      | Yes      |
+| Sub-entity   | `{domain}-{subdomain}.ts` | `{Domain}{Subdomain}Entity`      | `BaseEntity`      | Yes      |
+| Value Object | `{domain}-{subdomain}.ts` | `{Domain}{Subdomain}ValueObject` | `BaseValueObject` | No       |
 
 The project convention treats the root entity as the aggregate root. A
 sub-entity has its own identity but is not the root; a Value Object is defined
@@ -1463,14 +1464,14 @@ package. The TypeSpec API specification lives in `api-spec/`.
 
 ### Folder Responsibilities
 
-| Folder | Responsibility |
-| --- | --- |
-| `core/` | Domain entities, domain repository contracts, and use cases. Core uses project-owned utilities and contracts, not concrete database drivers or provider implementations. |
-| `modules/` | NestJS controllers, providers, and dependency-injection composition. |
-| `infra/` | Shared infrastructure contracts and concrete adapters for databases, cache, HTTP, logging, and other services. |
-| `libs/` | Shared application capabilities such as events, i18n, sessions, and tokens. |
-| `middlewares/` | HTTP guards, interceptors, filters, and related request-pipeline components. |
-| `utils/` | Shared schema, domain, request, decorator, and testing helpers. |
+| Folder         | Responsibility                                                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `core/`        | Domain entities, domain repository contracts, and use cases. Core uses project-owned utilities and contracts, not concrete database drivers or provider implementations. |
+| `modules/`     | NestJS controllers, providers, and dependency-injection composition.                                                                                                     |
+| `infra/`       | Shared infrastructure contracts and concrete adapters for databases, cache, HTTP, logging, and other services.                                                           |
+| `libs/`        | Shared application capabilities such as events, i18n, sessions, and tokens.                                                                                              |
+| `middlewares/` | HTTP guards, interceptors, filters, and related request-pipeline components.                                                                                             |
+| `utils/`       | Shared schema, domain, request, decorator, and testing helpers.                                                                                                          |
 
 These are responsibilities, not a strict import whitelist. In particular,
 some contracts used by Core currently live under `infra/`.
@@ -1542,6 +1543,12 @@ Open Swagger documentation: `http://localhost:5000/api-docs`
 
 ---
 
+## Load Testing
+
+This boilerplate includes guarded Artillery load tests for local, dev, and preprod. Start with `make artillery-local-smoke`; it runs the authenticated GET workload and does not create cat records (login does create expiring Redis sessions). Cat writes require `ARTILLERY_ALLOW_WRITES=YES` for that command. Production load is blocked.
+
+See the [Artillery load-testing guide](.artillery/README.md) for setup, command arguments, profile sizes, starter SLO placeholders, reports, and how to interpret latency and request-rate results. Replace the example thresholds with measured values for your service before using them as performance gates.
+
 ## User Flow
 
 The following diagram illustrates how a request flows through the system:
@@ -1571,7 +1578,7 @@ Business logic layer documentation.
 | --------------------------------------- | ----------------------------------- |
 | [Entity](guides/core/entity.md)         | Domain entities with Zod validation |
 | [Use Case](guides/core/usecase.md)      | Business rules and operations       |
-| [Repository](guides/core/repository.md) | Repository contract patterns         |
+| [Repository](guides/core/repository.md) | Repository contract patterns        |
 | [Test](guides/core/test.md)             | Testing use cases                   |
 
 ### 📂 [Modules](guides/modules/)
@@ -1606,12 +1613,12 @@ for all available guides.
 
 Shared libraries and utilities.
 
-| Guide | Description |
-| --- | --- |
-| [Token](guides/libs/token.md) | JWT management |
+| Guide                                         | Description          |
+| --------------------------------------------- | -------------------- |
+| [Token](guides/libs/token.md)                 | JWT management       |
 | [Event Emitter](guides/libs/event-emitter.md) | Event emitter system |
-| [i18n](guides/libs/i18n.md) | Internationalization |
-| [Session](guides/libs/session.md) | Session management |
+| [i18n](guides/libs/i18n.md)                   | Internationalization |
+| [Session](guides/libs/session.md)             | Session management   |
 
 ### 📂 [Decorators](guides/decorators/)
 
@@ -1624,7 +1631,7 @@ Custom decorators for common patterns.
 | [Public](guides/decorators/public.md)                                       | Public authentication metadata                       |
 | [Request Timeout](guides/decorators/request-timeout.md)                     | Per-route HTTP timeout                               |
 | [Validate Schema](guides/decorators/validate-schema.md)                     | Zod input validation                                 |
-| [With Error Operation](guides/decorators/with-error-operation.md)            | Error operation metadata                             |
+| [With Error Operation](guides/decorators/with-error-operation.md)           | Error operation metadata                             |
 | [Normalize Mongo Filter](guides/decorators/normalize-mongoose-filter.md)    | Mongo filter normalization                           |
 | [Transform Mongoose Search](guides/decorators/transform-mongoose-search.md) | Mongoose search conversion                           |
 | [Normalize TypeORM Filter](guides/decorators/normalize-typeorm-filter.md)   | TypeORM soft-delete filter                           |
@@ -1635,14 +1642,14 @@ Custom decorators for common patterns.
 
 HTTP guards, interceptors, filters, and Fastify request hooks.
 
-| Guide                                                                       | Description                                |
-| --------------------------------------------------------------------------- | ------------------------------------------ |
-| [Authentication Guard](guides/middlewares/authentication.guard.md)          | JWT authentication and active sessions     |
-| [Authorization Guard](guides/middlewares/authorization.guard.md)             | Role-based access                          |
-| [Tracing Interceptor](guides/middlewares/tracing.interceptor.md)             | Distributed tracing                        |
+| Guide                                                                            | Description                                |
+| -------------------------------------------------------------------------------- | ------------------------------------------ |
+| [Authentication Guard](guides/middlewares/authentication.guard.md)               | JWT authentication and active sessions     |
+| [Authorization Guard](guides/middlewares/authorization.guard.md)                 | Role-based access                          |
+| [Tracing Interceptor](guides/middlewares/tracing.interceptor.md)                 | Distributed tracing                        |
 | [Request Timeout Interceptor](guides/middlewares/request-timeout.interceptor.md) | Request deadlines                          |
-| [HTTP Metrics Hooks](guides/middlewares/metrics.interceptor.md)              | Fastify request metrics configured in main |
-| [Exception Handler Filter](guides/middlewares/exception-handler.filter.md)   | Error handling                             |
+| [HTTP Metrics Hooks](guides/middlewares/metrics.interceptor.md)                  | Fastify request metrics configured in main |
+| [Exception Handler Filter](guides/middlewares/exception-handler.filter.md)       | Error handling                             |
 
 ### 📂 [Tests](guides/tests/)
 
@@ -1733,15 +1740,15 @@ for the complete list.
 
 ## Tech Stack
 
-| Category          | Technologies                                           |
-| ----------------- | ------------------------------------------------------ |
+| Category          | Technologies                                                 |
+| ----------------- | ------------------------------------------------------------ |
 | **Framework**     | NestJS 12.8.x, TypeScript 7.1.2 (hybrid compatibility setup) |
-| **Databases**     | PostgreSQL (TypeORM), MongoDB (Mongoose), Redis        |
-| **Observability** | OpenTelemetry, Zipkin, Pino, Prometheus, Grafana, Loki |
-| **Testing**       | Jest, Supertest, Testcontainers                        |
-| **Code Quality**  | ESLint, Prettier, Husky, Commitlint                    |
-| **DevOps**        | Docker, Docker Compose, GitHub Actions                 |
-| **Documentation** | Swagger, TypeSpec                                      |
+| **Databases**     | PostgreSQL (TypeORM), MongoDB (Mongoose), Redis              |
+| **Observability** | OpenTelemetry, Zipkin, Pino, Prometheus, Grafana, Loki       |
+| **Testing**       | Jest, Supertest, Testcontainers                              |
+| **Code Quality**  | ESLint, Prettier, Husky, Commitlint                          |
+| **DevOps**        | Docker, Docker Compose, GitHub Actions                       |
+| **Documentation** | Swagger, TypeSpec                                            |
 
 ---
 

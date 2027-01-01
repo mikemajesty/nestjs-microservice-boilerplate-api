@@ -18,7 +18,7 @@ Complete reference for all npm scripts available in this project.
 | `npm run docker:stop`      | Stop Docker container                   |
 | `npm run docker:start`     | Stop + Build + Run (all-in-one)         |
 | `npm run scaffold`         | Generate CRUD module                    |
-| `npm run circular:deps`    | Check TypeScript circular dependencies |
+| `npm run circular:deps`    | Check TypeScript circular dependencies  |
 
 ---
 
@@ -149,21 +149,17 @@ npm run test:debug
 
 ### Load Testing
 
+The package script delegates to the guarded runner and canonical `.artillery/config.yaml`:
+
 ```bash
-npm run test:load
+# Authenticated read workload; creates expiring Redis sessions, but no cats.
+npm run test:artillery-load -- local --read-only --smoke
+
+# The weighted 90/10 read/write profile persists cat records.
+ARTILLERY_ALLOW_WRITES=YES npm run test:artillery-load -- local --with-writes --smoke
 ```
 
-**What it does:**
-
-- Attempts to run Artillery with `.artillery/config.yaml`, which is not present in the current repository. Use the supported Artillery commands in [Makefile](../../Makefile) and the [Artillery guide](../../.artillery/README.md) instead.
-- `--record`: Records results to Artillery Cloud
-- Requires `--key <token>` for cloud recording
-
-**Artillery** simulates high traffic to test:
-
-- Response times under load
-- Error rates
-- System resource usage
+Both scenarios use `ARTILLERY_TEST_EMAIL` and `ARTILLERY_TEST_PASSWORD`. The runner logs in, captures the access token, and passes it to subsequent requests. Dev/preprod require their explicit HTTPS target and origin allowlist. Production remains blocked because login creates Redis session state. Write records are tagged with a run ID but are not cleaned up. The `test:artillery-policy` suite validates the canonical config, targets, reports, and SLO exit behavior. Its ensure-exit case sends one request to a temporary loopback mock server; it does not contact the API or a remote target.
 
 ---
 
@@ -419,25 +415,22 @@ npm run check-newest:deps
 
 ## Additional Scripts
 
-| Script | Current behavior |
-| --- | --- |
-| `npm run typecheck` | Run TypeScript with `tsc --noEmit`. |
-| `npm run build` | Type-check, then run `nest build`. |
-| `npm run lint:check` | Run ESLint without `--fix` on `src/` and `test/`. |
-| `npm run oxlint` | Run Oxlint with type-aware rules on `src/` and `test/`. |
-| `npm run audit` | Run the repository's `scripts/npm-audit.mjs` audit. |
-| `npm run i18n:check` | Validate translation keys with `scripts/check-i18n.mjs`. |
-| `npm run circular:deps` | Run Madge with `--circular --extensions ts --ts-config tsconfig.json` over `src/`. |
-| `npm run redis:web` | Start RedisInsight with Docker on port 5540. |
-| `npm run typeorm` | Invoke the TypeORM CLI through `ts-node` and `tsconfig-paths`. |
-| `npm run migration-mongo:status` | Show MongoDB migration status. |
-| `npm run renew:deps` | Remove `node_modules`, `package-lock.json`, and `dist`, then reinstall dependencies. This is destructive to local dependency state. |
-| `npm run dev:prestart` | Internal development cleanup: stop a previous Nest watch process and clear the port-5000 listener. |
+| Script                           | Current behavior                                                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck`              | Run TypeScript with `tsc --noEmit`.                                                                                                 |
+| `npm run build`                  | Type-check, then run `nest build`.                                                                                                  |
+| `npm run lint:check`             | Run ESLint without `--fix` on `src/` and `test/`.                                                                                   |
+| `npm run oxlint`                 | Run Oxlint with type-aware rules on `src/` and `test/`.                                                                             |
+| `npm run audit`                  | Run the repository's `scripts/npm-audit.mjs` audit.                                                                                 |
+| `npm run i18n:check`             | Validate translation keys with `scripts/check-i18n.mjs`.                                                                            |
+| `npm run circular:deps`          | Run Madge with `--circular --extensions ts --ts-config tsconfig.json` over `src/`.                                                  |
+| `npm run redis:web`              | Start RedisInsight with Docker on port 5540.                                                                                        |
+| `npm run typeorm`                | Invoke the TypeORM CLI through `ts-node` and `tsconfig-paths`.                                                                      |
+| `npm run migration-mongo:status` | Show MongoDB migration status.                                                                                                      |
+| `npm run renew:deps`             | Remove `node_modules`, `package-lock.json`, and `dist`, then reinstall dependencies. This is destructive to local dependency state. |
+| `npm run dev:prestart`           | Internal development cleanup: stop a previous Nest watch process and clear the port-5000 listener.                                  |
 
-`npm run test:load` currently points to `.artillery/config.yaml`, which is not
-present in the repository. Use the supported Make targets described in
-[`Makefile`](../../Makefile) and the [Artillery README](../../.artillery/README.md)
-instead.
+`npm run test:artillery-load` delegates to `.artillery/run-artillery.sh` and uses the same target, write, and production guards as the Make targets. See the [Artillery README](../../.artillery/README.md) for profile configuration.
 
 ---
 

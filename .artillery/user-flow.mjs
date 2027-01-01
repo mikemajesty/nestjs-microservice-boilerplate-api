@@ -1,56 +1,96 @@
-export function generateLoginCredentials(requestParams, context, ee, next) {
-  const environment = process.env.ARTILLERY_ENV;
+import { assertArtilleryTarget, assertArtilleryWritesEnabled } from './target-policy.mjs'
 
-  if (!environment) {
-    const error = new Error('ARTILLERY_ENV is not set in environment variables');
-    console.error(error.message);
-    return next(error);
-  }
+function assertScenarioTarget(context) {
+  const environment = context.vars?.$environment ?? process.env.ARTILLERY_ENV
+  const target = context.vars?.target ?? process.env.ARTILLERY_TARGET
+  const allowedOrigins = context.vars?.artilleryAllowedOrigins || process.env.ARTILLERY_ALLOWED_ORIGINS
 
-  const email = process.env.ARTILLERY_TEST_EMAIL;
-  const password = process.env.ARTILLERY_TEST_PASSWORD;
-
-  if (!email || !password) {
-    const error = new Error(`Missing artillery credentials: email=${email ? 'set' : 'missing'}, password=${password ? 'set' : 'missing'}`);
-    console.error(error.message);
-    return next(error);
-  }
-
-  if (!context.vars) {
-    context.vars = {};
-  }
-
-  context.vars.email = email;
-  context.vars.password = password;
-
-  console.log(`✅ Using credentials from .env for environment: ${environment}`);
-  return next();
+  assertArtilleryTarget({ environment, target, allowedOrigins })
 }
 
-export function generateCatData(requestParams, context, ee, next) {
-  if (!context.vars) {
-    context.vars = {};
+export function generateLoginCredentials(context, events, next) {
+  try {
+    assertScenarioTarget(context)
+  } catch (error) {
+    return next(error)
+  }
+
+  const email = process.env.ARTILLERY_TEST_EMAIL
+  const password = process.env.ARTILLERY_TEST_PASSWORD
+
+  if (!email || !password) {
+    return next(
+      new Error(
+        `Missing artillery credentials: email=${email ? 'set' : 'missing'}, password=${password ? 'set' : 'missing'}`
+      )
+    )
+  }
+
+  context.vars ??= {}
+  context.vars.email = email
+  context.vars.password = password
+  return next()
+}
+
+export function assertWriteScenarioEnabled(context, events, next) {
+  try {
+    assertScenarioTarget(context)
+    assertArtilleryWritesEnabled(process.env.ARTILLERY_ALLOW_WRITES)
+  } catch (error) {
+    return next(error)
+  }
+
+  return next()
+}
+
+export function generateCatData(requestParams, context, events, next) {
+  try {
+    assertScenarioTarget(context)
+    assertArtilleryWritesEnabled(process.env.ARTILLERY_ALLOW_WRITES)
+  } catch (error) {
+    return next(error)
+  }
+
+  context.vars ??= {}
+  const runId = context.vars.artilleryRunId ?? process.env.ARTILLERY_RUN_ID
+  if (typeof runId !== 'string' || !runId) {
+    return next(new Error('ARTILLERY_RUN_ID is required to identify load-test data'))
   }
 
   const catNames = [
-    "Artillery Cat", "Test Cat", "Load Cat", "Stress Cat", "Benchmark Cat",
-    "Thunder Cat", "Lightning Cat", "Storm Cat", "Speed Cat", "Power Cat"
-  ];
-
+    'Artillery Cat',
+    'Test Cat',
+    'Load Cat',
+    'Stress Cat',
+    'Benchmark Cat',
+    'Thunder Cat',
+    'Lightning Cat',
+    'Storm Cat',
+    'Speed Cat',
+    'Power Cat'
+  ]
   const breeds = [
-    'Persian', 'Siamese', 'Maine Coon', 'British Shorthair', 'Ragdoll',
-    'Bengal', 'Russian Blue', 'Abyssinian', 'Scottish Fold', 'Sphynx'
-  ];
+    'Persian',
+    'Siamese',
+    'Maine Coon',
+    'British Shorthair',
+    'Ragdoll',
+    'Bengal',
+    'Russian Blue',
+    'Abyssinian',
+    'Scottish Fold',
+    'Sphynx'
+  ]
 
-  // Generate random data
-  context.vars.catName = catNames[Math.floor(Math.random() * catNames.length)] + " " + Math.floor(Math.random() * 1000);
-  context.vars.catAge = Math.floor(Math.random() * 15) + 1; // Number, not string!
-  context.vars.catBreed = breeds[Math.floor(Math.random() * breeds.length)];
+  context.vars.catName = `artillery-${runId}-${catNames[Math.floor(Math.random() * catNames.length)]}-${Math.floor(Math.random() * 1000)}`
+  context.vars.catAge = Math.floor(Math.random() * 15) + 1
+  context.vars.catBreed = breeds[Math.floor(Math.random() * breeds.length)]
 
-  return next();
+  return next()
 }
 
 export default {
-  generateLoginCredentials,
-  generateCatData
-};
+  assertWriteScenarioEnabled,
+  generateCatData,
+  generateLoginCredentials
+}

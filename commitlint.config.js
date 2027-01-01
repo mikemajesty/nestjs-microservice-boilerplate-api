@@ -53,7 +53,8 @@ const customScopes = [
   'global',
   'infra',
   `guides`,
-  `agent`
+  `agent`,
+  `artillery`
 ]
 
 customScopes.forEach((scope) => scopes.add(scope))

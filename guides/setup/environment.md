@@ -22,21 +22,21 @@ not be committed.
 | ------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PORT`                    | `5000`                  | HTTP server port                                                                                                                                                                                     |
 | `HTTP_REQUEST_TIMEOUT_MS` | `5000`                  | Global HTTP request timeout in milliseconds; routes may override it with `@RequestTimeout()`. Also used to derive the dependency timeout budget, see [timeout-budget.md](../infra/timeout-budget.md) |
-| `NODE_ENV`                | `local`                 | Environment: `local`, `test`, `dev`, `hml`, `prod`                                                                                                                                                    |
+| `NODE_ENV`                | `local`                 | Environment: `local`, `test`, `dev`, `hml`, `prod`                                                                                                                                                   |
 | `HOST`                    | `http://localhost:5000` | Application base URL                                                                                                                                                                                 |
 | `LOG_LEVEL`               | `trace`                 | Log verbosity: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                                                                                                                          |
-| `CORS_ORIGINS`            | -                       | Comma-separated production origins allowed by CORS                                                                                                                                                  |
+| `CORS_ORIGINS`            | -                       | Comma-separated production origins allowed by CORS                                                                                                                                                   |
 
 ---
 
 ## MongoDB
 
-| Variable               | Default                                        | Description                             |
-| ---------------------- | ---------------------------------------------- | --------------------------------------- |
-| `MONGO_URL`            | `mongodb://admin:admin123@127.0.0.1:27017/...` | Full connection string with replica set |
-| `MONGO_DATABASE`       | `nestjs_microservice`                          | Database name                           |
+| Variable               | Default                                        | Description                                                  |
+| ---------------------- | ---------------------------------------------- | ------------------------------------------------------------ |
+| `MONGO_URL`            | `mongodb://admin:admin123@127.0.0.1:27017/...` | Full connection string with replica set                      |
+| `MONGO_DATABASE`       | `nestjs_microservice`                          | Database name                                                |
 | `IS_DOCUMENTDB`        | `false`                                        | Optional flag used to identify Amazon DocumentDB deployments |
-| `MONGO_ADMIN_PASSWORD` | `admin123`                                     | Admin user password                     |
+| `MONGO_ADMIN_PASSWORD` | `admin123`                                     | Admin user password                                          |
 
 **Connection String Format:**
 
@@ -112,9 +112,9 @@ redis://:password@host:port
 
 ### Tracing
 
-| Variable                 | Default                 | Description                    |
-| ------------------------ | ----------------------- | ------------------------------ |
-| `ZIPKIN_URL`             | `http://localhost:9411` | Zipkin URL shown in the startup summary; the collector's exporter endpoint is configured in `.docker/collector/collector-config.yaml` |
+| Variable     | Default                 | Description                                                                                                                           |
+| ------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZIPKIN_URL` | `http://localhost:9411` | Zipkin URL shown in the startup summary; the collector's exporter endpoint is configured in `.docker/collector/collector-config.yaml` |
 
 ### Metrics & Logs
 
@@ -144,12 +144,21 @@ redis://:password@host:port
 
 ## Load Testing (Artillery)
 
-| Variable                  | Default                 | Description               |
-| ------------------------- | ----------------------- | ------------------------- |
-| `ARTILLERY_TARGET`        | `http://localhost:5000` | Target URL for load tests |
-| `ARTILLERY_ENV`           | `local`                 | Artillery environment     |
-| `ARTILLERY_TEST_EMAIL`    | `admin@admin.com`       | Test user email           |
-| `ARTILLERY_TEST_PASSWORD` | `admin`                 | Test user password        |
+| Variable                            | Default                 | Description                                                                                |
+| ----------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
+| `ARTILLERY_TARGET_LOCAL`            | `http://localhost:5000` | Local target; must resolve to loopback.                                                    |
+| `ARTILLERY_TARGET_DEV`              | Required                | HTTPS development target; origin must exactly match `ARTILLERY_ALLOWED_ORIGINS_DEV`.       |
+| `ARTILLERY_ALLOWED_ORIGINS_DEV`     | Required                | Comma-separated HTTPS origins approved for the dev profile.                                |
+| `ARTILLERY_TARGET_PREPROD`          | Required                | HTTPS preproduction target; origin must exactly match `ARTILLERY_ALLOWED_ORIGINS_PREPROD`. |
+| `ARTILLERY_ALLOWED_ORIGINS_PREPROD` | Required                | Comma-separated HTTPS origins approved for preprod.                                        |
+| `ARTILLERY_TARGET_PROD`             | Reserved                | Production profile is disabled by both the runner and target policy.                       |
+| `ARTILLERY_ENV`                     | `local`                 | Profile selection when no environment argument is passed.                                  |
+| `ARTILLERY_TEST_EMAIL`              | Required                | Dedicated test account used by the authenticated read and write scenarios.                 |
+| `ARTILLERY_TEST_PASSWORD`           | Required                | Secret for the dedicated test account; do not use a personal or production admin account.  |
+
+The local profile also accepts the legacy `ARTILLERY_TARGET` variable, but validates that its hostname is loopback. Remote profiles do not use that variable. The default `read-workload` scenario logs in with the dedicated account, captures the access token, and sends it to the GET routes. Login creates an expiring Redis session. `--with-writes` selects the 90/10 scenario mix and adds persistent cat records tagged with a run ID.
+
+`ARTILLERY_ALLOW_WRITES=YES` is a per-invocation acknowledgment for the mixed scenario. Do not put this acknowledgment in `.env`. Production remains blocked because the current authenticated read flow creates Redis session state.
 
 ---
 

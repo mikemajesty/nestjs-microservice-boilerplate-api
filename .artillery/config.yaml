@@ -1,0 +1,155 @@
+config:
+  target: http://localhost:5000
+  processor: ./user-flow.mjs
+  phases:
+    - duration: 60
+      arrivalRate: 5
+  http:
+    timeout: 7
+    pool: 25
+  plugins:
+    expect:
+      reportFailuresAsErrors: true
+  # Starter gates are examples, not measured service SLOs. Replace them with an approved baseline.
+  environments:
+    local:
+      phases:
+        - duration: 120
+          arrivalRate: 25
+        - duration: 300
+          arrivalRate: 50
+        - duration: 180
+          arrivalRate: 75
+        - duration: 120
+          arrivalRate: 25
+      plugins:
+        ensure:
+          thresholds:
+            - http.response_time.p95: 1000
+            - http.response_time.p99: 2000
+          conditions:
+            - expression: 'vusers.created > 0'
+            - expression: 'vusers.failed == 0'
+            - expression: 'http.request_rate >= 100'
+    dev:
+      phases:
+        - duration: 60
+          arrivalRate: 5
+        - duration: 120
+          arrivalRate: 10
+        - duration: 300
+          arrivalRate: 20
+        - duration: 120
+          arrivalRate: 10
+      http:
+        timeout: 12
+        pool: 25
+      plugins:
+        ensure:
+          thresholds:
+            - http.response_time.p95: 6000
+            - http.response_time.p99: 10000
+          conditions:
+            - expression: 'vusers.created > 0'
+            - expression: 'vusers.failed == 0'
+            - expression: 'http.request_rate >= 30'
+    preprod:
+      phases:
+        - duration: 120
+          arrivalRate: 5
+        - duration: 180
+          arrivalRate: 15
+        - duration: 360
+          arrivalRate: 30
+        - duration: 120
+          arrivalRate: 45
+        - duration: 180
+          arrivalRate: 10
+      http:
+        timeout: 15
+        pool: 40
+      plugins:
+        ensure:
+          thresholds:
+            - http.response_time.p95: 10000
+            - http.response_time.p99: 15000
+          conditions:
+            - expression: 'vusers.created > 0'
+            - expression: 'vusers.failed == 0'
+            - expression: 'http.request_rate >= 45'
+    # Placeholder only. Production remains blocked by the runner and target policy.
+    # Replace these values only after an approved, no-write production flow exists.
+    prod:
+      phases:
+        - duration: 30
+          arrivalRate: 1
+      http:
+        timeout: 20
+        pool: 60
+      plugins:
+        ensure:
+          thresholds:
+            - http.response_time.p95: 5000
+            - http.response_time.p99: 10000
+          conditions:
+            - expression: 'vusers.created > 0'
+            - expression: 'vusers.failed == 0'
+            - expression: 'http.request_rate >= 2'
+  variables:
+    artilleryAllowedOrigins: ''
+    artilleryRunId: ''
+
+scenarios:
+  - name: read-workload
+    weight: 90
+    flow:
+      - function: generateLoginCredentials
+      - post:
+          url: /api/v1/login
+          json:
+            email: '{{ email }}'
+            password: '{{ password }}'
+          capture:
+            - json: $.accessToken
+              as: authToken
+          expect:
+            - statusCode: [200, 201]
+      - get:
+          url: /api/v1/cats
+          headers:
+            Authorization: 'Bearer {{ authToken }}'
+          expect:
+            - statusCode: [200, 201]
+      - get:
+          url: /api/v1/users
+          headers:
+            Authorization: 'Bearer {{ authToken }}'
+          expect:
+            - statusCode: [200, 201]
+  - name: write-cat
+    weight: 10
+    flow:
+      - function: assertWriteScenarioEnabled
+      - function: generateLoginCredentials
+      - post:
+          url: /api/v1/login
+          json:
+            email: '{{ email }}'
+            password: '{{ password }}'
+          capture:
+            - json: $.accessToken
+              as: authToken
+          expect:
+            - statusCode: [200, 201]
+      - think: 2
+      - post:
+          url: /api/v1/cats
+          headers:
+            Authorization: 'Bearer {{ authToken }}'
+          beforeRequest: generateCatData
+          json:
+            name: '{{ catName }}'
+            age: '{{ catAge }}'
+            breed: '{{ catBreed }}'
+          expect:
+            - statusCode: [200, 201]
