@@ -119,7 +119,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
-    "@mikemajesty/microservice-crud": "^7.1.44",
+    "@mikemajesty/microservice-crud": "^7.1.45",
     "@nestjs/cli": "^12.1.0",
     "@nestjs/schematics": "^12.1.0",
     "@nestjs/testing": "^12.8.0",

@@ -13,6 +13,7 @@ import { SearchTypeEnum, TransformMongooseSearch, TransformSort } from '@/utils/
 export type CatRepositoryArgs = {
   readonly repository: CatMongoModelRepository
 }
+
 @Injectable()
 export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> implements ICatRepository {
   constructor(args: CatRepositoryArgs) {
