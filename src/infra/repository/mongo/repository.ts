@@ -17,7 +17,7 @@ import {
   UpdateWithAggregationPipeline
 } from 'mongoose'
 
-import { FencingCounterMongo } from '@/infra/database/mongo/schemas/fencing-token'
+import { FencingCounterMongoSchema } from '@/infra/database/mongo/schemas/fencing-token'
 import { DateUtils } from '@/utils/date'
 import { NormalizeMongooseFilter } from '@/utils/decorators'
 import { IEntity } from '@/utils/domain'
@@ -150,8 +150,8 @@ export class MongoRepository<
       return this.runFencedUpdates(fencingProperty, fencingToken, fn)
     }
 
-    const counter = await new FencingCounterMongo().repository(this.mongoRepository.db).findOneAndUpdate(
-      { _id: FencingCounterMongo.COUNTER_ID },
+    const counter = await new FencingCounterMongoSchema().repository(this.mongoRepository.db).findOneAndUpdate(
+      { _id: FencingCounterMongoSchema.COUNTER_ID },
       { $inc: { value: 1n } },
       {
         upsert: true,

@@ -22,7 +22,7 @@ import { IMongoSchema, MongoConnectionName } from '../../types'
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class IdempotencyMongo implements IMongoSchema<IdempotencyMongoModel> {
+export class IdempotencyMongoSchema implements IMongoSchema<IdempotencyMongoModel> {
   static readonly COLLECTION_NAME = 'idempotency_records'
 
   @Prop({ required: true, type: String })
@@ -64,21 +64,19 @@ export class IdempotencyMongo implements IMongoSchema<IdempotencyMongoModel> {
   repository(connection: Connection): IdempotencyMongoModelRepository {
     return connection.model<IdempotencyMongoModel, PaginateModel<IdempotencyMongoModel>>(
       this.constructor.name,
-      IdempotencyMongoSchema as MongooseSchema
+      IdempotencySchema as MongooseSchema
     )
   }
 
   connectionName = MongoConnectionName.PRIMARY
 }
 
-const IdempotencyMongoSchema = SchemaFactory.createForClass(IdempotencyMongo)
-IdempotencyMongoSchema.index(
+const IdempotencySchema = SchemaFactory.createForClass(IdempotencyMongoSchema)
+IdempotencySchema.index(
   { scope: 1, namespace: 1, key: 1 },
   { name: 'uq_idempotency_records_scope_namespace_key', unique: true }
 )
-IdempotencyMongoSchema.plugin(paginate)
+IdempotencySchema.plugin(paginate)
 
-export { IdempotencyMongoSchema }
-
-export type IdempotencyMongoModel = Document & IdempotencyMongo
+export type IdempotencyMongoModel = Document & IdempotencyMongoSchema
 export type IdempotencyMongoModelRepository = MongoRepositoryModelSessionType<PaginateModel<IdempotencyMongoModel>>

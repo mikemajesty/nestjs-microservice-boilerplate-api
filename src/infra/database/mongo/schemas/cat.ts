@@ -18,7 +18,7 @@ import { IMongoSchema, MongoConnectionName } from '../../types'
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class CatMongo implements IMongoSchema<CatMongoModel> {
+export class CatMongoSchema implements IMongoSchema<CatMongoModel> {
   @Prop({ type: String })
   _id!: string
 
@@ -37,31 +37,29 @@ export class CatMongo implements IMongoSchema<CatMongoModel> {
   repository(connection: mongoose.Connection): MongoRepositoryModelSessionType<PaginateModel<CatMongoModel, {}, {}>> {
     return connection.model<CatMongoModel, PaginateModel<CatMongoModel>>(
       this.constructor.name,
-      CatMongoSchema as MongooseSchema
+      CatSchema as MongooseSchema
     )
   }
 
   connectionName = MongoConnectionName.PRIMARY
 }
 
-const CatMongoSchema = SchemaFactory.createForClass(CatMongo)
+const CatSchema = SchemaFactory.createForClass(CatMongoSchema)
 
-CatMongoSchema.index({ name: 1 }, { partialFilterExpression: { deletedAt: { $eq: null } } })
+CatSchema.index({ name: 1 }, { partialFilterExpression: { deletedAt: { $eq: null } } })
 
-CatMongoSchema.index({ deletedAt: 1 })
+CatSchema.index({ deletedAt: 1 })
 
-CatMongoSchema.index({ deletedAt: 1, createdAt: -1 })
-CatMongoSchema.index({ deletedAt: 1, updatedAt: -1 })
+CatSchema.index({ deletedAt: 1, createdAt: -1 })
+CatSchema.index({ deletedAt: 1, updatedAt: -1 })
 
-CatMongoSchema.index({ deletedAt: 1, createdAt: -1, _id: 1 })
+CatSchema.index({ deletedAt: 1, createdAt: -1, _id: 1 })
 
-CatMongoSchema.plugin(paginate)
+CatSchema.plugin(paginate)
 
-CatMongoSchema.virtual('id').get(function () {
+CatSchema.virtual('id').get(function () {
   return this._id
 })
-
-export { CatMongoSchema }
 
 export type CatMongoModel = Document<string> & CatEntity
 export type CatMongoModelRepository = MongoRepositoryModelSessionType<PaginateModel<CatMongoModel>>

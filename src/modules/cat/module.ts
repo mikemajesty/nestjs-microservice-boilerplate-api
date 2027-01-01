@@ -12,7 +12,7 @@ import { CatGetByIdUsecase } from '@/core/cat/use-cases/cat-get-by-id'
 import { CatListUsecase } from '@/core/cat/use-cases/cat-list'
 import { CatUpdateUsecase } from '@/core/cat/use-cases/cat-update'
 import { CacheRedisModule } from '@/infra/cache/redis'
-import { CatMongo, CatMongoModelRepository } from '@/infra/database/mongo/schemas/cat'
+import { CatMongoModelRepository, CatMongoSchema } from '@/infra/database/mongo/schemas/cat'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { TokenLibModule } from '@/libs/token'
 
@@ -20,7 +20,7 @@ import { CatController } from './controller'
 import { ICatCreate, ICatDelete, ICatGetById, ICatList, ICatUpdate } from './interfaces'
 import { CatRepository } from './repository'
 
-const schema = new CatMongo()
+const schema = new CatMongoSchema()
 @Module({
   imports: [TokenLibModule, LoggerModule, CacheRedisModule],
   controllers: [CatController],

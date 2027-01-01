@@ -11,7 +11,7 @@ import paginate from 'mongoose-paginate-v2'
 import { CatEntity, CatEntitySchema } from '@/core/cat/entity/cat'
 import type { ICatRepository } from '@/core/cat/repository/cat'
 import { CreateFencingTokenSequence } from '@/infra/database/mongo/migrations/20261205044352767_createFencingTokenSequence'
-import { CatMongo } from '@/infra/database/mongo/schemas/cat'
+import { CatMongoSchema } from '@/infra/database/mongo/schemas/cat'
 import { MongoRepository } from '@/infra/repository/mongo/repository'
 import type { DatabaseOperationCommand, WithFencingTokenInput } from '@/infra/repository/types'
 import {
@@ -79,7 +79,7 @@ describe(MongoRepository.name, () => {
 
   beforeAll(async () => {
     await mongoContainer.start()
-    repository = new CatRepository({ repository: new CatMongo().repository(mongoContainer.getConnection()) })
+    repository = new CatRepository({ repository: new CatMongoSchema().repository(mongoContainer.getConnection()) })
 
     fencingModel = mongoContainer.getNativeRepository(FencingResourceSchema, FencingResourceEntity.name)
 

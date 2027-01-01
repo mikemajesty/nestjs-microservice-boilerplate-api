@@ -4,7 +4,7 @@
  */
 import { IMongoMigration } from '@mikemajesty/mongo-migration'
 import { Db } from 'mongodb'
-import { IdempotencyMongo } from '../schemas/idempotency'
+import { IdempotencyMongoSchema } from '../schemas/idempotency'
 
 export class CreateIdempotencyIndexes implements IMongoMigration {
   get version(): string {
@@ -13,7 +13,7 @@ export class CreateIdempotencyIndexes implements IMongoMigration {
 
   async up(db: Db): Promise<void> {
     await db
-      .collection(IdempotencyMongo.COLLECTION_NAME)
+      .collection(IdempotencyMongoSchema.COLLECTION_NAME)
       .createIndex(
         { scope: 1, namespace: 1, key: 1 },
         { name: 'uq_idempotency_records_scope_namespace_key', unique: true },
@@ -22,6 +22,6 @@ export class CreateIdempotencyIndexes implements IMongoMigration {
   }
 
   async down(db: Db): Promise<void> {
-    await db.collection(IdempotencyMongo.COLLECTION_NAME).dropIndex('uq_idempotency_records_scope_namespace_key')
+    await db.collection(IdempotencyMongoSchema.COLLECTION_NAME).dropIndex('uq_idempotency_records_scope_namespace_key')
   }
 }

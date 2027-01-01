@@ -19,11 +19,11 @@ const COLLECTION_NAME = `fencing_counters`
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class FencingCounterMongo implements IMongoSchema<FencingCounterMongoModel> {
+export class FencingCounterMongoSchema implements IMongoSchema<FencingCounterMongoModel> {
   static readonly COUNTER_ID = 'global'
   static readonly COLLECTION_NAME = COLLECTION_NAME
 
-  @Prop({ type: String, default: FencingCounterMongo.COUNTER_ID })
+  @Prop({ type: String, default: FencingCounterMongoSchema.COUNTER_ID })
   _id!: string
 
   @Prop({ required: true, type: mongoose.Schema.Types.BigInt })
@@ -32,28 +32,26 @@ export class FencingCounterMongo implements IMongoSchema<FencingCounterMongoMode
   repository(connection: mongoose.Connection): FencingCounterMongoModelRepository {
     return connection.model<FencingCounterMongoModel, PaginateModel<FencingCounterMongoModel>>(
       this.constructor.name,
-      FencingCounterMongoSchema as MongooseSchema
+      FencingCounterSchema as MongooseSchema
     )
   }
 
   connectionName = MongoConnectionName.PRIMARY
 }
 
-const FencingCounterMongoSchema = SchemaFactory.createForClass(FencingCounterMongo)
+const FencingCounterSchema = SchemaFactory.createForClass(FencingCounterMongoSchema)
 
-FencingCounterMongoSchema.index({ deletedAt: 1 })
-FencingCounterMongoSchema.index({ deletedAt: 1, createdAt: -1 })
-FencingCounterMongoSchema.index({ deletedAt: 1, updatedAt: -1 })
-FencingCounterMongoSchema.index({ deletedAt: 1, createdAt: -1, _id: 1 })
-FencingCounterMongoSchema.virtual('id').get(function () {
+FencingCounterSchema.index({ deletedAt: 1 })
+FencingCounterSchema.index({ deletedAt: 1, createdAt: -1 })
+FencingCounterSchema.index({ deletedAt: 1, updatedAt: -1 })
+FencingCounterSchema.index({ deletedAt: 1, createdAt: -1, _id: 1 })
+FencingCounterSchema.virtual('id').get(function () {
   return this._id
 })
 
-FencingCounterMongoSchema.plugin(paginate)
+FencingCounterSchema.plugin(paginate)
 
-export { FencingCounterMongoSchema }
-
-export type FencingCounterMongoModel = Document<string> & FencingCounterMongo
+export type FencingCounterMongoModel = Document<string> & FencingCounterMongoSchema
 export type FencingCounterMongoModelRepository = MongoRepositoryModelSessionType<
   PaginateModel<FencingCounterMongoModel>
 >

@@ -28,7 +28,7 @@ import { IMongoSchema, MongoConnectionName } from '../../types'
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
 })
-export class TransactionalOutboxMongo implements IMongoSchema<TransactionalOutboxMongoModel> {
+export class TransactionalOutboxMongoSchema implements IMongoSchema<TransactionalOutboxMongoModel> {
   static readonly COLLECTION_NAME = TransactionalOutboxUtils.STORAGE_NAME
 
   @Prop({ required: true, type: String })
@@ -48,7 +48,7 @@ export class TransactionalOutboxMongo implements IMongoSchema<TransactionalOutbo
 
   @Prop({
     type: MongooseSchema.Types.Mixed,
-    required(this: TransactionalOutboxMongo) {
+    required(this: TransactionalOutboxMongoSchema) {
       return this.payload === undefined
     }
   })
@@ -95,37 +95,35 @@ export class TransactionalOutboxMongo implements IMongoSchema<TransactionalOutbo
   repository(connection: Connection): TransactionalOutboxMongoModelRepository {
     return connection.model<TransactionalOutboxMongoModel, PaginateModel<TransactionalOutboxMongoModel>>(
       this.constructor.name,
-      TransactionalOutboxMongoSchema as MongooseSchema
+      TransactionalOutboxSchema as MongooseSchema
     )
   }
 
   connectionName = MongoConnectionName.PRIMARY
 }
 
-const TransactionalOutboxMongoSchema = SchemaFactory.createForClass(TransactionalOutboxMongo)
-TransactionalOutboxMongoSchema.index(
+const TransactionalOutboxSchema = SchemaFactory.createForClass(TransactionalOutboxMongoSchema)
+TransactionalOutboxSchema.index(
   { eventId: 1 },
   { name: TransactionalOutboxUtils.EVENT_ID_UNIQUE_CONSTRAINT, unique: true }
 )
-TransactionalOutboxMongoSchema.index({ id: 1 }, { name: TransactionalOutboxUtils.ID_UNIQUE_INDEX, unique: true })
-TransactionalOutboxMongoSchema.index(
+TransactionalOutboxSchema.index({ id: 1 }, { name: TransactionalOutboxUtils.ID_UNIQUE_INDEX, unique: true })
+TransactionalOutboxSchema.index(
   { status: 1, nextAttemptAt: 1, id: 1 },
   { name: TransactionalOutboxUtils.CLAIMABLE_INDEX }
 )
-TransactionalOutboxMongoSchema.index({ claimToken: 1 }, { name: TransactionalOutboxUtils.CLAIM_TOKEN_INDEX })
-TransactionalOutboxMongoSchema.index(
+TransactionalOutboxSchema.index({ claimToken: 1 }, { name: TransactionalOutboxUtils.CLAIM_TOKEN_INDEX })
+TransactionalOutboxSchema.index(
   { status: 1, attempts: 1, leaseUntil: 1 },
   { name: TransactionalOutboxUtils.SWEEPABLE_INDEX }
 )
-TransactionalOutboxMongoSchema.index(
+TransactionalOutboxSchema.index(
   { aggregateType: 1, aggregateId: 1, createdAt: 1 },
   { name: TransactionalOutboxUtils.AGGREGATE_INDEX }
 )
-TransactionalOutboxMongoSchema.plugin(paginate)
+TransactionalOutboxSchema.plugin(paginate)
 
-export { TransactionalOutboxMongoSchema }
-
-export type TransactionalOutboxMongoModel = Document & TransactionalOutboxMongo & TransactionalOutboxEntity
+export type TransactionalOutboxMongoModel = Document & TransactionalOutboxMongoSchema & TransactionalOutboxEntity
 export type TransactionalOutboxMongoModelRepository = MongoRepositoryModelSessionType<
   PaginateModel<TransactionalOutboxMongoModel>
 >

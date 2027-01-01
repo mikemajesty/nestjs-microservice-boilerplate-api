@@ -8,7 +8,7 @@ import type { ClientSession } from 'mongoose'
 
 import { CreateIdempotencyIndexes } from '@/infra/database/mongo/migrations/20261205044500000_createIdempotencyIndexes'
 import type { IdempotencyMongoModelRepository } from '@/infra/database/mongo/schemas/idempotency'
-import { IdempotencyMongo } from '@/infra/database/mongo/schemas/idempotency'
+import { IdempotencyMongoSchema } from '@/infra/database/mongo/schemas/idempotency'
 import { ApiInternalServerException } from '@/utils/exception'
 import { Schema } from '@/utils/schema'
 import { MockUtils, RetryPolicyTestUtils, TestUtils } from '@/utils/test'
@@ -82,9 +82,9 @@ describe(IdempotencyMongoService.name, () => {
 
     await new CreateIdempotencyIndexes().up(database)
 
-    idempotencyRepository = new IdempotencyMongo().repository(mongo.getConnection())
+    idempotencyRepository = new IdempotencyMongoSchema().repository(mongo.getConnection())
 
-    const repository = mongo.getDomainRepository(IdempotencyMongo, IdempotencyEntity, IdempotencyMongoRepository)
+    const repository = mongo.getDomainRepository(IdempotencyMongoSchema, IdempotencyEntity, IdempotencyMongoRepository)
 
     const idempotencyService = new IdempotencyMongoService({
       repository,

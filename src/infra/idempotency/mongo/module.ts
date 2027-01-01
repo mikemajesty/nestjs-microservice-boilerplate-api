@@ -8,7 +8,7 @@ import type { ClientSession, Connection } from 'mongoose'
 
 import { MongoDatabasePrimaryModule } from '@/infra/database/mongo'
 import type { IdempotencyMongoModelRepository } from '@/infra/database/mongo/schemas/idempotency'
-import { IdempotencyMongo } from '@/infra/database/mongo/schemas/idempotency'
+import { IdempotencyMongoSchema } from '@/infra/database/mongo/schemas/idempotency'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 
 import { IIdempotencyAdapter, IIdempotencyTransactionalAdapter } from '../adapter'
@@ -16,13 +16,13 @@ import { IIdempotencyRepository, IIdempotencyTransactionRepository } from '../re
 import { IdempotencyMongoRepository } from './repository'
 import { IdempotencyMongoService } from './service'
 
-const schema = new IdempotencyMongo()
+const schema = new IdempotencyMongoSchema()
 
 @Module({
   imports: [LoggerModule, MongoDatabasePrimaryModule],
   providers: [
     {
-      provide: IdempotencyMongo,
+      provide: IdempotencyMongoSchema,
       useFactory: (connection: Connection) => {
         const model: IdempotencyMongoModelRepository = schema.repository(connection)
 
@@ -34,11 +34,11 @@ const schema = new IdempotencyMongo()
     },
     {
       provide: IIdempotencyRepository,
-      useExisting: IdempotencyMongo
+      useExisting: IdempotencyMongoSchema
     },
     {
       provide: IIdempotencyTransactionRepository<ClientSession>,
-      useExisting: IdempotencyMongo
+      useExisting: IdempotencyMongoSchema
     },
     {
       provide: IIdempotencyAdapter,
