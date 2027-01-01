@@ -7,11 +7,13 @@ Controllers are the **HTTP entry point** of the application. Unlike the Core lay
 The Modules layer is where **framework productivity** meets **clean architecture**:
 
 ```
-Core Layer    → Pure TypeScript, no frameworks, business logic
+Core Layer    → Business logic; may use project dependencies, normally no Nest wiring
 Modules Layer → NestJS, decorators, HTTP concerns, framework features
 ```
 
-This is **intentional**. Controllers handle HTTP-specific concerns:
+This is **intentional**: HTTP entry-point and NestJS wiring belong here, but
+Core is not required to avoid imports from `infra/`, `utils/`, or other project
+areas. Controllers handle HTTP-specific concerns:
 - Route definitions
 - HTTP methods and status codes
 - Request parsing

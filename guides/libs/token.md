@@ -170,7 +170,7 @@ import { TokenLibModule, ITokenAdapter } from '@/libs/token'
   providers: [
     {
       provide: MyUsecase,
-      useFactory: (token: ITokenAdapter) => new MyUsecase(token),
+      useFactory: (token: ITokenAdapter) => new MyUsecase({ token }),
       inject: [ITokenAdapter]
     }
   ]

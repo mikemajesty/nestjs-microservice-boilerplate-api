@@ -1,18 +1,26 @@
 # Module
 
-The Module is where **everything comes together** — the NestJS wiring that connects Core abstractions to their implementations. This is where **Dependency Injection magic happens**.
+The Module is where NestJS providers are composed and wired. Some contracts
+are defined in `core/`, others are shared from `infra/`, and module-scoped
+contracts may live in `modules/`; the dependency's owner determines its
+location, not a universal rule that all contracts belong in Core.
 
 ## Where Abstraction Meets Implementation
 
-Remember the Core layer defines **abstractions** (interfaces)? The Module is where we provide **concrete implementations**:
+The Module binds dependencies needed by a feature. That can mean binding a
+Core contract to a repository, binding a module-scoped controller adapter to a
+Core use case, or importing an infrastructure module that provides its own
+contract:
 
 ```
-Core (abstraction)           →  Module (implementation)
-─────────────────────────────────────────────────────────
-ICatRepository               →  CatRepository
-ICatCreateAdapter            →  CatCreateUsecase
-ICatUpdateAdapter            →  CatUpdateUsecase
+ICatRepository (core)          →  CatRepository (modules)
+ICatCreateAdapter (modules)    →  CatCreateUsecase (core)
+IHttpAdapter (infra)           →  HttpResilienceService (infra)
 ```
+
+Core may also import and use contracts from `infra/` or `utils/` directly
+when useful. Do not relocate a contract only to make this diagram appear to
+follow an inward-only dependency rule.
 
 ---
 
@@ -61,27 +69,28 @@ Each use case is bound to its **Adapter interface**:
 ```typescript
 {
   provide: ICatCreateAdapter,
-  useFactory: (repository: ICatRepository) => new CatCreateUsecase(repository),
+  useFactory: (repository: ICatRepository) => new CatCreateUsecase({ repository }),
   inject: [ICatRepository]
 },
 {
   provide: ICatUpdateAdapter,
-  useFactory: (logger: ILoggerAdapter, repository: ICatRepository) => new CatUpdateUsecase(repository, logger),
+  useFactory: (logger: ILoggerAdapter, repository: ICatRepository) =>
+    new CatUpdateUsecase({ repository, logger }),
   inject: [ILoggerAdapter, ICatRepository]
 },
 {
   provide: ICatGetByIdAdapter,
-  useFactory: (repository: ICatRepository) => new CatGetByIdUsecase(repository),
+  useFactory: (repository: ICatRepository) => new CatGetByIdUsecase({ repository }),
   inject: [ICatRepository]
 },
 {
   provide: ICatListAdapter,
-  useFactory: (repository: ICatRepository) => new CatListUsecase(repository),
+  useFactory: (repository: ICatRepository) => new CatListUsecase({ repository }),
   inject: [ICatRepository]
 },
 {
   provide: ICatDeleteAdapter,
-  useFactory: (repository: ICatRepository) => new CatDeleteUsecase(repository),
+  useFactory: (repository: ICatRepository) => new CatDeleteUsecase({ repository }),
   inject: [ICatRepository]
 }
 ```
@@ -136,18 +145,20 @@ The repository binding differs based on the database adapter.
 For PostgreSQL, use the standard `TypeOrmModule.forFeature()`:
 
 ```typescript
+const schema = new UserSchema()
+
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserSchema]),  // Standard TypeORM integration
+    TypeOrmModule.forFeature([UserSchema], schema.connectionName),  // Standard TypeORM integration
     // ...
   ],
   providers: [
     {
       provide: IUserRepository,
       useFactory: (repository: UserPostgresModel) => {
-        return new UserRepository(repository)
+        return new UserRepository({ repository })
       },
-      inject: [new UserSchema().repository()]
+      inject: [schema.repository()]
     },
     // ...
   ]
@@ -177,7 +188,7 @@ MongooseModule.forFeature([{ name: Cat.name, schema: CatSchema }])
     // Attach connection for transaction support
     repository.connection = connection
 
-    return new CatRepository(repository)
+    return new CatRepository({ repository })
   },
   inject: [getConnectionToken(ConnectionName.CATS)]
 }
@@ -235,7 +246,7 @@ export abstract class IHealthCacheAdapter {
     {
       provide: IHealthCacheAdapter,
       useFactory: (logger: ILoggerAdapter): IHealthCacheAdapter => {
-        const cache = new CacheMemoryService(logger)
+        const cache = new CacheMemoryService({ logger, client: new NodeCache() })
         cache.connect()
         return cache
       },
@@ -307,33 +318,34 @@ import { CatRepository } from './repository'
 
         repository.connection = connection
 
-        return new CatRepository(repository)
+        return new CatRepository({ repository })
       },
       inject: [getConnectionToken(ConnectionName.CATS)]
     },
     {
       provide: ICatCreateAdapter,
-      useFactory: (repository: ICatRepository) => new CatCreateUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatCreateUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatUpdateAdapter,
-      useFactory: (logger: ILoggerAdapter, repository: ICatRepository) => new CatUpdateUsecase(repository, logger),
+      useFactory: (logger: ILoggerAdapter, repository: ICatRepository) =>
+        new CatUpdateUsecase({ repository, logger }),
       inject: [ILoggerAdapter, ICatRepository]
     },
     {
       provide: ICatGetByIdAdapter,
-      useFactory: (repository: ICatRepository) => new CatGetByIdUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatGetByIdUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatListAdapter,
-      useFactory: (repository: ICatRepository) => new CatListUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatListUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
       provide: ICatDeleteAdapter,
-      useFactory: (repository: ICatRepository) => new CatDeleteUsecase(repository),
+      useFactory: (repository: ICatRepository) => new CatDeleteUsecase({ repository }),
       inject: [ICatRepository]
     }
   ],
@@ -366,32 +378,44 @@ import { UserEntity } from '@/core/user/entity/user'
 import { UserCreateUsecase } from '@/core/user/use-cases/user-create'
 import { UserSchema } from '@/infra/database/postgres/schemas/user'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
+import { IRoleRepository } from '@/core/role/repository/role'
+import { IInProcessEventEmitterAdapter, InProcessEventEmitterLibModule } from '@/libs/event-emitter'
+import { RoleModule } from '@/modules/role/module'
 import { AuthenticationMiddleware } from '@/middlewares/middlewares'
 
 import { IUserCreateAdapter } from './adapter'
 import { UserController } from './controller'
 import { UserRepository } from './repository'
 
+const schema = new UserSchema()
+
 @Module({
   imports: [
     LoggerModule,
-    TypeOrmModule.forFeature([UserSchema]) // Standard TypeORM
+    InProcessEventEmitterLibModule,
+    RoleModule,
+    TypeOrmModule.forFeature([UserSchema], schema.connectionName) // Standard TypeORM
   ],
   controllers: [UserController],
   providers: [
     {
       provide: IUserRepository,
       useFactory: (repository: UserPostgresModel) => {
-        return new UserRepository(repository)
+        return new UserRepository({ repository })
       },
-      inject: [new UserSchema().repository()]
+      inject: [schema.repository()]
     },
     {
       provide: IUserCreateAdapter,
-      useFactory: (userRepository: IUserRepository, loggerService: ILoggerAdapter) => {
-        return new UserCreateUsecase(userRepository, loggerService)
+      useFactory: (
+        userRepository: IUserRepository,
+        logger: ILoggerAdapter,
+        event: IInProcessEventEmitterAdapter,
+        roleRepository: IRoleRepository
+      ) => {
+        return new UserCreateUsecase({ repository: userRepository, logger, event, roleRepository })
       },
-      inject: [IUserRepository, ILoggerAdapter]
+      inject: [IUserRepository, ILoggerAdapter, IInProcessEventEmitterAdapter, IRoleRepository]
     }
     // ... other use cases
   ],

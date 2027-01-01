@@ -29,9 +29,13 @@ export type ParametersType = {
 }
 
 export type ApiObservabilityError = {
+  /** OpenTelemetry trace ID shared by spans in the distributed trace. */
   traceId: string
+  /** Application-level ID used to correlate one operation across components. */
   correlationId: string
+  /** OpenTelemetry ID for the specific span handling this operation. */
   spanId: string
+  /** ID for this individual HTTP request. */
   requestId: string
 }
 

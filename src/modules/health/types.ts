@@ -137,6 +137,15 @@ export type PostgresConnectionOutput = {
   current: number
 }
 
+/** Local pg.Pool snapshot for this application process; these counts are not server-wide. */
+export type PostgresPoolOutput = {
+  total: number
+  idle: number
+  inUse: number
+  waiting: number
+  max: number
+}
+
 export type MongoCacheMemoryOutput = {
   used: ByteSizeFormatted | null
   limit: ByteSizeFormatted | null
@@ -193,6 +202,7 @@ export type MetricsOutput = {
   }
   postgres: {
     connection: PostgresConnectionOutput | null
+    pool: PostgresPoolOutput | null
     databaseSizeBytes: string | null
   }
   redis: RedisInfoOutput | null

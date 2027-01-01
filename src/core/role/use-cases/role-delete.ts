@@ -3,7 +3,7 @@
  */
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema } from '@/utils/schema'
@@ -19,6 +19,7 @@ export type RoleDeleteUsecaseArgs = {
   readonly cacheAside: ICacheAsideAdapter
 }
 
+@WithErrorOperation()
 export class RoleDeleteUsecase implements IUsecase {
   private readonly args: RoleDeleteUsecaseArgs
 

@@ -22,10 +22,14 @@ export class UserService {
       .select('-password')
   }
 
+  type CatRepositoryArgs = { readonly repository: CatMongoModelRepository }
+
   async updateUser(id: string, data: UpdateUserDTO) {
     // MongoDB-specific update syntax
     return this.userModel.updateOne({ _id: id }, { $set: data })
   }
+
+  type RoleRepositoryArgs = { readonly repository: Repository<Model> }
 }
 
 // 😫 What if you need to migrate to PostgreSQL?
@@ -85,23 +89,34 @@ export abstract class ICatRepository extends IRepository<CatEntity> {
   abstract paginate(input: CatListInput): Promise<CatListOutput>
 }
 
-// src/core/cat/use-cases/cat-list.ts - Use case uses ONLY the interface
+// src/core/cat/use-cases/cat-list.ts - Persistence goes through the domain repository contract
 export class CatListUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatListUsecaseArgs
+
+  constructor(args: CatListUsecaseArgs) {
+    this.args = args
+  }
 
   execute(input: CatListInput): Promise<CatListOutput> {
-    return this.catRepository.paginate(input) // Database-agnostic!
+    return this.args.repository.paginate(input) // Database-agnostic!
   }
 }
 
 // src/core/cat/use-cases/cat-get-by-id.ts
 export class CatGetByIdUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatGetByIdUsecaseArgs
+
+  constructor(args: CatGetByIdUsecaseArgs) {
+    this.args = args
+  }
 
   execute(id: string): Promise<CatEntity | null> {
-    return this.catRepository.findById(id) // Inherited from IRepository
+    return this.args.repository.findById(id) // Inherited from IRepository
   }
 }
+
+type CatListUsecaseArgs = { readonly repository: ICatRepository }
+type CatGetByIdUsecaseArgs = { readonly repository: ICatRepository }
 ```
 
 The use cases **never know** which database is being used. They only depend on the abstract `ICatRepository`, which could be backed by MongoDB, PostgreSQL, or any other database.
@@ -159,8 +174,8 @@ export abstract class ICatRepository extends IRepository<CatEntity> {
 // src/modules/cat/repository.ts
 @Injectable()
 export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> implements ICatRepository {
-  constructor(@InjectModel(Cat.name) readonly entity: CatMongoModelRepository) {
-    super(entity, CatEntity)
+  constructor(args: CatRepositoryArgs) {
+    super({ repository: args.repository, entity: CatEntity })
   }
 
   @TransformSort<CatEntity>({ name: 'createdAt' }, { name: 'breed' })
@@ -184,7 +199,7 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
     const repository: CatMongoModelRepository =
       connection.model<CatMongoModel, Model>(Cat.name, CatSchema as Schema)
     repository.connection = connection
-    return new CatRepository(repository)
+    return new CatRepository({ repository })
   },
   inject: [getConnectionToken(ConnectionName.CATS)]
 }
@@ -196,8 +211,8 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
 // src/modules/role/repository.ts
 @Injectable()
 export class RoleRepository extends PostgresRepository<Model, RoleEntity> implements IRoleRepository {
-  constructor(readonly repository: Repository<Model>) {
-    super({ repository, entity: RoleEntity })
+  constructor(args: RoleRepositoryArgs) {
+    super({ repository: args.repository, entity: RoleEntity })
   }
 
   @TransformTypeormSearch<RoleEntity>([{ name: 'name', type: SearchTypeEnum.like }])
@@ -213,7 +228,7 @@ export class RoleRepository extends PostgresRepository<Model, RoleEntity> implem
 {
   provide: IRoleRepository,
   useFactory: (repository: RolePostgresModelRepository) => {
-    return new RoleRepository(repository)
+    return new RoleRepository({ repository })
   },
   inject: [new RoleSchema().repository()]
 }
@@ -224,12 +239,18 @@ export class RoleRepository extends PostgresRepository<Model, RoleEntity> implem
 ```typescript
 // src/core/cat/use-cases/cat-list.ts
 export class CatListUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatListUsecaseArgs
+
+  constructor(args: CatListUsecaseArgs) {
+    this.args = args
+  }
 
   execute(input: CatListInput): Promise<CatListOutput> {
-    return this.catRepository.paginate(input) // Works with Mongo or Postgres!
+    return this.args.repository.paginate(input) // Works with Mongo or Postgres!
   }
 }
+
+type CatListUsecaseArgs = { readonly repository: ICatRepository }
 ```
 
 **To switch databases:** Only change the module's repository implementation. Use cases, controllers, and all business logic remain untouched! 🎉

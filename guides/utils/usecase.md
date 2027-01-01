@@ -6,7 +6,7 @@ Simple contract that ensures consistency across all business logic operations th
 
 The `IUsecase` interface serves as the foundation for all business operations in the application, enforcing a consistent pattern for executing domain logic while maintaining architectural boundaries.
 
-## Clean Architecture Compliance
+## Use Case Responsibilities and Wiring
 
 ### Core Layer Usage
 
@@ -17,15 +17,17 @@ All use cases in the **core layer** implement `IUsecase` directly:
 export class UserCreateUsecase implements IUsecase {
   @ValidateSchema(UserCreateSchema)
   async execute(input: UserCreateInput, tracing: ApiTrancingInput): Promise<UserCreateOutput> {
-    // Pure business logic - no external dependencies
-    // Only uses repository interfaces, not implementations
+    // Use project dependencies from the use case's args as needed.
+    // Their contracts may live in core/, infra/, utils/, or another project area.
   }
 }
 ```
 
 ### Application Layer Separation
 
-The **application layer** (modules) cannot access core use cases directly. Instead, it uses adapter interfaces that also implement `IUsecase`:
+HTTP controllers normally consume module-level adapter contracts rather than
+injecting core use cases directly. The module itself imports the core use case
+to bind it to that contract; this is the composition point:
 
 ```typescript
 // src/modules/user/adapter.ts - Adapter also implements IUsecase
@@ -59,10 +61,10 @@ export class UserModule {}
 
 This separation ensures:
 
-- **Core remains pure**: Business logic has no knowledge of infrastructure
-- **Dependency inversion**: Application depends on abstractions, not concrete implementations
+- **Clear responsibilities**: Core owns use-case behavior; modules own NestJS wiring
+- **Useful abstractions**: Use contracts where they help decouple providers or clarify a boundary
 - **Testability**: Core logic can be tested independently
-- **Maintainability**: Changes in one layer don't affect others
+- **Maintainability**: Explicit dependencies make changes and provider choices visible
 
 ## How to Use
 
@@ -72,10 +74,11 @@ This separation ensures:
 
 ```typescript
 export class ProductCreateUsecase implements IUsecase {
-  constructor(
-    private readonly productRepository: IProductRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: ProductCreateUsecaseArgs
+
+  constructor(args: ProductCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(ProductCreateSchema)
   async execute(input: ProductCreateInput, { tracing }: ApiTrancingInput): Promise<ProductCreateOutput> {
@@ -84,6 +87,11 @@ export class ProductCreateUsecase implements IUsecase {
     // 3. Persist through repository interface
     // 4. Log events
     // 5. Return result
+  }
+
+  type ProductCreateUsecaseArgs = {
+    readonly repository: IProductRepository
+    readonly logger: ILoggerAdapter
   }
 }
 ```
@@ -164,11 +172,15 @@ providers: [{ provide: IUserCreateAdapter, useClass: MockUserCreateUsecase }]
 
 - **Core**: Contains business logic, implements `IUsecase` directly
 - **Application**: Uses adapters that implement `IUsecase` for contracts
-- **Infrastructure**: Provides implementations for core interfaces
+- **Infrastructure**: Owns shared provider contracts and implementations where appropriate
 
 ### Framework Independence
 
-Since core use cases only depend on the simple `IUsecase` interface, they remain framework-agnostic and can be easily ported or tested outside the NestJS context.
+`IUsecase` standardizes the execution shape; it is not the use case's only
+dependency. Core use cases may import project contracts and utilities,
+including contracts from `infra/`. Keeping NestJS provider wiring out of a
+use case makes it easier to test without Nest, without requiring the use case
+to have zero project dependencies.
 
 ### Scalability
 

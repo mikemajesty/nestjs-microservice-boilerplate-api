@@ -8,6 +8,7 @@ import type { FastifyRequest } from 'fastify'
 import type { IncomingMessage } from 'http'
 import { ClientRequest } from 'http'
 
+import type { RoleEnum } from '@/core/role/entity/role'
 import type { UserEntity } from '@/core/user/entity/user'
 
 import type { PickProperties } from '../types'
@@ -23,7 +24,7 @@ export type TracingType = {
   finish: () => void
 }
 
-export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'> & { sid: string }
+export type UserRequest = PickProperties<UserEntity, 'email' | 'name' | 'id'> & { sid: string; roles: RoleEnum[] }
 
 export interface ApiRequest {
   readonly body: unknown
@@ -73,20 +74,15 @@ export const generalizePath = (path: string): string => {
 }
 
 /**
- * Canonical key used everywhere a traceid is read/written: HTTP headers, span attributes,
- * logger metadata and exception fields. Centralized here so the name never drifts between
- * call sites (HTTP header names are normalized to lowercase by Node/Fastify, so this must
- * stay lowercase — see guides/utils/request.md).
+ * HTTP header names for request identity and the OpenTelemetry trace identifier.
+ * Keep them lowercase because Node and Fastify normalize incoming header names.
  */
 export const REQUEST_ID_HEADER = 'x-request-id'
 export const CORRELATION_ID_HEADER = 'x-correlation-id'
 export const TRACE_ID_HEADER = 'x-trace-id'
 
 /**
- * Shared shape for any type that carries a traceid field. Centralizes the computed-key
- * declaration (`[CORRELATION_ID_HEADER]`) in one place — consumers compose it via intersection
- * (`& CorrelationIdField`) instead of repeating `[CORRELATION_ID_HEADER]: string` inline. Use
- * `Partial<CorrelationIdField>` when the field is optional.
+ * Shared shape for objects that carry the `x-correlation-id` header.
  */
 export type CorrelationIdField = {
   [CORRELATION_ID_HEADER]: string
@@ -119,9 +115,10 @@ export const writeHeader = (
 }
 
 /**
- * Ensures the request has `x-correlation-id` and `x-request-id` headers,
- * generating UUIDs when they are missing. Also synchronizes `request.id`
- * with `x-request-id`.
+ * Ensures the HTTP request has correlation and request IDs, generating UUIDv4
+ * values only when those headers are absent. It does not create OpenTelemetry
+ * trace or span IDs; those come from the instrumented request's span context.
+ * Also synchronizes `request.id` with `x-request-id`.
  */
 export const ensureTraceFields = (request: ApiNodeRequest): { correlationId: string; requestId: string } => {
   const correlationId = readHeader(request, CORRELATION_ID_HEADER) ?? UUIDUtils.v4()

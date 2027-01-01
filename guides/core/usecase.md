@@ -38,9 +38,11 @@ These aren't just technical constraints — they're domain knowledge. They belon
 When testing a use case, the **first test is always input validation**:
 
 ```typescript
+import { MockUtils, TestUtils } from '@/utils/test'
+
 test('when no input is specified, should expect an error', async () => {
   await TestUtils.expectZodError(
-    () => usecase.execute({} as CatCreateInput, TestUtils.getMockTracing()),
+    () => usecase.execute({} as CatCreateInput, MockUtils.Tracing()),
     (issues) => {
       expect(issues).toEqual([...])
     }
@@ -152,9 +154,12 @@ cat-list.ts       → CatListUsecase
 
 ## Architecture Role
 
+The diagram shows runtime collaboration. It does not impose a source-import
+direction; Core may import project contracts such as those in `infra/`.
+
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                        CLEAN ARCHITECTURE                           │
+│                    USE CASE RUNTIME COLLABORATION                   │
 ├─────────────────────────────────────────────────────────────────────┤
 │                                                                     │
 │   ┌─────────────────────────────────────────────────────────────┐  │
@@ -227,8 +232,11 @@ export const CatCreateSchema = CatEntitySchema.pick({
 
 // 4️⃣ Use Case class
 export class CatCreateUsecase implements IUsecase {
-  // 5️⃣ Dependencies via constructor
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatCreateUsecaseArgs
+
+  constructor(args: CatCreateUsecaseArgs) {
+    this.args = args
+  }
 
   // 6️⃣ Single method with validation decorator
   @ValidateSchema(CatCreateSchema)
@@ -236,12 +244,16 @@ export class CatCreateUsecase implements IUsecase {
     // 7️⃣ Business logic
     const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
 
-    const created = await this.catRepository.create(entity.toData())
+    const created = await this.args.repository.create(entity.toData())
 
     tracing.addEvent('cat-created', `cat created by: ${user.email}`)
 
     return created
   }
+}
+
+export type CatCreateUsecaseArgs = {
+  readonly repository: ICatRepository
 }
 
 // 8️⃣ Types at the bottom - exported first, private after
@@ -288,10 +300,16 @@ See [Request Utils](../utils/request.md).
 
 ### `ICatRepository`
 
-Injected via constructor — the abstract interface from `core/`:
+Passed in the use case's named args object — the abstract interface from `core/`:
 
 ```typescript
-constructor(private readonly catRepository: ICatRepository) {}
+export type CatCreateUsecaseArgs = {
+  readonly repository: ICatRepository
+}
+
+constructor(args: CatCreateUsecaseArgs) {
+  this.args = args
+}
 ```
 
 See [Repository (Core)](./repository.md).
@@ -446,14 +464,22 @@ The Entity **never** has `_id` property — it only knows `id`. This keeps the d
 
 ```typescript
 export class CatCreateUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatCreateUsecaseArgs
+
+  constructor(args: CatCreateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatCreateSchema)
   async execute(input: CatCreateInput, { tracing, user }: ApiTrancingInput): Promise<CatCreateOutput> {
     const entity = new CatEntity({ id: UUIDUtils.v4(), ...input })
-    const created = await this.catRepository.create(entity.toData())
+    const created = await this.args.repository.create(entity.toData())
     tracing.addEvent('cat-created', `cat created by: ${user.email}`)
     return created
+  }
+
+  export type CatCreateUsecaseArgs = {
+    readonly repository: ICatRepository
   }
 }
 ```
@@ -464,13 +490,21 @@ export class CatCreateUsecase implements IUsecase {
 
 ```typescript
 export class CatGetByIdUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatGetByIdUsecaseArgs
+
+  constructor(args: CatGetByIdUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatGetByIdSchema)
   async execute({ id }: CatGetByIdInput): Promise<CatGetByIdOutput> {
-    const cat = await this.catRepository.findById(id)
+    const cat = await this.args.repository.findById(id)
     if (!cat) throw new ApiNotFoundException()
     return new CatEntity(cat).toData()
+  }
+
+  export type CatGetByIdUsecaseArgs = {
+    readonly repository: ICatRepository
   }
 }
 ```
@@ -479,26 +513,32 @@ export class CatGetByIdUsecase implements IUsecase {
 
 ```typescript
 export class CatUpdateUsecase implements IUsecase {
-  constructor(
-    private readonly catRepository: ICatRepository,
-    private readonly loggerService: ILoggerAdapter
-  ) {}
+  private readonly args: CatUpdateUsecaseArgs
+
+  constructor(args: CatUpdateUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatUpdateSchema)
   async execute(input: CatUpdateInput, { tracing, user }: ApiTrancingInput): Promise<CatUpdateOutput> {
-    const cat = await this.catRepository.findById(input.id)
+    const cat = await this.args.repository.findById(input.id)
     if (!cat) throw new ApiNotFoundException()
 
     const entity = new CatEntity(cat)
     entity.merge(input)
 
-    await this.catRepository.updateOne({ id: entity.id }, entity.toData())
-    this.loggerService.info({ message: 'cat updated.', metadata: { cat: input } })
+    await this.args.repository.updateOne({ id: entity.id }, entity.toData())
+    this.args.logger.info({ message: 'cat updated.', metadata: { cat: input } })
 
-    const updated = await this.catRepository.findById(entity.id)
+    const updated = await this.args.repository.findById(entity.id)
     tracing.addEvent('cat-updated', `cat updated by: ${user.email}`)
 
     return new CatEntity(updated as CatEntity).toData()
+  }
+
+  export type CatUpdateUsecaseArgs = {
+    readonly repository: ICatRepository
+    readonly logger: ILoggerAdapter
   }
 }
 ```
@@ -507,20 +547,28 @@ export class CatUpdateUsecase implements IUsecase {
 
 ```typescript
 export class CatDeleteUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatDeleteUsecaseArgs
+
+  constructor(args: CatDeleteUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatDeleteSchema)
   async execute({ id }: CatDeleteInput, { tracing, user }: ApiTrancingInput): Promise<CatDeleteOutput> {
-    const cat = await this.catRepository.findById(id)
+    const cat = await this.args.repository.findById(id)
     if (!cat) throw new ApiNotFoundException()
 
     const entity = new CatEntity(cat)
     entity.deactivate() // Sets deletedAt
 
-    await this.catRepository.updateOne({ id: entity.id }, entity.toData())
+    await this.args.repository.updateOne({ id: entity.id }, entity.toData())
     tracing.addEvent('cat-deleted', `cat deleted by: ${user.email}`)
 
     return entity.toData()
+  }
+
+  export type CatDeleteUsecaseArgs = {
+    readonly repository: ICatRepository
   }
 }
 ```
@@ -529,12 +577,20 @@ export class CatDeleteUsecase implements IUsecase {
 
 ```typescript
 export class CatListUsecase implements IUsecase {
-  constructor(private readonly catRepository: ICatRepository) {}
+  private readonly args: CatListUsecaseArgs
+
+  constructor(args: CatListUsecaseArgs) {
+    this.args = args
+  }
 
   @ValidateSchema(CatListSchema)
   async execute(input: CatListInput): Promise<CatListOutput> {
-    return await this.catRepository.paginate(input)
+    return await this.args.repository.paginate(input)
   }
+}
+
+export type CatListUsecaseArgs = {
+  readonly repository: ICatRepository
 }
 ```
 
@@ -542,7 +598,10 @@ export class CatListUsecase implements IUsecase {
 
 ## Connecting Use Case to the Application
 
-Use cases live in `core/` — they're **pure business logic** with no framework awareness. To expose them to the HTTP layer, we need two things in `modules/`:
+Use cases live in `core/` and own the operation's business behavior. They are
+usually plain TypeScript classes without Nest provider wiring, but may depend
+on project contracts and utilities, including items from `infra/`. To expose
+them to the HTTP layer, we use two things in `modules/`:
 
 ### 1. Adapter — The Contract
 
@@ -565,7 +624,7 @@ The **Module** binds the abstract Adapter to the concrete Use Case:
 // modules/cat/module.ts
 {
   provide: ICatCreateAdapter,
-  useFactory: (repository: ICatRepository) => new CatCreateUsecase(repository),
+  useFactory: (repository: ICatRepository) => new CatCreateUsecase({ repository }),
   inject: [ICatRepository]
 }
 ```
@@ -596,7 +655,7 @@ See [Controller](../modules/controller.md) for details.
 - [ValidateSchema](../decorators/validate-schema.md) — Input validation decorator
 - [Entity](./entity.md) — Domain entity
 - [Repository](./repository.md) — Data access abstraction
-- [Validator](../utils/validator.md) — Zod/Schema
+- [Schema](../utils/schema.md) — shared Zod schemas and inferred types
 - [Request](../utils/request.md) — ApiTrancingInput
 - [Adapter](../modules/adapter.md) — Use case contract for DI
 - [Module](../modules/module.md) — Where use case meets adapter

@@ -44,7 +44,7 @@ export class ResetPasswordPostgresSchema extends BaseEntity implements IPostgres
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(ResetPasswordPostgresSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(ResetPasswordPostgresSchema, this.connectionName)
   }
 
   connectionName = PostgresConnectionName.PRIMARY

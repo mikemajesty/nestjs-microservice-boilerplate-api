@@ -4,6 +4,7 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 
+import { RoleEnum } from '@/core/role/entity/role'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IUserRepository } from '@/core/user/repository/user'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
@@ -16,18 +17,24 @@ import { PickProperties } from '@/utils/types'
 
 import { FastifyRequest, finishTracingWithError } from './utils'
 
+export type AuthorizationGuardArgs = {
+  readonly reflector: Reflector
+  readonly userRepository: IUserRepository
+  readonly cacheAside: ICacheAsideAdapter
+  readonly roleRepository: IRoleRepository
+}
+
 @Injectable()
 @WithErrorOperation()
 export class AuthorizationGuard implements CanActivate {
-  constructor(
-    private readonly reflector: Reflector,
-    private readonly userRepository: IUserRepository,
-    private readonly cacheAside: ICacheAsideAdapter,
-    private readonly roleRepository: IRoleRepository
-  ) {}
+  private readonly args: AuthorizationGuardArgs
+
+  constructor(args: AuthorizationGuardArgs) {
+    this.args = args
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requiredPermission = this.reflector.getAllAndOverride<string>(PERMISSION_GUARD, [
+    const requiredPermission = this.args.reflector.getAllAndOverride<string>(PERMISSION_GUARD, [
       context.getHandler(),
       context.getClass()
     ])
@@ -62,7 +69,7 @@ export class AuthorizationGuard implements CanActivate {
     }
 
     if (!permissions.has(requiredPermission)) {
-      const permission = this.reflector.get(PERMISSION_GUARD, context.getHandler())
+      const permission = this.args.reflector.get(PERMISSION_GUARD, context.getHandler())
 
       this.reject({
         message: 'user does not have the required permission',
@@ -79,14 +86,26 @@ export class AuthorizationGuard implements CanActivate {
   }
 
   private async getPermissions(userId: string, request: FastifyRequest, operation: string): Promise<Set<string>> {
-    const user = await this.cacheAside.readThrough(
+    const user = await this.args.cacheAside.readThrough(
       Namespaces.userById(userId),
-      async () => {
-        const u = await this.userRepository.findOneWithRelation({ id: userId }, { roles: true })
+      async (): Promise<{
+        id: string
+        role: {
+          ids: string[]
+          names: string[]
+        }
+      } | null> => {
+        const u = await this.args.userRepository.findOneWithRelation({ id: userId }, { roles: true })
 
         if (!u) return null
 
-        return { id: u.id, roleIds: u.roles.map((r) => r.id) }
+        return {
+          id: u.id,
+          role: {
+            ids: u.roles.map((r) => r.id),
+            names: u.roles.map((r) => r.name)
+          }
+        }
       },
       { ttlSeconds: 300, nullTtlSeconds: 30 }
     )
@@ -100,13 +119,13 @@ export class AuthorizationGuard implements CanActivate {
       })
     }
 
-    const roleKeys = user.roleIds.map((id) => Namespaces.roleById(id))
+    const roleKeys = user.role.ids.map((id) => Namespaces.roleById(id))
 
-    const permissions = await this.cacheAside.readThroughMany(
+    const permissions = await this.args.cacheAside.readThroughMany(
       roleKeys,
       async (missingKeys) => {
         const ids = missingKeys.map((k) => k.replace(NamespacesKeys.roleById, ''))
-        const found = await this.roleRepository.findIn({ id: ids })
+        const found = await this.args.roleRepository.findIn({ id: ids })
 
         return new Map(
           found.map((r) => [
@@ -127,6 +146,8 @@ export class AuthorizationGuard implements CanActivate {
         mapPermissions.add(permission)
       }
     }
+
+    request.user.roles = user.role.names as RoleEnum[]
 
     return mapPermissions
   }

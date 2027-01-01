@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { RoleEntitySchema, RoleNotFoundException } from '@/core/role/entity/role'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 
@@ -17,6 +17,7 @@ export type RoleGetByIdUsecaseArgs = {
   readonly repository: IRoleRepository
 }
 
+@WithErrorOperation()
 export class RoleGetByIdUsecase implements IUsecase {
   private readonly args: RoleGetByIdUsecaseArgs
 

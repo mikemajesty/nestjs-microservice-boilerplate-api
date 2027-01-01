@@ -20,14 +20,19 @@ import { AuthorizationGuard } from './authorization.guard'
     {
       provide: APP_GUARD,
       useFactory: (token: ITokenAdapter, session: ISessionAdapter) => {
-        return new AuthenticationGuard(new Reflector(), token, session)
+        return new AuthenticationGuard({ reflector: new Reflector(), tokenService: token, session })
       },
       inject: [ITokenAdapter, ISessionAdapter]
     },
     {
       provide: APP_GUARD,
       useFactory: (repository: IUserRepository, cacheAside: ICacheAsideAdapter, roleRepository: IRoleRepository) => {
-        return new AuthorizationGuard(new Reflector(), repository, cacheAside, roleRepository)
+        return new AuthorizationGuard({
+          reflector: new Reflector(),
+          userRepository: repository,
+          cacheAside,
+          roleRepository
+        })
       },
       inject: [IUserRepository, ICacheAsideAdapter, IRoleRepository]
     }

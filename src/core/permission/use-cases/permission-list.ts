@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { PermissionEntity } from '@/core/permission/entity/permission'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { PaginationInput, PaginationOutput, PaginationSchema } from '@/utils/pagination'
 import { Schema } from '@/utils/schema'
@@ -17,6 +17,7 @@ export type PermissionListUsecaseArgs = {
   readonly repository: IPermissionRepository
 }
 
+@WithErrorOperation()
 export class PermissionListUsecase implements IUsecase {
   private readonly args: PermissionListUsecaseArgs
 

@@ -1974,7 +1974,7 @@ describe(HttpResilienceService.name, () => {
   })
 
   describe('context propagation', () => {
-    test('when forwarding request context, should always propagate traceid and authorization only when requested', async () => {
+    test('when forwarding request context, should propagate correlation ID and authorization only when requested', async () => {
       const context = { correlationId: 'correlationId-123', authorization: 'Bearer token' }
 
       const deadline = new Deadline(Date.now() + 10_000)
@@ -2228,7 +2228,7 @@ describe(HttpResilienceService.name, () => {
         TestUtils.objectContaining<ParametersType>({
           url: `${server.url}/users/1`,
           method: 'DELETE',
-          operation: 'HttpBuilder'
+          operation: 'HttpBuilder.convertToApiException'
         })
       )
     })

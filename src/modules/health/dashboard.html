@@ -459,6 +459,10 @@
             <dd id="pg-active">—</dd>
             <dt>Free slots (server)</dt>
             <dd id="pg-free">—</dd>
+            <dt>Pool in use / max (this pod)</dt>
+            <dd id="pg-pool">—</dd>
+            <dt>Waiting for pool (this pod)</dt>
+            <dd id="pg-waiting">—</dd>
             <dt>Database size</dt>
             <dd id="pg-size">—</dd>
           </dl>
@@ -754,6 +758,9 @@
           setText($('pg-conn'), pc ? `${pc.current} open` : '—')
           setText($('pg-active'), pc?.active)
           setText($('pg-free'), pc?.available)
+          const pp = m.postgres?.pool
+          setText($('pg-pool'), pp ? `${pp.inUse} / ${pp.max}` : '—')
+          setText($('pg-waiting'), pp?.waiting)
           const bytes = Number(m.postgres?.databaseSizeBytes)
           setText($('pg-size'), Number.isFinite(bytes) && bytes > 0 ? fmtMb(bytes / 1024 / 1024) : '—')
 

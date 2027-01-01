@@ -410,7 +410,7 @@ describe(PostgresRepository.name, () => {
 
       const record = await getNativeRepository().findOneByOrFail({ id })
 
-      expect(record).toMatchObject({ fencingToken, value: 'saved' })
+      TestUtils.toMatchObject(record, { fencingToken, value: 'saved' })
     })
 
     test('when the stored fencing token is null, should accept and persist the new token', async () => {
@@ -423,7 +423,7 @@ describe(PostgresRepository.name, () => {
       })
 
       const record = await getNativeRepository().findOneByOrFail({ id })
-      expect(record).toMatchObject({ fencingToken, value: 'updated' })
+      TestUtils.toMatchObject(record, { fencingToken, value: 'updated' })
     })
 
     test('when an older writer resumes after a newer write, should reject the stale write', async () => {
@@ -572,8 +572,8 @@ describe(PostgresRepository.name, () => {
       )
       const updated = await getRepository().createOrUpdate({ id, value: 'updated' })
 
-      expect(created).toMatchObject({ id, created: true, updated: false })
-      expect(updated).toMatchObject({ id, created: false, updated: true })
+      TestUtils.toMatchObject(created, { id, created: true, updated: false })
+      TestUtils.toMatchObject(updated, { id, created: false, updated: true })
       await expect(getNativeRepository().findOneByOrFail({ id })).resolves.toMatchObject({
         value: 'updated'
       })
@@ -623,7 +623,7 @@ describe(PostgresRepository.name, () => {
         search: {}
       })
 
-      expect(page).toMatchObject({ page: 2, limit: 1, total: 3, totalPages: 3 })
+      TestUtils.toMatchObject(page, { page: 2, limit: 1, total: 3, totalPages: 3 })
       expect(page.docs).toHaveLength(1)
     })
 
@@ -639,8 +639,8 @@ describe(PostgresRepository.name, () => {
       const selected = await getRepository().findOneWithSelectFields({ id }, ['value'])
       const excluded = await getRepository().findOneWithExcludeFields({ id }, ['value'])
 
-      expect(selected).toMatchObject({ value: 'projected' })
-      expect(excluded).toMatchObject({ id })
+      TestUtils.toMatchObject(selected, { value: 'projected' })
+      TestUtils.toMatchObject(excluded, { id })
       expect(excluded?.value).toBeUndefined()
     })
 

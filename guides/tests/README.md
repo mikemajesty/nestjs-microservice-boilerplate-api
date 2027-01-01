@@ -7,7 +7,7 @@ Comprehensive testing tools that ensure **quality, reliability, and efficiency**
 ### Core Testing Tools
 
 - **[TestUtils](utils.md)** | [📄 Code](../../src/utils/test/utils.ts) - Typed mocks and validation assertions
-- **[MockUtils, MockInfraUtils and Schema.mock](mock.md)** | [📄 Code](../../src/utils/test/mock.ts) - Generated values, infrastructure test doubles and schema-based data
+- **[MockUtils and Schema.mock](mock.md)** | [📄 Code](../../src/utils/test/mock.ts) - Generated values, test doubles and schema-based data
 - **[Testcontainers](containers.md)** | [📄 Code](../../src/utils/test/e2e/containers.ts) - Real infrastructure testing with Docker containers
 - **[Database fixtures](fixtures.md)** | [📄 Code](../../src/utils/test/e2e/fixtures) - Persisted entities shared by end-to-end tests
 - **[Test Standards](standards.md)** - Canonical conventions for `core`, `modules`, infrastructure, utilities, and middleware

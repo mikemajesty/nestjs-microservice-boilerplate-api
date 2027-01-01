@@ -94,7 +94,9 @@ change/reset password → revokeAll()  → every device must log in again
 ## Testing
 
 - Unit tests mock `ISessionAdapter`.
-- E2E specs that mock `ITokenAdapter` also override `ISessionAdapter` with `TestEnd2EndUtils.sessionMock()`
-  and put `sid: TestEnd2EndUtils.SESSION_ID` in the mocked user.
+- `AuthTestContext` provides a fixture token user and a mocked
+  `ISessionAdapter` by default. E2E tests of real token/session flows should
+  exclude the relevant default overrides; see
+  [Authenticated E2E tests](../tests/auth.md).
 - [`__tests__/integration.spec.ts`](../../src/libs/session/__tests__/integration.spec.ts) runs the service
   against a real Redis (Testcontainers): TTL, concurrent rotation and `revokeAll`.

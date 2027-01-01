@@ -30,7 +30,7 @@ import type { BaseZodType, ZodExceptionIssue } from '../schema'
  *
  * The exception message contains the validation paths and messages
  * from all collected issues. The exception metadata includes the
- * target class name and the complete list of validation issues.
+ * target class and method as the operation, and the complete list of validation issues.
  *
  * At least one schema must be provided when applying this decorator.
  * Otherwise, an ApiBadRequestException is thrown immediately.
@@ -104,7 +104,7 @@ export function ValidateSchema(...schemas: BaseZodType[]) {
       if (errors.length > 0) {
         throw new ApiBadRequestException({
           message: messages.join(', '),
-          metadata: { operation: target.constructor.name, details: errors, code: 'VALIDATE_SCHEMA' }
+          metadata: { operation: `${target.constructor.name}.${propertyKey}`, details: errors, code: 'VALIDATE_SCHEMA' }
         })
       }
 

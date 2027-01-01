@@ -15,7 +15,7 @@ The Module then binds them together:
 
 ```typescript
 // module.ts
-{ provide: ICatRepository, useFactory: ... → new CatRepository(...) }
+{ provide: ICatRepository, useFactory: ... → new CatRepository({ repository }) }
 ```
 
 ---
@@ -66,8 +66,8 @@ import { FilterQuery } from '@/utils/mongoose'
 
 @Injectable()
 export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> implements ICatRepository {
-  constructor(readonly entity: CatMongoModelRepository) {
-    super(entity, CatEntity)
+  constructor(args: CatRepositoryArgs) {
+    super({ repository: args.repository, entity: CatEntity })
   }
 
   @TransformSort<CatEntity>({ name: 'createdAt' }, { name: 'breed' })
@@ -80,6 +80,10 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
     return this.applyPagination(input)
   }
 }
+
+export type CatRepositoryArgs = {
+  readonly repository: CatMongoModelRepository
+}
 ```
 
 **Key elements:**
@@ -87,7 +91,7 @@ export class CatRepository extends MongoRepository<CatMongoModel, CatEntity> imp
 - `extends MongoRepository<CatMongoModel, CatEntity>` — Generic Mongo operations with domain entity hydration
 - `implements ICatRepository` — Core abstraction contract
 - `CatMongoModelRepository` — Schema-exported alias for the paginated Mongoose model
-- Constructor receives the Mongoose model
+- Constructor receives an args object containing the Mongoose model
 
 ---
 
@@ -107,8 +111,8 @@ import { PaginationUtils } from '@/utils/pagination'
 
 @Injectable()
 export class UserRepository extends PostgresRepository<Model> implements IUserRepository {
-  constructor(readonly repository: Repository<Model>) {
-    super(repository)
+  constructor(args: UserRepositoryArgs) {
+    super({ repository: args.repository, entity: UserEntity })
   }
 
   @TransformTypeormSearch<UserEntity>([
@@ -129,6 +133,10 @@ export class UserRepository extends PostgresRepository<Model> implements IUserRe
     return { docs: docs as UserEntity[], limit: input.limit, page: input.page, total }
   }
 }
+
+export type UserRepositoryArgs = {
+  readonly repository: Repository<Model>
+}
 ```
 
 **Key elements:**
@@ -143,8 +151,8 @@ export class UserRepository extends PostgresRepository<Model> implements IUserRe
 
 | Database       | Constructor Parameter | Type                      |
 | -------------- | --------------------- | ------------------------- |
-| **MongoDB**    | `entity`              | `CatMongoModelRepository` |
-| **PostgreSQL** | `repository`          | `Repository<Schema>`      |
+| **MongoDB**    | `{ repository }`      | `CatMongoModelRepository` |
+| **PostgreSQL** | `{ repository }`      | `Repository<Schema>`      |
 
 ---
 
@@ -201,7 +209,7 @@ The Module binds the abstract `ICatRepository` to the concrete `CatRepository`:
   useFactory: async (connection: Connection) => {
     const repository = connection.model<CatMongoModel, Model>(Cat.name, CatSchema as Schema)
     repository.connection = connection
-    return new CatRepository(repository)
+    return new CatRepository({ repository })
   },
   inject: [getConnectionToken(ConnectionName.CATS)]
 }
@@ -210,7 +218,7 @@ The Module binds the abstract `ICatRepository` to the concrete `CatRepository`:
 {
   provide: IUserRepository,
   useFactory: (repository: UserPostgresModel) => {
-    return new UserRepository(repository)
+    return new UserRepository({ repository })
   },
   inject: [new UserSchema().repository()]
 }

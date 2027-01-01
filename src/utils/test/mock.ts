@@ -7,6 +7,7 @@ import type { DeepMockProxy } from 'jest-mock-extended'
 import { mockDeep } from 'jest-mock-extended'
 import type * as PinoHttp from 'pino-http'
 
+import { RoleEnum } from '@/core/role/entity/role'
 import type { AppHttpLogger, ILoggerAdapter } from '@/infra/logger'
 import type { ISecretsAdapter } from '@/infra/secrets'
 import { EnvEnum } from '@/infra/secrets/types'
@@ -100,8 +101,9 @@ export class MockUtils {
   }
 
   /**
-   * Creates a deep mock of a class's constructor argument, with `readonly`
-   * removed from its top-level properties so tests can reassign them.
+   * Creates a deep-mocked constructor argument, exposed as the constructor's
+   * argument type with top-level `readonly` removed so real dependencies and
+   * mocks can both be assigned.
    *
    * Project convention: constructors receive a single typed object.
    * Any additional constructor parameter is ignored.
@@ -112,7 +114,7 @@ export class MockUtils {
    * const args = MockUtils.MockArgs(CreateUserUsecase)
    * const usecase = new CreateUserUsecase(args)
    */
-  static MockArgs<C extends Constructor>(_ctor: C): DeepMockProxy<TestMutable<ConstructorArgs<C>>> {
+  static MockArgs<C extends Constructor>(_ctor: C): TestMutable<ConstructorArgs<C>> {
     return this.Mock<TestMutable<ConstructorArgs<C>>>()
   }
 
@@ -132,6 +134,7 @@ export class MockUtils {
       name: faker.person.fullName(),
       id: this.UUID(),
       sid: TestEnd2EndUtils.SESSION_ID,
+      roles: Object.values(RoleEnum),
       ...moock
     }
     return user

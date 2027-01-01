@@ -24,8 +24,8 @@ Request → Guards → Interceptors (before) → Handler → Interceptors (after
 
 | Guide | Implementation | Description |
 |-------|----------------|-------------|
-| [Tracing Interceptor](./tracing.interceptor.md) | [tracing.interceptor.ts](../../src/middlewares/interceptors/tracing.interceptor.ts) | Distributed tracing with OpenTelemetry, auto traceid propagation |
-| [HTTP Logger Interceptor](./http-logger.interceptor.md) | [http-logger.interceptor.ts](../../src/middlewares/interceptors/http-logger.interceptor.ts) | TraceId generation and context assignment for logs |
+| [Tracing Interceptor](./tracing.interceptor.md) | [tracing.interceptor.ts](../../src/middlewares/interceptors/tracing.interceptor.ts) | Route spans and OpenTelemetry request tracing |
+| [Request Context](../utils/request-context.md) | [main.ts](../../src/main.ts) | Stores request IDs and OpenTelemetry IDs for logging and outbound calls |
 | [HTTP Metrics](./metrics.interceptor.md) | [main.ts](../../src/main.ts) | Global HTTP metrics collection for Prometheus/Grafana |
 | [Request Timeout Interceptor](./request-timeout.interceptor.md) | [request-timeout.interceptor.ts](../../src/middlewares/interceptors/request-timeout.interceptor.ts) | Per-route timeout control |
 

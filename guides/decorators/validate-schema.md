@@ -93,7 +93,9 @@ export const CreateUserPermissionsSchema = z.object({
 
 ## Error Handling
 
-ValidateSchema **accumulates errors from all schemas** and returns them together:
+ValidateSchema **accumulates errors from all schemas** and returns them together.
+The exception's `metadata.operation` identifies the decorated method as
+`ClassName.methodName`:
 
 ```typescript
 // If both schemas have validation errors:

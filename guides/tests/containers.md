@@ -120,17 +120,14 @@ afterAll(async () => {
 
 ## Nest HTTP tests
 
-For module/controller HTTP tests, use the existing `TestEnd2EndUtils`:
+For module/controller HTTP tests, use `AuthTestContext`. It owns the shared
+PostgreSQL and Redis containers and provides the Nest app, auth fixtures, and
+authenticated/public request helpers. See
+[Authenticated E2E tests](./auth.md). Start and close any additional
+test-specific containers separately.
 
-- `createApp(moduleRef)` creates the project's Fastify Nest application,
-  installs the tracing hook and waits until Fastify is ready.
-- `getPostgresModule(container, config)` configures the project's named
-  PostgreSQL connection and uses the wrapper's data-source factory.
-- `AUTHORIZATION_HEADER` supplies the shared test authorization header.
-
-See [Module testing](../modules/test.md) for the application setup, provider
-overrides, fixtures, and Supertest patterns. Do not copy standalone
-container-only examples into module tests.
+See [Module testing](../modules/test.md) for controller test conventions. Do
+not copy standalone container-only examples into module tests.
 
 ## Failure-safe cleanup
 

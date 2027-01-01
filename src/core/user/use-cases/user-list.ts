@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { PaginationInput, PaginationOutput, PaginationSchema } from '@/utils/pagination'
 import { Schema } from '@/utils/schema'
@@ -16,6 +16,7 @@ export const UserListSchema = Schema.intersection(PaginationSchema, SortSchema.a
 export type UserListUsecaseArgs = {
   readonly repository: IUserRepository
 }
+@WithErrorOperation()
 export class UserListUsecase implements IUsecase {
   private readonly args: UserListUsecaseArgs
 

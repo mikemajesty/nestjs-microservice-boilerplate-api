@@ -85,4 +85,25 @@ describe(ValidateSchema.name, () => {
       (issues) => expect(issues).toHaveLength(1)
     )
   })
+
+  test('when validation fails, should identify the class and method as the operation', () => {
+    class NumberInput {
+      @ValidateSchema(Schema.number())
+      execute(value: number): number {
+        return value
+      }
+    }
+
+    let thrown: unknown
+    try {
+      new NumberInput().execute('not-a-number' as unknown as number)
+    } catch (error) {
+      thrown = error
+    }
+
+    expect(thrown).toMatchObject({
+      operation: 'NumberInput.execute',
+      metadata: { operation: 'NumberInput.execute' }
+    })
+  })
 })

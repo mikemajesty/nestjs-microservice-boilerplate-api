@@ -5,7 +5,7 @@ import { RoleEntity, RoleEnum, RoleNotFoundException } from '@/core/role/entity/
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema, Schema } from '@/utils/schema'
@@ -28,6 +28,7 @@ export type UserUpdateUsecaseArgs = {
   readonly cacheAside: ICacheAsideAdapter
 }
 
+@WithErrorOperation()
 export class UserUpdateUsecase implements IUsecase {
   private readonly args: UserUpdateUsecaseArgs
 

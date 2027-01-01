@@ -151,9 +151,9 @@ describe(MongoRepository.name, () => {
 
     const updated = await repository.findOneAndUpdate({ id: cat.id }, { age: 4 })
 
-    expect(updated).toMatchObject({ id: cat.id, age: 4 })
+    TestUtils.toMatchObject(updated, { id: cat.id, age: 4 })
     const found = await repository.findById(cat.id)
-    expect(found).toMatchObject({ age: 4 })
+    TestUtils.toMatchObject(found, { age: 4 })
   })
 
   test('when createOrUpdate receives no ID, should reject with a bad request', async () => {
@@ -171,8 +171,8 @@ describe(MongoRepository.name, () => {
     })
     const updated = await repository.createOrUpdate(updatedCat.toData())
 
-    expect(created).toMatchObject({ id: cat.id, created: true, updated: false })
-    expect(updated).toMatchObject({ id: cat.id, created: false, updated: true })
+    TestUtils.toMatchObject(created, { id: cat.id, created: true, updated: false })
+    TestUtils.toMatchObject(updated, { id: cat.id, created: false, updated: true })
     await expect(repository.findById(cat.id)).resolves.toMatchObject({ name: 'Updated' })
   })
 
@@ -799,7 +799,7 @@ describe(MongoRepository.name, () => {
       search: { name: pageGroup }
     })
 
-    expect(result).toMatchObject({ total: 2, totalPages: 2, page: 1, limit: 1 })
+    TestUtils.toMatchObject(result, { total: 2, totalPages: 2, page: 1, limit: 1 })
     expect(result.docs.map(({ id }) => id)).toEqual([cats[1].id])
 
     const secondPage = await repository.applyPagination({
@@ -838,10 +838,10 @@ describe(MongoRepository.name, () => {
       id: cat.id
     })
 
-    expect(selected).toMatchObject({ id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
+    TestUtils.toMatchObject(selected, { id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
     expect(selectedMany).toHaveLength(1)
-    expect(selectedMany[0]).toMatchObject({ id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
-    expect(excluded).toMatchObject({ id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
+    TestUtils.toMatchObject(selectedMany[0], { id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
+    TestUtils.toMatchObject(excluded, { id: cat.id, name: 'Milo', breed: 'Siamese', age: 2 })
     expect(excluded?.createdAt).toBeUndefined()
     expect(excludedMany[0]?.createdAt).toBeUndefined()
   })

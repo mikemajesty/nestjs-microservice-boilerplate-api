@@ -55,7 +55,7 @@ export class RolePostgresSchema extends BaseEntity implements IPostgresSchema {
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(RolePostgresSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(RolePostgresSchema, this.connectionName)
   }
 
   connectionName = PostgresConnectionName.PRIMARY

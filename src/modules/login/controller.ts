@@ -107,7 +107,7 @@ export class LoginController implements OnModuleInit, OnModuleDestroy {
       return
     }
 
-    const { accessToken, refreshToken } = await this.session.start(user)
+    const { accessToken, refreshToken } = await this.session.start(this.session.toSessionUser(user))
 
     const fragment = new URLSearchParams({ accessToken, refreshToken })
     reply.redirect(`/home#${fragment}`)

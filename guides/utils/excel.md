@@ -272,14 +272,12 @@ export class StreamingExportService {
     if ((await this.getRecordCount(filters)) > 10000) {
       // Queue background job for large exports
       await this.jobQueue.add('large-export', { filters })
-      throw new ApiUnprocessableEntityException('largeExportQueued', {
-        operation: `${StreamingExportService.name}.exportWithStreaming',
-        details: [
-          {
-            message: 'Export queued for background processing',
-            estimatedTime: '5-10 minutes'
-          }
-        ]
+      throw new ApiUnprocessableEntityException({
+        message: 'largeExportQueued',
+        metadata: {
+          operation: `${StreamingExportService.name}.exportWithStreaming`,
+          details: ['Export queued for background processing; estimated time: 5-10 minutes']
+        }
       })
     }
 
@@ -312,15 +310,14 @@ export class ExportController {
     const recordCount = await this.transactionService.countRecords(filters)
 
     if (recordCount > 10000) {
-      throw new ApiBadRequestException('datasetTooLarge', {
-        operation: 'ExportController.exportFinancialReport',
-        details: [
-          {
-            recordCount,
-            limit: 10000,
-            suggestion: 'Apply date range or category filters to reduce dataset size'
-          }
-        ]
+      throw new ApiBadRequestException({
+        message: 'datasetTooLarge',
+        metadata: {
+          operation: `${ExportController.name}.exportFinancialReport`,
+          details: [
+            `Record count ${recordCount} exceeds limit 10000. Apply date range or category filters to reduce the dataset.`
+          ]
+        }
       })
     }
 

@@ -13,7 +13,7 @@ export class RequestContextStore {
   }
 
   /**
-   * Runs a background task (for example, a NestJS cron handler) with its own traceId.
+   * Runs a background task with a correlation ID. This does not create an OpenTelemetry trace or span.
    * AsyncLocalStorage keeps concurrent task executions isolated. This does not acquire a
    * distributed lock or prevent duplicate executions; use a lock separately when needed.
    */

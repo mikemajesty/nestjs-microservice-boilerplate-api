@@ -84,7 +84,7 @@ generalizePath('/users/550e8400-e29b-41d4-a716-446655440000/roles/507f1f77bcf86c
 // '/users/:uuid/roles/:objectid'
 ```
 
-### Correlation Headers
+### Request and Trace Identifiers
 
 ```typescript
 export const REQUEST_ID_HEADER = 'x-request-id'
@@ -92,7 +92,20 @@ export const CORRELATION_ID_HEADER = 'x-correlation-id'
 export const TRACE_ID_HEADER = 'x-trace-id'
 ```
 
-Use these constants instead of string literals. They must stay lowercase, because Node and Fastify normalize incoming header names to lowercase. `ensureTraceFields()` generates the correlation and request ids when they are missing.
+Use these constants instead of string literals. They must stay lowercase,
+because Node and Fastify normalize incoming header names to lowercase.
+
+| Identifier | Meaning | Source and propagation |
+| --- | --- | --- |
+| `correlationId` | Correlates one operation across application components and services. | Read from `x-correlation-id`, or generated with `UUIDUtils.v4()` if absent. `HttpBuilder` forwards it on outbound calls. |
+| `requestId` | Identifies one HTTP request handled by a service. | Read from `x-request-id`, or generated with `UUIDUtils.v4()` if absent. `ensureTraceFields()` also assigns it to `request.id`. An outbound HTTP request gets its own ID if it has no `x-request-id`. |
+| `traceId` | Identifies an OpenTelemetry distributed trace. | Read from the active OpenTelemetry span context; trace context propagation is handled by OpenTelemetry HTTP instrumentation. `x-trace-id` is a convenience header carrying this value, not the trace-context propagation protocol. |
+| `spanId` | Identifies one span within a trace. | Read from the OpenTelemetry span context. It changes for each span and is not the correlation ID or request ID. |
+
+`ensureTraceFields()` only fills `x-correlation-id` and `x-request-id`, writes
+them back to the HTTP request, and synchronizes `request.id` with the request
+ID. It does not generate or normalize the OpenTelemetry `traceId` or `spanId`.
+See [Request Context](./request-context.md) for the full lifecycle.
 
 ### TracingType
 
@@ -122,7 +135,11 @@ tracing.addEvent('user-found', { action: 'read', entity: user.id })
 
 **Where Used**: Passed to use cases through `ApiTracingInput`.
 
-Outbound HTTP calls don't need `tracing` to propagate context: requests built with [`IHttpBuilder`](../infra/http.md) attach the `x-correlation-id` and `x-trace-id` headers from the current context. Forwarding `authorization` is opt-in, via `.propagateAuthorization()`. See [Request Context](./request-context.md).
+Outbound HTTP calls don't need `tracing` to propagate context: requests built
+with [`IHttpBuilder`](../infra/http.md) attach the `x-correlation-id` and
+`x-trace-id` headers from the current context, while OpenTelemetry propagates
+the trace context. Forwarding `authorization` is opt-in, via
+`.propagateAuthorization()`. See [Request Context](./request-context.md).
 
 ### UserRequest
 

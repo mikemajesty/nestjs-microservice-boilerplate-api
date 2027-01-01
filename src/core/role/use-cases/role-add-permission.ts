@@ -4,7 +4,7 @@
 import { PermissionEntity, PermissionEntitySchema } from '@/core/permission/entity/permission'
 import { IPermissionRepository } from '@/core/permission/repository/permission'
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { Namespaces } from '@/utils/namespaces'
 import { InferSchema, Schema } from '@/utils/schema'
@@ -24,6 +24,7 @@ export type RoleAddPermissionUsecaseArgs = {
   readonly cacheAside: ICacheAsideAdapter
 }
 
+@WithErrorOperation()
 export class RoleAddPermissionUsecase implements IUsecase {
   private readonly args: RoleAddPermissionUsecaseArgs
 

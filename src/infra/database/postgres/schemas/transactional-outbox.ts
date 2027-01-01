@@ -111,7 +111,7 @@ export class TransactionalOutboxPostgresSchema extends BaseEntity implements IPo
   publishedAt!: Date | null
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(TransactionalOutboxPostgresSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(TransactionalOutboxPostgresSchema, this.connectionName)
   }
 
   connectionName = PostgresConnectionName.PRIMARY

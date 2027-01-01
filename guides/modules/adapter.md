@@ -2,15 +2,17 @@
 
 Adapters define **contracts for use cases** — abstract classes that specify exactly what input goes in and what output comes out.
 
-## A Note on Terminology: Everything is an Adapter
+## A Note on Terminology: Adapter as a Contract Convention
 
-In this codebase, we treat **all interfaces as Adapters** — not in the classic Gang of Four "Adapter Pattern" sense, but as a **simplified mental model**:
+When a contract is useful, this codebase commonly names it an **Adapter** —
+not necessarily in the classic Gang of Four "Adapter Pattern" sense, but as a
+simplified mental model:
 
 > **Adapter = Abstraction with a contract adapted to be consumed**
 
 In traditional Hexagonal Architecture, you have:
 
-- **Ports** — Interfaces defined by the core
+- **Ports** — Contracts at the boundary that owns or consumes them
 - **Adapters** — Implementations that connect to external systems
 
 Here, we **unify both concepts under "Adapter"**:
@@ -22,7 +24,17 @@ Port (interface)        →     I{Name}Adapter
 Adapter (implementation)      (bound in Module)
 ```
 
+The name does not mandate where a contract must live. Domain-specific
+contracts may live in `core/`, shared provider contracts in `infra/`, and
+module-scoped contracts in `modules/`. Core is allowed to import contracts
+from `infra/` and other project areas; choose a location by ownership and
+reuse, not by a universal dependency-direction rule.
+
 **Why?** Simplicity. Whether it's a use case contract, a repository interface, or an external service abstraction — they all follow the same pattern: `I{Name}Adapter` or `I{Name}Repository`. This makes the codebase easier to navigate and understand.
+
+This is a naming convention for contracts that exist, not a requirement to
+create one for every service. If a single implementation has no useful
+substitution or boundary to expose, using the concrete class is acceptable.
 
 ---
 

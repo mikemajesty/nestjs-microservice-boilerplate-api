@@ -13,7 +13,8 @@ import type {
   SessionRevokeAllOutput,
   SessionRevokeOutput,
   SessionRotateOutput,
-  SessionStartOutput
+  SessionStartOutput,
+  SessionUserInput
 } from '@/libs/session'
 import { AlertController } from '@/modules/alert/controller'
 import { CatController } from '@/modules/cat/controller'
@@ -80,13 +81,14 @@ export class TestEnd2EndUtils {
   /** Session id carried by the mocked access token (`sid` claim). */
   static readonly SESSION_ID = 'e2e-session'
 
-  static sessionMock(): jest.Mocked<ISessionAdapter> {
+  static sessionMock(user: SessionUserInput): jest.Mocked<ISessionAdapter> {
     return {
       start: MockUtils.mockResolvedValue<SessionStartOutput>(),
       rotate: MockUtils.mockResolvedValue<SessionRotateOutput>(),
       isActive: MockUtils.mockResolvedValue<SessionIsActiveOutput>(true),
       revoke: MockUtils.mockResolvedValue<SessionRevokeOutput>(),
-      revokeAll: MockUtils.mockResolvedValue<SessionRevokeAllOutput>()
+      revokeAll: MockUtils.mockResolvedValue<SessionRevokeAllOutput>(),
+      toSessionUser: MockUtils.mockReturnValue(user ?? undefined)
     }
   }
 

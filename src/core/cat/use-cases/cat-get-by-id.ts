@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { CatEntitySchema, CatNotFoundException } from '@/core/cat/entity/cat'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 
@@ -17,6 +17,7 @@ export type CatGetByIdUsecaseArgs = {
   readonly repository: ICatRepository
 }
 
+@WithErrorOperation()
 export class CatGetByIdUsecase implements IUsecase {
   private readonly args: CatGetByIdUsecaseArgs
 

@@ -1,7 +1,7 @@
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 
@@ -16,6 +16,7 @@ export type UserGetByIdUsecaseArgs = {
   readonly repository: IUserRepository
 }
 
+@WithErrorOperation()
 export class UserGetByIdUsecase implements IUsecase {
   private readonly args: UserGetByIdUsecaseArgs
 

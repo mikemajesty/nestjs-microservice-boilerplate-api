@@ -244,7 +244,10 @@ passing retry configuration into Axios.
 
 ## Retry logs
 
-All retry logs are `warn` and carry the request's `traceid`.
+Retry logs are `warn`. They run inside the current async request context and
+include its `x-correlation-id` through `LoggerService`; the HTTP access log and
+OpenTelemetry trace provide the request and trace identifiers. See
+[Request Context](./request-context.md) for how these IDs differ.
 
 Once per retry, before waiting:
 

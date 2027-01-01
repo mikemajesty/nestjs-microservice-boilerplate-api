@@ -12,11 +12,11 @@ The `BaseException` class is the foundation that all application errors inherit 
 
 ```typescript
 export class BaseException extends HttpException {
-  traceid!: string // Tracing correlation ID
-  readonly context!: string // Error context information
+  [CORRELATION_ID_HEADER]!: string
+  operation!: string
   readonly statusCode: number // HTTP status code
   readonly code?: string // Optional error code
-  readonly parameters!: ParametersType // Additional error details
+  readonly metadata: ParametersType = {}
 
   constructor(message: MessageType, status: HttpStatus, parameters?: ParametersType) {
     // Extends NestJS HttpException with enhanced capabilities
@@ -26,11 +26,11 @@ export class BaseException extends HttpException {
 
 **Key Features:**
 
-- ✅ **Tracing Integration**: Every error includes tracing correlation
+- ✅ **Observability**: The global filter adds request and OpenTelemetry identifiers to API errors
 - ✅ **Consistent Structure**: All errors have the same format
 - ✅ **Rich Context**: Detailed error information for debugging
 - ✅ **Frontend Details**: `details` field shown to users in frontend
-- ✅ **Context Tracking**: `context` identifies exactly where errors occurred
+- ✅ **Operation Tracking**: `operation` identifies where the error occurred in logs
 - ✅ **Type Safety**: Full TypeScript support with proper types
 - ✅ **Stack Traces**: Automatic stack trace capture
 
@@ -72,9 +72,12 @@ export class UserCreateUsecase implements IUsecase {
         value: err.code
       }))
 
-      throw new ApiBadRequestException('validationFailed', {
-        operation: `${UserCreateUsecase.name}.execute`,
-        details: validationDetails // ← This shows in frontend!
+      throw new ApiBadRequestException({
+        message: 'validationFailed',
+        metadata: {
+          operation: `${UserCreateUsecase.name}.execute`,
+          details: validationDetails
+        }
       })
     }
   }
@@ -113,30 +116,30 @@ export class UserCreateUsecase implements IUsecase {
 
 ```typescript
 // File upload errors
-throw new ApiBadRequestException('fileUploadFailed', {
-  operation: 'FileUploadService.uploadAvatar',
-  details: [
-    { issue: 'File too large', maxSize: '5MB', currentSize: '12MB' },
-    { issue: 'Invalid format', allowed: ['jpg', 'png'], received: 'gif' }
-  ]
+throw new ApiBadRequestException({
+  message: 'fileUploadFailed',
+  metadata: {
+    operation: `${FileUploadService.name}.uploadAvatar`,
+    details: ['File too large (maximum 5 MB)', 'Invalid format (allowed: jpg, png)']
+  }
 })
 
 // Business rule violations
-throw new ApiUnprocessableEntityException('businessRuleViolation', {
-  operation: 'OrderProcessUsecase.validateOrder',
-  details: [
-    { rule: 'Minimum order amount', required: '$25.00', current: '$15.50' },
-    { rule: 'Product availability', product: 'iPhone 15', stock: 0 }
-  ]
+throw new ApiUnprocessableEntityException({
+  message: 'businessRuleViolation',
+  metadata: {
+    operation: `${OrderProcessUsecase.name}.validateOrder`,
+    details: ['Minimum order amount not met', 'Product is out of stock']
+  }
 })
 
 // Permission details
-throw new ApiForbiddenException('insufficientPermissions', {
-  operation: 'UserDeleteUsecase.execute',
-  details: [
-    { required: 'admin_users_delete', current: 'user_read' },
-    { resource: 'User #1234', action: 'delete' }
-  ]
+throw new ApiForbiddenException({
+  message: 'insufficientPermissions',
+  metadata: {
+    operation: `${UserDeleteUsecase.name}.execute`,
+    details: ['Missing admin_users_delete permission']
+  }
 })
 ```
 
@@ -148,29 +151,44 @@ The `operation` field identifies **exactly where in your code** the error occurr
 
 ```typescript
 // Pattern: ClassName.methodName
-throw new ApiNotFoundException('userNotFound', {
-  operation: 'UserRepository.findByEmail', // ← Clear location
-  details: [{ searchEmail: 'john@example.com' }]
+throw new ApiNotFoundException({
+  message: 'userNotFound',
+  metadata: {
+    operation: `${UserRepository.name}.findByEmail`,
+    details: ['No user matched the supplied email']
+  }
 })
 
-// Pattern: ServiceName.operation
-throw new ApiTimeoutException('databaseTimeout', {
-  operation: 'DatabaseService.connectToMongo',
-  details: [{ timeout: '30s', database: 'users_db' }]
+// Pattern: ClassName.methodName
+throw new ApiTimeoutException({
+  message: 'databaseTimeout',
+  metadata: {
+    operation: `${DatabaseService.name}.connectToMongo`,
+    details: ['Connection timed out after 30 seconds']
+  }
 })
 
-// Pattern: ModuleName.UsecaseName.step
-throw new ApiConflictException('duplicateEntity', {
-  operation: 'User.CreateUsecase.validateUniqueEmail',
-  details: [{ conflictingEmail: input.email }]
+// A more specific method can identify a nested step when needed
+throw new ApiConflictException({
+  message: 'duplicateEntity',
+  metadata: {
+    operation: `${UserCreateUsecase.name}.validateUniqueEmail`,
+    details: ['Email is already in use']
+  }
 })
 
-// Pattern: Layer.Component.action
 throw new ExternalServiceException('PaymentAPI', 'gatewayUnavailable', {
-  operation: 'Infra.PaymentService.processCharge',
-  details: [{ provider: 'Stripe', endpoint: '/v1/charges' }]
+  operation: `${PaymentService.name}.processCharge`,
+  details: ['Stripe charge request failed']
 })
 ```
+
+For classes whose methods throw errors without an existing operation, prefer
+the class-level [`WithErrorOperation`](../decorators/with-error-context.md)
+decorator. Set `metadata.operation` manually when a more specific step or
+boundary is important. Use `ClassName.name` rather than repeating the class name
+as a string. The operation is used for server-side logging; it is not included
+in the current `ApiErrorType` response body.
 
 **Benefits of Good Operation:**
 
@@ -188,9 +206,12 @@ export class UserCreateUsecase implements IUsecase {
     const existingUser = await this.userRepository.findByEmail(input.email)
 
     if (existingUser) {
-      throw new ApiConflictException('userAlreadyExists', {
-        operation: `${UserCreateUsecase.name}`,
-        details: { email: input.email }
+      throw new ApiConflictException({
+        message: 'userAlreadyExists',
+        metadata: {
+          operation: `${UserCreateUsecase.name}.execute`,
+          details: [`Email ${input.email} is already in use`]
+        }
       })
     }
 
@@ -204,9 +225,12 @@ export class UserRepository implements IUserRepository {
     const user = await this.model.findById(id)
 
     if (!user) {
-      throw new ApiNotFoundException('userNotFound', {
-        operation: `${UserRepository.name}.findById`,
-        details: { userId: id }
+      throw new ApiNotFoundException({
+        message: 'userNotFound',
+        metadata: {
+          operation: `${UserRepository.name}.findById`,
+          details: [`No user found for id ${id}`]
+        }
       })
     }
 
@@ -261,8 +285,8 @@ export class OrderPaymentUsecase implements IUsecase {
 
     if (order.status !== 'pending') {
       throw new OrderProcessingException('orderNotPayable', {
-        operation: OrderPaymentUsecase.name,
-        details: { orderId: order.id, currentStatus: order.status }
+        operation: `${OrderPaymentUsecase.name}.execute`,
+        details: [`Order ${order.id} cannot be paid while in ${order.status} status`]
       })
     }
 
@@ -272,12 +296,9 @@ export class OrderPaymentUsecase implements IUsecase {
     } catch (error) {
       // Transform external errors to our format
       throw new PaymentFailedException('creditCardDeclined', {
-        operation: OrderPaymentUsecase.name,
-        details: {
-          orderId: order.id,
-          amount: input.amount,
-          cause: error
-        }
+        operation: `${OrderPaymentUsecase.name}.execute`,
+        details: [`Payment failed for order ${order.id}`],
+        cause: error
       })
     }
   }
@@ -291,30 +312,56 @@ export class ExternalApiUsecase implements IUsecase {
     } catch (error) {
       // Standardize external service errors
       throw new ExternalServiceException('PaymentGateway', 'serviceTimeout', {
-        operation: ExternalApiUsecase.name,
-        details: { endpoint: '/external-api', timeout: '30s' }
+        operation: `${ExternalApiUsecase.name}.execute`,
+        details: ['Request to /external-api timed out after 30 seconds']
       })
     }
   }
 }
 ```
 
+## ApiObservabilityError
+
+`ApiObservabilityError` is the observability object added to an API error by
+`ExceptionHandlerFilter` from the current `RequestContextStore`:
+
+```typescript
+export type ApiObservabilityError = {
+  traceId: string
+  correlationId: string
+  spanId: string
+  requestId: string
+}
+```
+
+The fields are intentionally distinct:
+
+- `correlationId` associates one application operation across components and services.
+- `requestId` identifies the individual HTTP request handled by this service.
+- `traceId` identifies the OpenTelemetry distributed trace.
+- `spanId` identifies this particular span within that trace.
+
+The correlation and request IDs use `x-correlation-id` and `x-request-id`.
+OpenTelemetry supplies `traceId` and `spanId`; `x-trace-id` is a convenience
+header containing the trace ID, not a replacement for OpenTelemetry trace
+context propagation.
+
 ## Error Response Structure
 
-All exceptions follow a consistent API response format:
+The global filter returns the error details under `error` and the four IDs
+under its nested `observability` property:
 
 ```typescript
 export type ApiErrorType = {
   error: {
-    code: string // human code
-    status: string | number // status
-    traceid: string // Correlation ID for tracing
-    operation: string // Where the error occurred
-    message: string[] // User-friendly message(s)
-    details?: unknown[] // Additional debugging information
-    name: string // Exception class name
-    timestamp: string // When the error occurred
-    path: string // API endpoint where error happened
+    code: ParametersType['code']
+    status: string | number
+    message: string[]
+    details?: ParametersType['details']
+    name: string
+    timestamp: string
+    path: string
+    observability: ApiObservabilityError
   }
 }
 ```
@@ -324,14 +371,18 @@ export type ApiErrorType = {
 ```json
 {
   "error": {
-    "code": "userAlreadyExists",
-    "traceid": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
-    "context": "UserCreateUsecase",
+    "code": "USER_ALREADY_EXISTS",
+    "status": 409,
     "message": ["User with this email already exists"],
-    "details": [{ "email": "john@example.com" }],
     "name": "ApiConflictException",
     "timestamp": "2024-01-15T10:30:00Z",
-    "path": "/api/v1/users"
+    "path": "/api/v1/users",
+    "observability": {
+      "correlationId": "corr-...",
+      "requestId": "req-...",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00f067aa0ba902b7"
+    }
   }
 }
 ```
@@ -346,7 +397,7 @@ export type ApiErrorType = {
 
 ### Debugging & Monitoring
 
-- Every error includes correlation IDs for distributed tracing
+- API errors include the available correlation, request, trace, and span IDs in `observability`
 - Rich context information for troubleshooting
 - Structured error data for monitoring and alerting
 
@@ -378,7 +429,7 @@ For scenarios where you need to **transform external HTTP responses or third-par
 
 - 🔗 **External API Integration**: Transform third-party API errors
 - 📡 **HTTP Client Responses**: Convert generic HTTP status codes
-- 🔄 **Error Forwarding**: Maintain error context across service boundaries
+- 🔄 **Error Forwarding**: Keep operation attribution while mapping service errors
 - 🎯 **Microservice Communication**: Standardize inter-service error handling
 
 ### Basic Usage
@@ -397,16 +448,12 @@ export class PaymentService {
         status: externalError.status, // HTTP status from external API
         message: 'paymentProcessingFailed', // Our standardized message
         metadata: {
-          operation: 'PaymentService.processPayment',
+          operation: `${PaymentService.name}.processPayment`,
+          cause: externalError,
           details: [
-            {
-              gateway: 'Stripe',
-              transactionId: data.transactionId,
-              amount: data.amount
-            }
+            `Stripe failed transaction ${data.transactionId} for amount ${data.amount}`
           ]
-        },
-        originalStack: externalError.stack // Preserve original error trace
+        }
       })
     }
   }
@@ -428,15 +475,8 @@ export class UserSyncService {
         status: response.status, // 404, 401, 500, etc.
         message: 'externalUserNotFound',
         metadata: {
-          operation: 'UserSyncService.syncUserFromCRM',
-          details: [
-            {
-              userId,
-              crmEndpoint: `${this.crmBaseUrl}/users/${userId}`,
-              responseStatus: response.status,
-              responseText: await response.text()
-            }
-          ]
+          operation: `${UserSyncService.name}.syncUserFromCRM`,
+          details: [`CRM returned status ${response.status} for user ${userId}`]
         }
       })
     }
@@ -454,20 +494,15 @@ export class OrderService {
     try {
       await this.inventoryService.checkAvailability(items)
     } catch (inventoryError) {
-      // Forward inventory service error with our context
+      // Forward inventory service error with its cause and this operation
       throw toApiException({
         status: inventoryError.statusCode,
         message: 'inventoryValidationFailed',
         metadata: {
-          operation: 'OrderService.validateInventory',
-          details: [
-            {
-              items: items.map((item) => ({ sku: item.sku, quantity: item.quantity })),
-              inventoryService: 'ProductCatalogMS'
-            }
-          ]
+          operation: `${OrderService.name}.validateInventory`,
+          details: ['Inventory service rejected the availability check'],
+          cause: inventoryError
         },
-        originalStack: inventoryError.stack
       })
     }
   }
@@ -490,17 +525,10 @@ export class DatabaseHealthService {
         status: httpStatus,
         message: 'databaseConnectionFailed',
         metadata: {
-          operation: 'DatabaseHealthService.checkConnection',
-          details: [
-            {
-              database: 'users_db',
-              host: process.env.DB_HOST,
-              errorCode: dbError.code,
-              timeout: '30s'
-            }
-          ]
+          operation: `${DatabaseHealthService.name}.checkConnection`,
+          details: [`Database connection failed with code ${dbError.code}`],
+          cause: dbError
         },
-        originalStack: dbError.stack
       })
     }
   }
@@ -533,29 +561,23 @@ toApiException({ status: 422 }) // → ApiUnprocessableEntityException
 toApiException({ status: 999 }) // → ApiInternalServerException (fallback)
 ```
 
-### Original Stack Trace Preservation
+### Preserving the original cause
 
-When using `originalStack`, the factory preserves both error contexts:
+Pass the caught error as `metadata.cause` to preserve it for server-side
+diagnostics. The API response does not expose the cause or the `operation`:
 
 ```typescript
 const externalError = new Error('Payment gateway timeout')
 const ourException = toApiException({
   status: 408,
   message: 'paymentTimeout',
-  originalStack: externalError.stack
+  metadata: {
+    operation: `${PaymentService.name}.processPayment`,
+    cause: externalError
+  }
 })
 
-// Result stack trace contains both:
-console.log(ourException.stack)
-/*
-ApiTimeoutException: paymentTimeout
-    at PaymentService.processPayment (/app/services/payment.ts:45:12)
-    at OrderController.checkout (/app/controllers/order.ts:23:8)
---- Original Error ---
-Error: Payment gateway timeout
-    at PaymentGateway.charge (/app/integrations/stripe.ts:12:15)
-    at PaymentService.processPayment (/app/services/payment.ts:40:22)
-*/
+expect(ourException.cause).toBe(externalError)
 ```
 
 ### Benefits of Exception Factory
@@ -564,13 +586,13 @@ Error: Payment gateway timeout
 
 - All external errors follow the same format as internal errors
 - Unified error handling in controllers and filters
-- Standard `details` and `context` fields for all errors
+- Standard `details` and operation metadata for errors
 
 **Debugging & Monitoring:**
 
 - Preserves original error information for troubleshooting
-- Clear separation between our error context and external error source
-- Tracing correlation IDs maintained across service boundaries
+- Clear separation between operation metadata and the original error cause
+- Correlation and OpenTelemetry trace context remain distinct across service boundaries
 
 **Type Safety:**
 

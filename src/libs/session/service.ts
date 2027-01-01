@@ -9,7 +9,7 @@ import { WithErrorOperation } from '@/utils/decorators'
 import { ApiUnauthorizedException } from '@/utils/exception'
 import { Namespaces } from '@/utils/namespaces'
 import type { UserRequest } from '@/utils/request'
-import { PickProperties } from '@/utils/types'
+import { OmitProperties } from '@/utils/types'
 import { UUIDUtils } from '@/utils/uuid'
 
 import type { ISessionAdapter } from './adapter'
@@ -51,6 +51,15 @@ export class SessionService implements ISessionAdapter {
     this.args = args
   }
 
+  toSessionUser(entity: UserEntity): SessionUserInput {
+    return {
+      email: entity.email,
+      id: entity.id,
+      name: entity.name,
+      roles: entity.getRoleNames()
+    }
+  }
+
   async start(user: SessionUserInput): Promise<SessionStartOutput> {
     const sessionId = UUIDUtils.v4()
     const tokenId = UUIDUtils.v4()
@@ -79,7 +88,7 @@ export class SessionService implements ISessionAdapter {
     if (!rotated) {
       throw new ApiUnauthorizedException({
         message: 'invalid refresh token',
-        metadata: { operation: this.constructor.name, code: 'REFRESH_TOKEN_INVALID' }
+        metadata: { operation: `${this.constructor.name}.rotate`, code: 'REFRESH_TOKEN_INVALID' }
       })
     }
 
@@ -103,7 +112,7 @@ export class SessionService implements ISessionAdapter {
   }
 
   private sign({ user, sessionId, tokenId }: SessionSignInput): SessionTokens {
-    const access: UserRequest = { id: user.id, email: user.email, name: user.name, sid: sessionId }
+    const access: UserRequest = { ...user, sid: sessionId }
     const { token: accessToken } = this.args.token.sign({ body: access })
 
     const refresh: RefreshTokenPayload = { userId: user.id, sid: sessionId, jti: tokenId }
@@ -121,7 +130,7 @@ export class SessionService implements ISessionAdapter {
   }
 }
 
-export type SessionUserInput = PickProperties<UserEntity, 'id' | 'email' | 'name'>
+export type SessionUserInput = OmitProperties<UserRequest, `sid`>
 
 export type SessionTokens = { accessToken: string; refreshToken: string }
 

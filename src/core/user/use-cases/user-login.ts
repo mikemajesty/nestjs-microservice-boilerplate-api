@@ -59,7 +59,12 @@ export class LoginUsecase implements IUsecase {
       })
     }
 
-    const session = await this.args.session.start(user)
+    const session = await this.args.session.start({
+      email: user.email,
+      id: user.id,
+      name: user.name,
+      roles: user.getRoleNames()
+    })
 
     return session
   }

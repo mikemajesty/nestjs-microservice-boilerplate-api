@@ -1,3 +1,6 @@
+/**
+ * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/libs/i18n.md
+ */
 import { z } from 'zod'
 
 import type { SupportedLocale } from './locale'

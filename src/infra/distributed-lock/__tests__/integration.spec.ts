@@ -7,7 +7,7 @@
 import type { Document, PaginateModel } from 'mongoose'
 import mongoose from 'mongoose'
 import paginate from 'mongoose-paginate-v2'
-import { BaseEntity as TypeOrmBaseEntity,EntitySchema } from 'typeorm'
+import { BaseEntity as TypeOrmBaseEntity, EntitySchema } from 'typeorm'
 
 import { MongoRepository } from '@/infra/repository/mongo/repository'
 import { PostgresRepository } from '@/infra/repository/postgres/repository'
@@ -114,10 +114,7 @@ describe(DistributedLockService.name, () => {
     await Promise.all([redisContainer.start(), mongoContainer.start(), postgresContainer.start()])
     service = new DistributedLockService({ cache: redisContainer.getCache(), logger: MockUtils.Infra.Logger() })
 
-    resourceModel = mongoContainer.getNativeRepository(
-      LockProtectedResourceSchema,
-      PostgresLockProtectedResourceEntity.name
-    )
+    resourceModel = mongoContainer.getNativeRepository(LockProtectedResourceSchema, LockProtectedResourceEntity.name)
 
     resourceRepository = new MongoRepository({ repository: resourceModel, entity: LockProtectedResourceEntity })
     postgresRepository = postgresContainer.getDomainRepository(

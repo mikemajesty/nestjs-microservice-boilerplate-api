@@ -224,6 +224,15 @@ describe(HealthController.name, () => {
       available: expect.any(Number),
       current: expect.any(Number)
     })
+    expect(body.postgres.pool).toMatchObject({
+      total: expect.any(Number),
+      idle: expect.any(Number),
+      inUse: expect.any(Number),
+      waiting: expect.any(Number),
+      max: expect.any(Number)
+    })
+    expect(body.postgres.pool.inUse).toBe(body.postgres.pool.total - body.postgres.pool.idle)
+    expect(body.postgres.pool.total).toBeLessThanOrEqual(body.postgres.pool.max)
     expect(Number(body.postgres.databaseSizeBytes)).toBeGreaterThan(0)
     expect(body.redis).toMatchObject({ usedMemory: mb, connectedClients: expect.any(Number) })
   })

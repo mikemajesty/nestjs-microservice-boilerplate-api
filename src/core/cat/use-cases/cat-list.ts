@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { CatEntity } from '@/core/cat/entity/cat'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { PaginationInput, PaginationOutput, PaginationSchema } from '@/utils/pagination'
 import { Schema } from '@/utils/schema'
@@ -17,6 +17,7 @@ export type CatListUsecaseArgs = {
   readonly repository: ICatRepository
 }
 
+@WithErrorOperation()
 export class CatListUsecase implements IUsecase {
   private readonly args: CatListUsecaseArgs
 

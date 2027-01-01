@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { ICacheAsideAdapter } from '@/infra/cache/aside'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { Namespaces } from '@/utils/namespaces'
 import { ApiTracingInput } from '@/utils/request'
@@ -20,6 +20,7 @@ export type UserDeleteUsecaseArgs = {
   readonly cacheAside: ICacheAsideAdapter
 }
 
+@WithErrorOperation()
 export class UserDeleteUsecase implements IUsecase {
   private readonly args: UserDeleteUsecaseArgs
 

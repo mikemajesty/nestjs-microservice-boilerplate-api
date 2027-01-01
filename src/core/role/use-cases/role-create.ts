@@ -3,7 +3,7 @@
  */
 import { ILoggerAdapter } from '@/infra/logger'
 import { CreatedModel } from '@/infra/repository'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 import { UUIDUtils } from '@/utils/uuid'
@@ -20,6 +20,7 @@ export type RoleCreateUsecaseArgs = {
   readonly logger: ILoggerAdapter
 }
 
+@WithErrorOperation()
 export class RoleCreateUsecase implements IUsecase {
   private readonly args: RoleCreateUsecaseArgs
 

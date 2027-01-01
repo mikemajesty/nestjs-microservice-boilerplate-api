@@ -6,18 +6,18 @@ import { ApiInternalServerException, BaseException } from '../exception'
 import { ObjectUtils } from '../object'
 
 /**
- * Adds the declaring class and method as context to rejected operations.
- * Preserves existing contexts and BaseException identity, even when immutable.
- * Other values that cannot receive a context are wrapped with the original cause.
+ * Adds the declaring class and method as the operation for thrown errors.
+ * Preserves existing operations and BaseException identity, even when immutable.
+ * Other values that cannot receive an operation are wrapped with the original cause.
  *
  * @example
- * @WithErrorOperation()
  * @Injectable()
+ * @WithErrorOperation()
  * export class UserService {
  *   async create(): Promise<string> {}
  * }
  *
- * The context will automatically be 'className.methodName'
+ * The operation will automatically be 'className.methodName'
  */
 export const WithErrorOperation =
   (input?: WithErrorOperationInput): ClassDecorator =>
@@ -47,7 +47,7 @@ const decorateMethod = (
 
   if (!descriptor || typeof descriptor.value !== 'function') return
 
-  const context = `${className}.${String(propertyKey)}`
+  const operation = `${className}.${String(propertyKey)}`
   const originalMethod = descriptor.value as AsyncMethod
 
   descriptor.value = function (this: unknown, ...args: Parameters<AsyncMethod>) {
@@ -55,10 +55,10 @@ const decorateMethod = (
       const result = originalMethod.apply(this, args)
 
       return isPromiseLike(result)
-        ? Promise.resolve(result).catch((error) => handleError(error, context, input))
+        ? Promise.resolve(result).catch((error) => handleError(error, operation, input))
         : result
     } catch (error) {
-      return handleError(error, context, input)
+      return handleError(error, operation, input)
     }
   }
 
@@ -69,19 +69,19 @@ const decorateMethod = (
   Object.defineProperty(prototype, propertyKey, descriptor)
 }
 
-const handleError = (error: unknown, context: string, input?: WithErrorOperationInput): never => {
-  const existingOperation = getErrorContext(error)
+const handleError = (error: unknown, operation: string, input?: WithErrorOperationInput): never => {
+  const existingOperation = getErrorOperation(error)
   const mappedError = input?.map ? input.map(error) : error
 
-  if (getErrorContext(mappedError) != null) throw mappedError
+  if (getErrorOperation(mappedError) != null) throw mappedError
 
-  const operation = existingOperation ?? context
+  const resolvedOperation = existingOperation ?? operation
 
-  if (addErrorContext(mappedError, operation)) throw mappedError
+  if (addErrorOperation(mappedError, resolvedOperation)) throw mappedError
 
   throw new ApiInternalServerException({
     message: getErrorMessage(mappedError),
-    metadata: { operation, cause: error, code: 'APPLY_ERROR_CONTEXT' }
+    metadata: { operation: resolvedOperation, cause: error, code: 'APPLY_ERROR_CONTEXT' }
   })
 }
 
@@ -91,7 +91,7 @@ const isObjectLike = (value: unknown): value is object =>
 const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
   isObjectLike(value) && 'then' in value && typeof value.then === 'function'
 
-const getErrorContext = (error: unknown): string | undefined => {
+const getErrorOperation = (error: unknown): string | undefined => {
   if (!isObjectLike(error) || !(ObjectUtils.nameOf<BaseException>('operation') in error)) return undefined
 
   const operation = (error as Partial<BaseException>).operation
@@ -99,7 +99,7 @@ const getErrorContext = (error: unknown): string | undefined => {
   return typeof operation === 'string' ? operation : undefined
 }
 
-const addErrorContext = (error: unknown, operation: string): boolean => {
+const addErrorOperation = (error: unknown, operation: string): boolean => {
   if (!isObjectLike(error)) return false
 
   const descriptor = Object.getOwnPropertyDescriptor(error, 'operation')

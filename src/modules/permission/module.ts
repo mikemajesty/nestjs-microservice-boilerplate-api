@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/modules/module.md
  */
 import { Module } from '@nestjs/common'
-import { DiscoveryModule } from '@nestjs/core'
+import { DiscoveryModule, DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core'
 import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { IPermissionRepository } from '@/core/permission/repository/permission'
@@ -44,7 +44,12 @@ const schema = new PermissionPostgresSchema()
   ],
   controllers: [PermissionController],
   providers: [
-    RoutesExplorer,
+    {
+      provide: RoutesExplorer,
+      useFactory: (discovery: DiscoveryService, scanner: MetadataScanner, reflector: Reflector) =>
+        new RoutesExplorer({ discovery, scanner, reflector }),
+      inject: [DiscoveryService, MetadataScanner, Reflector]
+    },
     {
       provide: IPermissionRepository,
       useFactory: (repository: PermissionPostgresModelRepository) => {

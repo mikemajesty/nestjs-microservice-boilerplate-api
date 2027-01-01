@@ -8,7 +8,7 @@ import { EmailSendInput } from '@/infra/email'
 import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
 import { ISessionAdapter } from '@/libs/session'
 import { ITokenAdapter } from '@/libs/token'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { ApiBadRequestException, ApiUnauthorizedException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
@@ -33,6 +33,7 @@ export type ResetPasswordConfirmUsecaseArgs = {
   readonly session: ISessionAdapter
 }
 
+@WithErrorOperation()
 export class ResetPasswordConfirmUsecase implements IUsecase {
   private readonly args: ResetPasswordConfirmUsecaseArgs
 

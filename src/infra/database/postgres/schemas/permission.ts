@@ -47,7 +47,7 @@ export class PermissionPostgresSchema extends BaseEntity implements IPostgresSch
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(PermissionPostgresSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(PermissionPostgresSchema, this.connectionName)
   }
 
   connectionName = PostgresConnectionName.PRIMARY

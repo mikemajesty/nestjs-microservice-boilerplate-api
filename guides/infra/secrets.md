@@ -294,5 +294,5 @@ const SecretsSchema = () =>
 
 ## Related
 
-- [Schema](../utils/validator.md) — Zod wrapper for validation
+- [Schema](../utils/schema.md) — Zod wrapper for validation
 - [ZodInferSchema](../utils/types.md) — Type utility for schema inference

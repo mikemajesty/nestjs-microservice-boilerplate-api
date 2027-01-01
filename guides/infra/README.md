@@ -24,7 +24,7 @@ src/infra/
 | ------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
 | [Infra module standards](./standards.md)          | [infra/](../../src/infra/)                                         | File layout, naming, adapters, schemas, registration, and tests          |
 | [Secrets](./secrets.md)                           | [secrets/](../../src/infra/secrets/)                               | Centralized env management with Zod validation, fail-fast on startup     |
-| [Logger](./logger.md)                             | [logger/](../../src/infra/logger/)                                 | Pino logger with Loki shipping, auto traceid, cURL on errors             |
+| [Logger](./logger.md)                             | [logger/](../../src/infra/logger/)                                 | Pino logger with Loki shipping, request correlation, cURL on errors      |
 | [HTTP](./http.md)                                 | [http/](../../src/infra/http/)                                     | Axios wrapper with retry, better stack traces, builder pattern           |
 | [Email](./email.md)                               | [email/](../../src/infra/email/)                                   | Nodemailer + Handlebars templates, event-driven                          |
 | [Cache](./cache.md)                               | [cache/](../../src/infra/cache/)                                   | ICacheAdapter for Redis and Memory (node-cache)                          |
@@ -113,10 +113,10 @@ The following files are available; add only the ones the component needs:
 
 ```text
 src/infra/new-module/
-├── adapter.ts      # Public abstract contract
+├── adapter.ts      # Optional shared/stable contract
 ├── types.ts        # Zod schemas and inferred types
 ├── module.ts       # Nest provider registration
-├── service.ts      # Concrete implementation
+├── service.ts      # Provider implementation
 ├── repository.ts   # Persistence boundary, when needed
 ├── entity.ts       # Domain state/behavior, when needed
 ├── utils.ts        # Internal shared helpers, when needed
@@ -130,20 +130,26 @@ See [Infra module standards](./standards.md) for naming, responsibilities, valid
 
 ## Key Concepts
 
-### Adapter Pattern
+### Contracts Where They Add Value
 
-All infra modules use the **adapter pattern**:
+Use an abstract contract when consumers need a stable boundary, multiple
+providers share the same behavior, or substituting the implementation is
+useful:
 
-- `adapter.ts` — Abstract class defining the interface
-- `service.ts` — Concrete implementation
+- `adapter.ts` — Optional abstract contract
+- `service.ts` — Provider implementation, implementing the contract when one exists
 
-This allows:
+When a contract is useful, it supports:
 
 - Easy mocking in tests
 - Swapping implementations (e.g., Redis → Memory)
 - Loose coupling with business logic
 
-### Example
+Do not add an adapter solely to follow a layering convention. For a simple
+single-provider service with no meaningful substitution boundary, the
+concrete service may be injected directly.
+
+### Example with a Shared Contract
 
 ```typescript
 // adapter.ts

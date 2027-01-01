@@ -13,14 +13,20 @@ import { PickProperties } from '@/utils/types'
 
 import { finishTracingWithError } from './utils'
 
+export type AuthenticationGuardArgs = {
+  readonly reflector: Reflector
+  readonly tokenService: ITokenAdapter
+  readonly session: ISessionAdapter
+}
+
 @Injectable()
 @WithErrorOperation()
 export class AuthenticationGuard implements CanActivate {
-  constructor(
-    private readonly reflector: Reflector,
-    private readonly tokenService: ITokenAdapter,
-    private readonly session: ISessionAdapter
-  ) {}
+  private readonly args: AuthenticationGuardArgs
+
+  constructor(args: AuthenticationGuardArgs) {
+    this.args = args
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AppFastifyRequest>()
@@ -37,7 +43,10 @@ export class AuthenticationGuard implements CanActivate {
   }
 
   private allowAnonymous(context: ExecutionContext, request: AppFastifyRequest): boolean {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(PUBLIC_GUARD, [context.getHandler(), context.getClass()])
+    const isPublic = this.args.reflector.getAllAndOverride<boolean>(PUBLIC_GUARD, [
+      context.getHandler(),
+      context.getClass()
+    ])
 
     if (!isPublic) {
       this.reject({ request, message: 'no token provided', code: 'AUTH_TOKEN_MISSING', operation: `allowAnonymous` })
@@ -73,7 +82,7 @@ export class AuthenticationGuard implements CanActivate {
 
   private async verifyToken(request: AppFastifyRequest, token: string): Promise<UserRequest> {
     try {
-      return await this.tokenService.verify<UserRequest>({ token })
+      return await this.args.tokenService.verify<UserRequest>({ token })
     } catch {
       this.reject({ request, message: 'invalid token', code: 'AUTH_TOKEN_INVALID', operation: `verifyToken` })
     }
@@ -98,7 +107,7 @@ export class AuthenticationGuard implements CanActivate {
 
   private async isSessionActive(request: AppFastifyRequest, user: UserRequest): Promise<boolean> {
     try {
-      return await this.session.isActive({ userId: user.id, sessionId: user.sid })
+      return await this.args.session.isActive({ userId: user.id, sessionId: user.sid })
     } catch {
       this.reject({
         request,

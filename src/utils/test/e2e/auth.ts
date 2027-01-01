@@ -104,19 +104,21 @@ export class AuthTestContext {
   applyOverrides(builder: TestingModuleBuilder, excludeDefaultOverrides: ProviderToken[] = []): TestingModuleBuilder {
     const { user } = this.fixtures
 
+    const userSession = MockUtils.User({
+      name: user.entity.name,
+      email: user.entity.email,
+      id: user.entity.id,
+      roles: user.entity.getRoleNames()
+    })
+
     if (!excludeDefaultOverrides.includes(ITokenAdapter)) {
       builder.overrideProvider(ITokenAdapter).useValue({
-        verify: async (): Promise<UserRequest> =>
-          MockUtils.User({
-            name: user.entity.name,
-            email: user.entity.email,
-            id: user.entity.id
-          })
+        verify: async (): Promise<UserRequest> => userSession
       })
     }
 
     if (!excludeDefaultOverrides.includes(ISessionAdapter)) {
-      builder.overrideProvider(ISessionAdapter).useValue(TestEnd2EndUtils.sessionMock())
+      builder.overrideProvider(ISessionAdapter).useValue(TestEnd2EndUtils.sessionMock(userSession))
     }
 
     if (!excludeDefaultOverrides.includes(ICacheAdapter)) {
@@ -126,10 +128,10 @@ export class AuthTestContext {
     return builder
   }
 
-  getAuthenticatedUser(): TestUserAuthenticated {
+  getAuthenticatedUser(): UserAuthenticated {
     const entity = this.fixtures.user.entity
 
-    return { user: entity, sid: TestEnd2EndUtils.SESSION_ID } as TestUserAuthenticated
+    return { user: entity, sid: TestEnd2EndUtils.SESSION_ID } as UserAuthenticated
   }
 
   async up(moduleRef: TestingModule): Promise<void> {
@@ -202,7 +204,7 @@ type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete'
 
 type TestRequest = (method: HttpMethod, path: string) => request.Test
 
-type TestUserAuthenticated = { user: UserEntity; sid: string }
+type UserAuthenticated = { user: UserEntity; sid: string }
 
 type ProviderToken = typeof ITokenAdapter | typeof ISessionAdapter | typeof ICacheAdapter
 /**

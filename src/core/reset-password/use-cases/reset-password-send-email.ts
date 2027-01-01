@@ -7,7 +7,7 @@ import { EmailSendInput } from '@/infra/email'
 import { ISecretsAdapter } from '@/infra/secrets'
 import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
 import { ITokenAdapter } from '@/libs/token'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 import { UUIDUtils } from '@/utils/uuid'
@@ -30,6 +30,7 @@ export type ResetPasswordSendEmailUsecaseArgs = {
   readonly secret: ISecretsAdapter
 }
 
+@WithErrorOperation()
 export class ResetPasswordSendEmailUsecase implements IUsecase {
   private readonly args: ResetPasswordSendEmailUsecaseArgs
 

@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { ISessionAdapter } from '@/libs/session'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { ApiBadRequestException } from '@/utils/exception'
 import { InferSchema, Schema } from '@/utils/schema'
@@ -26,6 +26,7 @@ export type UserChangePasswordUsecaseArgs = {
   readonly session: ISessionAdapter
 }
 
+@WithErrorOperation()
 export class UserChangePasswordUsecase implements IUsecase {
   private readonly args: UserChangePasswordUsecaseArgs
 

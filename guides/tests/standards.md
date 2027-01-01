@@ -49,7 +49,7 @@ what is under test:
   ```typescript
   describe(UserCreateUsecase.name, () => {})
   describe(UserController.name, () => {})
-  describe(ensureTraceId.name, () => {})
+  describe(ensureTraceFields.name, () => {})
   ```
 
   Nested `describe` blocks may group behaviors.
@@ -74,11 +74,11 @@ End-to-end tests use the route-oriented variant described in
 
 ### Mocks
 
-- **Mocks are created only through `TestUtils`**: `mockResolvedValue`,
+- **Mocks are created only through `MockUtils`**: `mockResolvedValue`,
   `mockReturnValue`, `mockRejectedValue`, `mockImplementation` and their `Once`
   variants. Using `jest.fn`, `jest.mock` or any other `jest.*` API to create a
-  mock inside a test is **forbidden**; everything needed already exists in
-  `TestUtils`. A very specific case may open an exception, and it must be
+  mock inside a test is **forbidden**; the typed helpers are in `MockUtils`.
+  A very specific case may open an exception, and it must be
   justified in the review.
 - **The generic type is required**, so the mocked value is checked against the
   contract instead of being inferred from whatever was passed:
@@ -88,9 +88,11 @@ End-to-end tests use the route-oriented variant described in
   repository.findOne = MockUtils.mockResolvedValue<UserEntity>(null)
   ```
 
-- **Infrastructure doubles come from `MockInfraUtils`** (logger, repository,
-  secrets, cache, HTTP, email, database, distributed lock, idempotency). Do
-  not build and cast partial adapters by hand. See [MockUtils](./mock.md).
+- **Mock ports with the appropriate `MockUtils` helper**: use
+  `MockUtils.mockProvider(Port, methods?)` for Nest providers and
+  `MockUtils.Mock<Port>()` for direct construction. `MockUtils.Infra.Logger()`
+  and `MockUtils.Infra.Secret()` provide configured mocks for those adapters.
+  Do not build and cast partial adapters by hand. See [MockUtils](./mock.md).
 - **Basic values come from `MockUtils` first**: `UUID()`, `ObjectId()`,
   `Date()`, `Text()`, `Number()`, `Boolean()`, `Tracing()`, `User()`. Use
   `MockUtils.faker` only for values `MockUtils` does not provide.
@@ -122,8 +124,8 @@ End-to-end tests use the route-oriented variant described in
 
 - Faker values are not reproducible. Use literals or `overrides` for values
   that drive behavior or assertions, and fixed dates or spies for time.
-- `MockUtils.Array(item)` repeats the same reference; create independent
-  objects when the test needs them.
+- `MockUtils.Array(length, factory)` calls the factory for every element; use
+  it to create independent objects when the test needs them.
 - Keep invalid data intentionally invalid in validation tests.
 
 ### Assertions
@@ -142,6 +144,40 @@ End-to-end tests use the route-oriented variant described in
 - Prefer exported constants of the source over copied literals (cache key
   prefixes, sentinels, defaults), so a change in the source cannot leave the
   test asserting the old value.
+- Prefer `TestUtils.expectToHaveBeenCalledWith` for object or tuple arguments
+  when checking them against a mock's signature adds useful type safety. Use
+  native Jest matchers for simple primitives or when the assertion depends on
+  call order or a specific invocation.
+- Use `TestUtils.toMatchObject`, `TestUtils.rejectsToMatchObject`, and
+  `TestUtils.objectContaining` when their typed partial shape adds value. Keep
+  native Jest matchers when they need asymmetric matchers or the wrapper would
+  not improve type safety.
+- Use `TestUtils.thirdPartyError(message)` for plain errors that represent a
+  database driver, library, or other dependency failure. Use the application's
+  exception classes when testing errors created by the application.
+
+### Error operation metadata
+
+Use the class-level `@WithErrorOperation()` on use cases and providers when
+their errors should identify the method that failed and do not already carry a
+more specific operation. It adds `ClassName.methodName` to thrown or rejected
+errors and preserves an existing operation. This improves server-side error
+logging without changing the response body.
+
+```typescript
+@WithErrorOperation()
+export class UserCreateUsecase {
+  async execute(input: UserCreateInput): Promise<void> {
+    await this.userRepository.create(input)
+  }
+}
+```
+
+Apply the decorator to the class, not to individual methods. **Never apply it
+to controllers**: wrapping controller handlers interferes with Nest route
+discovery and can cause 404 or route-not-found responses. Put it on the
+controller's use case or provider instead. See
+[WithErrorOperation](../decorators/with-error-context.md).
 
 ### Property names: `TestUtils.nameOf`
 
@@ -216,7 +252,7 @@ describe(UserCreateUsecase.name, () => {
             event: IEventAdapter,
             roleRepository: IRoleRepository
           ) => {
-            return new UserCreateUsecase(userRepository, logger, event, roleRepository)
+            return new UserCreateUsecase({ repository: userRepository, logger, event, roleRepository })
           },
           inject: [IUserRepository, ILoggerAdapter, IEventAdapter, IRoleRepository]
         }
@@ -238,38 +274,37 @@ describe(UserCreateUsecase.name, () => {
 ### Input validation comes first
 
 When the method under test is decorated with `@ValidateSchema(Schema)`, the
-**first test** of the suite validates the input, in this exact form:
+**first test** of the suite validates the input. If the scenario passes an
+empty input to check every required field, use `toMatchEmptyInputIssues` with
+the schema rather than maintaining a manual issue list:
 
 ```typescript
 test('when no input is specified, should expect an error', async () => {
   await TestUtils.expectZodError(
     () => usecase.execute({} as UserCreateInput, MockUtils.Tracing()),
     (issues) => {
-      expect(issues).toEqual([
-        {
-          message: 'Invalid input: expected string, received undefined',
-          path: TestUtils.nameOf<UserCreateInput>('email')
-        },
-        {
-          message: 'Invalid input: expected string, received undefined',
-          path: TestUtils.nameOf<UserCreateInput>('name')
-        },
-        {
-          message: 'Invalid input: expected string, received undefined',
-          path: TestUtils.nameOf<UserCreateInput>('password')
-        },
-        {
-          message: 'Invalid input: expected array, received undefined',
-          path: TestUtils.nameOf<UserCreateInput>('roles')
-        }
-      ])
+      expect(issues).toMatchEmptyInputIssues(UserCreateSchema)
     }
   )
 })
 ```
 
-- Assert every required field, with its message and `nameOf` path, in the
-  order the schema reports them.
+- When the decorator receives multiple schemas, it validates the corresponding
+  method arguments independently and collects issues from both. Pass an invalid
+  value for each argument and pass each schema to the matcher:
+
+  ```typescript
+  await TestUtils.expectZodError(
+    () => usecase.execute({} as UpdateInput, {} as UpdateParamsInput),
+    (issues) => {
+      expect(issues).toMatchEmptyInputIssues(UpdateSchema, UpdateParamsSchema)
+    }
+  )
+  ```
+
+- Keep manual `issues` assertions when a test needs exact messages, paths, or
+  only a subset of validation errors. The matcher is for the case where the
+  whole empty-input schema is the contract under test.
 - Valid inputs for the remaining tests are generated from the same schema:
 
   ```typescript
@@ -325,20 +360,38 @@ describe(CacheAsideService.name, () => {
   const ttlSeconds = 60
   const redisError = new ApiServiceUnavailableException({ message: 'Redis unavailable' })
 
-  let logger: MockInfraOutput<ILoggerAdapter>
-  let cache: MockInfraOutput<ICacheAdapter>
+  let args: CacheAsideServiceArgs
   let service: CacheAsideService
 
   beforeEach(() => {
-    logger = MockInfraUtils.Logger()
-    cache = MockInfraUtils.Cache()
-    service = new CacheAsideService(logger, cache)
+    args = MockUtils.MockArgs(CacheAsideService)
+    service = new CacheAsideService(args)
   })
 })
 ```
 
-- Build the unit with `new`, passing `MockInfraUtils` doubles for its ports.
-  Type them as `MockInfraOutput<Port>` when the test reads `.mock.calls`.
+- `MockUtils.MockArgs(Unit)` creates deep-mocked constructor arguments for
+  direct construction. Use `MockUtils.Mock<Port>()` for individual ports or
+  `MockUtils.Infra.Logger()` / `MockUtils.Infra.Secret()` when their configured
+  defaults are useful.
+- Type constructor arguments with the `{ClassName}Args` type declared beside
+  the class, and use `MockUtils.MockArgs(ClassName)` to create them. Reserve
+  `MockUtils.Mock<T>()` for standalone objects and dependencies, not for
+  assembling the unit's constructor arguments.
+- When a test constructs the same repository or service repeatedly, use a
+  small local `createRepository(args: RepositoryArgs)`-style factory as the
+  single construction point. Accept the typed args, and provide defaults only
+  when they make individual scenarios clearer. Do not add a factory for a
+  simple one-off construction:
+
+  ```typescript
+  const createCacheAsideService = (args: CacheAsideServiceArgs) => new CacheAsideService(args)
+
+  beforeEach(() => {
+    args = MockUtils.MockArgs(CacheAsideService)
+    service = createCacheAsideService(args)
+  })
+  ```
 - Values shared by many tests (keys, TTLs, error instances) are constants at
   `describe` level.
 - A setup repeated in several tests becomes a small local helper, with a short
@@ -356,18 +409,18 @@ Configure each mock inside the test that needs it, as in the
 ```typescript
 test('when a cache read fails, should load and store the value', async () => {
   const loader = MockUtils.mockResolvedValue<typeof loaded>(loaded)
-  cache.get = MockUtils.mockRejectedValue<string | null>(redisError)
-  cache.multiExec = MockUtils.mockResolvedValue<void>()
+  args.cache.get = MockUtils.mockRejectedValue<string | null>(redisError)
+  args.cache.multiExec = MockUtils.mockResolvedValue<void>()
 
   await expect(service.readThrough(key, loader, { ttlSeconds })).resolves.toEqual(loaded)
 
   expect(loader).toHaveBeenCalledTimes(1)
-  expect(logger.error).toHaveBeenCalledTimes(1)
+  expect(args.logger.error).toHaveBeenCalledTimes(1)
 })
 ```
 
 - Callbacks the unit receives (loaders, operations, handlers) are
-  `TestUtils` mocks too; assert them with `toHaveBeenCalledTimes` /
+  `MockUtils` mocks too; assert them with `toHaveBeenCalledTimes` /
   `toHaveBeenCalledWith` instead of hand-made counters.
 - Sequences of results use the `Once` variants:
   `MockUtils.mockResolvedValueOnce<T>(first).mockResolvedValueOnce(second)`.
@@ -380,7 +433,7 @@ test('when a cache read fails, should load and store the value', async () => {
 - **Decorators**: apply them to a small local class inside the test and assert
   the behavior of the decorated method.
 - **Interceptors and guards**: build a minimal typed `ExecutionContext` and
-  `CallHandler`; mock collaborators such as `Reflector` with `TestUtils`.
+  `CallHandler`; mock collaborators such as `Reflector` with `MockUtils`.
 - **Time**: freeze it with `MockUtils.spyOn(Date, 'now')`, in `beforeEach`
   when every test needs it.
 - **Concurrency**: control promises by hand (resolve/reject when the test
@@ -421,7 +474,7 @@ describe(CacheAsideService.name, () => {
   beforeAll(async () => {
     await redisContainer.start()
     cache = redisContainer.getCache()
-    service = new CacheAsideService(MockInfraUtils.Logger(), cache)
+    service = new CacheAsideService({ logger: MockUtils.Infra.Logger(), cache })
   })
 
   afterEach(async () => {
@@ -438,8 +491,8 @@ describe(CacheAsideService.name, () => {
   `getCache()`, `getClient()`, `getConnection()`, `getDataSource()`). An HTTP
   client uses a local scripted server started in `beforeAll` and reset between
   tests.
-- Only the real dependency is real. Ports that are not under test, such as the
-  logger, still come from `MockInfraUtils`.
+- Only the dependency under test is real. Ports not under test, such as the
+  logger, still use `MockUtils` mocks.
 - Clean only the state the suite owns (`flushdb()` on its own container,
   `deleteMany({})` on its own collection). Never flush a shared service.
 
@@ -456,7 +509,7 @@ describe(CacheAsideService.name, () => {
 
 - Seed preconditions directly through the raw client (`mset`, `model.create`)
   so the test controls exactly what is stored.
-- Callbacks passed to the component are `TestUtils` mocks, asserted with
+- Callbacks passed to the component are `MockUtils` mocks, asserted with
   `toHaveBeenCalledTimes`/`toHaveBeenCalledWith`.
 - For concurrency, use a loader the test resolves by hand, exposing a
   `started` promise, instead of sleeping.
@@ -476,70 +529,46 @@ container, client and timer they open.
 
 Used for controllers in `src/modules/{domain}/__tests__/controller.spec.ts`.
 The Nest lifecycle is **required**: the real module runs over real PostgreSQL
-and Redis (Testcontainers), and requests go through Supertest. Only what
-crosses the service boundary is replaced.
+and Redis (Testcontainers), and requests go through Supertest. Use
+`AuthTestContext` for the shared guards, auth setup, and fixture lifecycle.
 
 ### Setup
 
 ```typescript
-describe(UserController.name, () => {
-  let app: INestApplication
-  let redisService: ICacheAdapter
-  let userRepository: IUserRepository
+import { type AuthTestApp, AuthTestContext } from '@/utils/test/e2e'
 
-  const redisContainer = new TestRedisContainer()
-  const postgresContainer = new TestPostgresContainer()
-  const userFixture = new UserFixture()
-  const sessionAdapter = TestEnd2EndUtils.sessionMock()
+describe(UserController.name, () => {
+  let context: AuthTestApp
+  const auth = new AuthTestContext()
 
   beforeAll(async () => {
-    await postgresContainer.start()
-    await redisContainer.start()
-    redisService = redisContainer.getCache()
+    await auth.start()
+    context = await auth.createApp({ imports: [UserModule] })
+  })
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        UserModule,
-        GuardsModule,
-        TestEnd2EndUtils.getPostgresModule(postgresContainer, postgresContainer.getConfiguration())
-      ]
-    })
-      .overrideProvider(ITokenAdapter)
-      .useValue({
-        verify: MockUtils.mockResolvedValue<UserRequest>({
-          name: userFixture.entity.name,
-          email: userFixture.entity.email,
-          id: userFixture.entity.id,
-          sid: TestEnd2EndUtils.SESSION_ID
-        })
-      })
-      .overrideProvider(ISessionAdapter)
-      .useValue(sessionAdapter)
-      .overrideProvider(ICacheAdapter)
-      .useValue(redisService)
-      .overrideProvider(ILoggerAdapter)
-      .useValue(MockInfraUtils.Logger())
-      .compile()
+  beforeEach(async () => auth.up(context.module))
+  afterEach(async () => auth.down())
 
-    app = await TestEnd2EndUtils.createApp(moduleRef)
-    userRepository = moduleRef.get(IUserRepository)
+  afterAll(async () => {
+    await context.app.close()
+    await auth.close()
+  })
+
+  it('/GET /users should list users', async () => {
+    await context.request.authenticated('get', '/users').expect(200)
   })
 })
 ```
 
-- Containers and fixtures are created at `describe` level and started in
-  `beforeAll`; the module is compiled **once** per suite.
-- Import the domain module, `GuardsModule` and
-  `TestEnd2EndUtils.getPostgresModule(...)`.
-- Override only the boundary:
-  - `ITokenAdapter.verify` returns the fixture user, so
-    `TestEnd2EndUtils.AUTHORIZATION_HEADER` authenticates as that user;
-  - `ISessionAdapter` uses `TestEnd2EndUtils.sessionMock()`;
-  - `ICacheAdapter` uses the Redis container cache;
-  - `ILoggerAdapter` uses `MockInfraUtils.Logger()`.
-- Create the app with `TestEnd2EndUtils.createApp(moduleRef)`, which installs
-  tracing and waits for Fastify.
-- Read repositories from `moduleRef.get(...)`; fixtures persist through them.
+- `AuthTestContext` adds the guards and PostgreSQL test module and applies the
+  standard token, session, and Redis setup. Do not duplicate those providers or
+  fixtures in each module test.
+- Create the context and any additional test-owned containers at `describe`
+  level, start them in `beforeAll`, and compile the app once per suite.
+- Use `configure` for test-specific provider changes and
+  `excludeDefaultOverrides` when a test needs an original auth/cache provider.
+  See [Authenticated E2E tests](./auth.md) for examples.
+- Read other providers through `context.module.get(...)`.
 
 ### Data: fixtures
 
@@ -550,21 +579,21 @@ state. Their structure and lifecycle are in [Database fixtures](./fixtures.md).
 ### Cleanup
 
 ```typescript
+beforeEach(async () => auth.up(context.module))
+
 afterEach(async () => {
-  await userFixture.down(userRepository)
-  await redisService.del(Namespaces.userById(userFixture.entity.id))
+  await auth.down()
 })
 
 afterAll(async () => {
-  await userFixture.down(userRepository)
-  await redisService.client.flushall()
-  await postgresContainer.close()
-  await redisContainer.close()
-  await app.close()
+  await context.app.close()
+  await auth.close()
 })
 ```
 
-Remove the cache keys a test can create, close the containers and the app.
+Seed shared fixtures before each test and call `auth.down()` afterwards. Close
+the app before the containers. The context closes its own PostgreSQL/Redis
+containers; close any additional containers owned by the test separately.
 
 ### Test names
 
@@ -579,8 +608,9 @@ it(`/POST /v1/users with an ended session (logout) should return 401`, ...)
 
 ### Requests and assertions
 
-- Send `.set(...TestEnd2EndUtils.AUTHORIZATION_HEADER)` on authenticated routes,
-  and add one test per protected route without it.
+- Use `context.request.authenticated(method, path)` for protected routes and
+  `context.request.public(method, path)` for public routes or requests expected
+  to fail authentication. This makes the intended auth behavior explicit.
 - Assert error statuses through the exception class, not a literal:
 
   ```typescript
@@ -608,5 +638,5 @@ See also [Module controller tests](../modules/test.md) and
 - [Core use-case tests](../core/test.md)
 - [Module controller tests](../modules/test.md)
 - [TestUtils](./utils.md)
-- [MockUtils, MockInfraUtils and Schema.mock](./mock.md)
+- [MockUtils and Schema.mock](./mock.md)
 - [Testcontainers](./containers.md)

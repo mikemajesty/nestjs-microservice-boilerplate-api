@@ -22,8 +22,11 @@ timeout does not cancel or bound work performed by guards.
 
 ## Distributed propagation
 
-`X-Request-Deadline` carries the deadline as Unix epoch milliseconds. `HttpBuilder`
-automatically forwards the active deadline on outbound requests, alongside `traceid`.
+`X-Request-Deadline` carries the deadline as Unix epoch milliseconds. `HttpBuilder` automatically forwards the active deadline on outbound requests,
+alongside `x-correlation-id` and `x-trace-id`. OpenTelemetry HTTP
+instrumentation separately propagates the distributed trace context using its
+configured propagator. See [Request Context](./request-context.md) for the
+meaning of each identifier.
 The receiving service validates the header and takes the earlier of it and its own
 route/global timeout. An invalid value returns `400`; an expired deadline returns `408`.
 

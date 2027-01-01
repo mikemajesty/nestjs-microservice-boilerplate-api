@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/core/usecase.md
  */
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 import { UUIDUtils } from '@/utils/uuid'
@@ -19,6 +19,7 @@ export type PermissionCreateUsecaseArgs = {
   readonly logger: ILoggerAdapter
 }
 
+@WithErrorOperation()
 export class PermissionCreateUsecase implements IUsecase {
   private readonly args: PermissionCreateUsecaseArgs
 

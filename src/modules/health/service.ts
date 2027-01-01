@@ -6,8 +6,10 @@ import type { OnModuleDestroy } from '@nestjs/common'
 import type { Connection, mongo } from 'mongoose'
 import { ConnectionStates } from 'mongoose'
 import os from 'os'
+import type { Pool } from 'pg'
 import { currentLoad } from 'systeminformation'
 import type { DataSource } from 'typeorm'
+import type { PostgresDriver } from 'typeorm/driver/postgres/PostgresDriver'
 import v8 from 'v8'
 
 import type { ICacheAdapter } from '@/infra/cache'
@@ -37,6 +39,7 @@ import type {
   MongoConnectionOutput,
   PercentFormatted,
   PostgresConnectionOutput,
+  PostgresPoolOutput,
   ProcessOutput,
   RedisInfoOutput
 } from './types'
@@ -320,6 +323,20 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
     }
   }
 
+  getPostgresPoolMetrics(): PostgresPoolOutput | null {
+    const pool = (this.args.postgres.driver as PostgresDriver).master as Pool | undefined
+
+    if (!pool) return null
+
+    return {
+      total: pool.totalCount,
+      idle: pool.idleCount,
+      inUse: pool.totalCount - pool.idleCount,
+      waiting: pool.waitingCount,
+      max: pool.options.max
+    }
+  }
+
   async getRedisInfo(): Promise<RedisInfoOutput | null> {
     try {
       const raw = await this.withTimeout(this.args.redis.client.info(), 'Redis INFO')
@@ -443,6 +460,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
   private async collectMetrics(server: Server): Promise<MetricsOutput> {
     const runtime = this.getRuntimeWindow()
     const memory = this.getMemory()
+    const postgresPool = this.getPostgresPoolMetrics()
 
     const [cpu, connections, mongo, postgresConnection, databaseSizeBytes, redis] = await Promise.all([
       this.getHostCpu(),
@@ -471,7 +489,7 @@ export class HealthService implements IHealthAdapter, OnModuleDestroy {
       network: { connections },
       cpu,
       mongo,
-      postgres: { connection: postgresConnection, databaseSizeBytes },
+      postgres: { connection: postgresConnection, pool: postgresPool, databaseSizeBytes },
       redis
     }
   }

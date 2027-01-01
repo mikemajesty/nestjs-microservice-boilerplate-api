@@ -51,7 +51,7 @@ export class IdempotencyPostgresSchema extends BaseEntity implements IPostgresSc
   expiresAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(IdempotencyPostgresSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(IdempotencyPostgresSchema, this.connectionName)
   }
 
   connectionName = PostgresConnectionName.PRIMARY

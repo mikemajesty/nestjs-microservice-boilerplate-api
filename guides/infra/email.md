@@ -114,16 +114,17 @@ import { IEventAdapter } from '@/libs/event'
 import { EventNameEnum } from '@/libs/event/types'
 
 export class UserCreateUsecase implements IUsecase {
-  constructor(
-    private readonly userRepository: IUserRepository,
-    private readonly event: IEventAdapter
-  ) {}
+  private readonly args: UserCreateUsecaseArgs
+
+  constructor(args: UserCreateUsecaseArgs) {
+    this.args = args
+  }
 
   async execute(input: UserCreateInput) {
-    const user = await this.userRepository.create(entity.toData())
+    const user = await this.args.repository.create(entity.toData())
 
     // ✅ Fires event and returns immediately
-    this.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
+    this.args.event.emit<EmailSendInput>(EventNameEnum.SEND_EMAIL, {
       email: input.email,
       subject: 'Welcome',
       template: 'welcome', // Name of .handlebars file
@@ -133,18 +134,29 @@ export class UserCreateUsecase implements IUsecase {
     return user // Response doesn't wait for email
   }
 }
+
+type UserCreateUsecaseArgs = {
+  readonly repository: IUserRepository
+  readonly event: IEventAdapter
+}
 ```
 
 ### 2️⃣ EmailService Processes the Event
 
 ```typescript
+type EmailServiceArgs = {
+  readonly secrets: ISecretsAdapter
+  readonly logger: ILoggerAdapter
+  readonly transporter: Transporter<SMTPTransport.SentMessageInfo>
+}
+
 @Injectable()
 export class EmailService implements IEmailAdapter {
-  constructor(
-    private readonly secrets: ISecretsAdapter,
-    private readonly logger: ILoggerAdapter,
-    private readonly transporter: Transporter<SMTPTransport.SentMessageInfo>
-  ) {}
+  private readonly args: EmailServiceArgs
+
+  constructor(args: EmailServiceArgs) {
+    this.args = args
+  }
 
   async send(input: EmailSendInput): Promise<EmailSendOutput> {
     // 1. Reads template from filesystem
@@ -155,7 +167,7 @@ export class EmailService implements IEmailAdapter {
 
     // 3. Builds options
     const options = () => ({
-      from: this.secrets.EMAIL.FROM,
+      from: this.args.secrets.EMAIL.FROM,
       to: input.email,
       subject: input.subject,
       html: compiledTemplate(input.payload) // Injects variables
@@ -163,7 +175,7 @@ export class EmailService implements IEmailAdapter {
 
     // 4. Sends via nodemailer
     return new Promise((res, rej) => {
-      this.transporter.sendMail(options(), (error, info) => {
+      this.args.transporter.sendMail(options(), (error, info) => {
         if (error) return rej(error)
         return res(info)
       })
@@ -174,7 +186,7 @@ export class EmailService implements IEmailAdapter {
   @OnEvent(EventNameEnum.SEND_EMAIL)
   async handleSendEmailEvent(payload: EmailSendInput) {
     await this.send(payload)
-    this.logger.info({ message: 'email sended successfully.' })
+    this.args.logger.info({ message: 'email sended successfully.' })
   }
 }
 ```
@@ -257,7 +269,7 @@ The module injects the already configured Transporter via factory:
             pass: secret.EMAIL.PASS
           }
         })
-        return new EmailService(secret, logger, transporter)
+        return new EmailService({ secrets: secret, logger, transporter })
       },
       inject: [ISecretsAdapter, ILoggerAdapter]
     }

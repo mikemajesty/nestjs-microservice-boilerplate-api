@@ -36,7 +36,7 @@ beforeEach(async () => {
       MockUtils.mockProvider(ICatRepository),
       {
         provide: ICatCreate,
-        useFactory: (repository: ICatRepository) => new CatCreateUsecase(repository),
+        useFactory: (repository: ICatRepository) => new CatCreateUsecase({ repository }),
         inject: [ICatRepository]
       }
     ]

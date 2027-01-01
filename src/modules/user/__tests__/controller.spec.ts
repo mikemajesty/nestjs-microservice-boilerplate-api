@@ -24,9 +24,15 @@ describe(UserController.name, () => {
   let context: AuthTestApp
 
   const auth = new AuthTestContext()
-  const sessionAdapter = TestEnd2EndUtils.sessionMock()
 
   const user = auth.fixtures.user.entity
+
+  const sessionAdapter = TestEnd2EndUtils.sessionMock({
+    email: user.email,
+    id: user.id,
+    name: user.name,
+    roles: user.getRoleNames()
+  })
 
   beforeAll(async () => {
     await auth.start()

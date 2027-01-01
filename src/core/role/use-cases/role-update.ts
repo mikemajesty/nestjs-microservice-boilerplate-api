@@ -3,7 +3,7 @@
  */
 import { IRoleRepository } from '@/core/role/repository/role'
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 
@@ -20,6 +20,7 @@ export type RoleUpdateUsecaseArgs = {
   readonly logger: ILoggerAdapter
 }
 
+@WithErrorOperation()
 export class RoleUpdateUsecase implements IUsecase {
   private readonly args: RoleUpdateUsecaseArgs
 

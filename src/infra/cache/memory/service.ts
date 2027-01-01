@@ -146,7 +146,7 @@ export class CacheMemoryService implements ICacheAdapter<NodeCache> {
       message: `${method} is not supported by ${this.constructor.name}`,
       metadata: {
         code: 'METHOD_NOT_IMPLEMENTED',
-        operation: this.constructor.name,
+        operation: `${this.constructor.name}.${method}`,
         details: [
           `The ${method} operation requires backend features that are not available in an in-memory cache.`,
           'node-cache stores plain key/value pairs and does not support atomic or structured commands.',

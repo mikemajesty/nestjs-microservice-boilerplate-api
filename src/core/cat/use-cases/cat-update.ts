@@ -3,7 +3,7 @@
  */
 import { ICatRepository } from '@/core/cat/repository/cat'
 import { ILoggerAdapter } from '@/infra/logger'
-import { ValidateSchema } from '@/utils/decorators'
+import { ValidateSchema, WithErrorOperation } from '@/utils/decorators'
 import { IUsecase } from '@/utils/domain/usecase'
 import { InferSchema } from '@/utils/schema'
 
@@ -20,6 +20,7 @@ export type CatUpdateUsecaseArgs = {
   readonly logger: ILoggerAdapter
 }
 
+@WithErrorOperation()
 export class CatUpdateUsecase implements IUsecase {
   private readonly args: CatUpdateUsecaseArgs
 

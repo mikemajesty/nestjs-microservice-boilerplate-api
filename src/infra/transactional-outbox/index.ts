@@ -9,4 +9,18 @@ export {
 export { TransactionOutboxFailureKindEnum, TransactionOutboxStatusEnum } from './entity'
 export { TransactionalOutboxMongoModule } from './mongo'
 export { TransactionalOutboxPostgresModule } from './postgres'
-export * from './types'
+export type {
+  OutboxClaimedEvent,
+  OutboxClaimInput,
+  OutboxClaimOutput,
+  OutboxEnqueueInput,
+  OutboxEnqueueOutput,
+  OutboxMarkFailedInput,
+  OutboxMarkFailedOutput,
+  OutboxMarkPermanentFailureInput,
+  OutboxMarkPermanentFailureOutput,
+  OutboxMarkPublishedInput,
+  OutboxMarkPublishedOutput,
+  OutboxSweptEvent,
+  TransactionalOutboxModuleOptions
+} from './types'

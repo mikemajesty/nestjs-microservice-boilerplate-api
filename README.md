@@ -765,9 +765,9 @@ export class CatEntity {
 import { BaseEntity } from '@/utils/domain'
 
 export class CatEntity extends BaseEntity<CatEntity>() {
-  name!: Cat['name']
-  breed!: Cat['breed']
-  age!: Cat['age']
+  readonly name!: Cat['name']
+  readonly breed!: Cat['breed']
+  readonly age!: Cat['age']
 
   constructor(entity: Cat) {
     super(CatEntitySchema)
@@ -778,7 +778,7 @@ export class CatEntity extends BaseEntity<CatEntity>() {
 
 // ✅ CORRECT - Sub-entity: extends BaseEntity + ensureID(), but is not the aggregate root
 export class UserPasswordEntity extends BaseEntity<UserPasswordEntity>() {
-  hash!: UserPassword['hash']
+  readonly hash!: UserPassword['hash']
 
   constructor(entity: UserPassword) {
     super(UserPasswordEntitySchema)
@@ -1755,7 +1755,7 @@ Utility functions and helpers.
 | [Exception](guides/utils/exception.md)       | Exception handling        |
 | [Crypto](guides/utils/crypto.md)             | Encryption utilities      |
 | [Date](guides/utils/date.md)                 | Date manipulation         |
-| [Validator](guides/utils/validator.md)       | Validation helpers        |
+| [Schema](guides/utils/schema.md)             | Shared Zod validation     |
 | [Collection](guides/utils/collection.md)     | Array utilities           |
 | [Search](guides/utils/search.md)             | Search utilities          |
 | [Entity](guides/utils/entity.md)             | BaseEntity utilities      |

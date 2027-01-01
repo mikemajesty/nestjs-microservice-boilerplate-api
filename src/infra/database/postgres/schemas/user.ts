@@ -72,7 +72,7 @@ export class UserPostgresSchema extends BaseEntity implements IPostgresSchema {
   deletedAt!: Date
 
   repository(): AnyFunction | string {
-    return getRepositoryToken(UserPostgresSchema, PostgresConnectionName.PRIMARY)
+    return getRepositoryToken(UserPostgresSchema, this.connectionName)
   }
 
   connectionName = PostgresConnectionName.PRIMARY

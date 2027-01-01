@@ -7,14 +7,16 @@ Both kinds expose a method named `repository`, but its return value is intention
 ```typescript
 interface IMongoSchema<T> {
   repository(connection: Connection): PaginateModel<T>
+  connectionName: string
 }
 
 interface IPostgresSchema {
   repository(): AnyFunction | string
+  connectionName: string
 }
 ```
 
-`IMongoSchema.repository(connection)` creates or retrieves a Mongoose model on the caller's connection. `IPostgresSchema.repository()` returns the Nest injection token for the TypeORM repository. This centralizes connection-specific model/token creation on each schema, while leaving repository behavior in `src/infra/repository/`.
+`IMongoSchema.repository(connection)` creates or retrieves a Mongoose model on the caller's connection. `IPostgresSchema.repository()` returns the Nest injection token for the TypeORM repository. Both schema contracts expose `connectionName`; the consuming module uses it to register the Mongo connection or PostgreSQL feature repository. Repository behavior remains in `src/infra/repository/`.
 
 ## MongoDB
 
@@ -33,13 +35,13 @@ The module registers the model through this factory and wraps it in `CatReposito
 ```typescript
 const model = new Cat().repository(connection)
 model.connection = connection
-return new CatRepository(model)
+return new CatRepository({ repository: model })
 ```
 
 The same factory is useful in integration tests that need the real Cat repository without booting `CatModule`:
 
 ```typescript
-const repository = new CatRepository(new Cat().repository(mongoContainer.getConnection()))
+const repository = new CatRepository({ repository: new Cat().repository(mongoContainer.getConnection()) })
 ```
 
 Use the repository for feature operations and assertions. Use the model directly only when the test specifically exercises Mongoose behavior that the repository does not expose. `FencingCounter` uses the same `IMongoSchema<T>` pattern for its separate counter collection.
@@ -56,15 +58,16 @@ When adding a Mongo schema:
 
 A PostgreSQL schema is a TypeORM entity that maps a table. `RoleSchema` in `src/infra/database/postgres/schemas/role.ts` is the reference for the schema repository method; `UserSchema` shows relations.
 
-`RoleSchema.repository()` returns `getRepositoryToken(RoleSchema, PostgresConnectionName.PRIMARY)`. It does not create a repository instance. The module first registers the entity with `TypeOrmModule.forFeature`, then uses the token in its provider:
+`RoleSchema.repository()` returns `getRepositoryToken(RoleSchema, this.connectionName)`. It does not create a repository instance. The schema's `connectionName` is the source of truth for both the repository token and the feature registration:
 
 ```typescript
-TypeOrmModule.forFeature([RoleSchema], PostgresConnectionName.PRIMARY)
+const schema = new RoleSchema()
+TypeOrmModule.forFeature([RoleSchema], schema.connectionName)
 
 {
   provide: IRoleRepository,
-  useFactory: (repository: RolePostgresModelRepository) => new RoleRepository(repository),
-  inject: [new RoleSchema().repository()]
+  useFactory: (repository: RolePostgresModelRepository) => new RoleRepository({ repository }),
+  inject: [schema.repository()]
 }
 ```
 
@@ -75,7 +78,7 @@ When adding a PostgreSQL schema:
 1. Define an `@Entity` with the explicit table name and mapped columns.
 2. Add TypeORM relations and indexes that support actual queries.
 3. Use `@CreateDateColumn`, `@UpdateDateColumn`, and `@DeleteDateColumn` for the standard timestamp and soft-delete fields where the table needs them.
-4. Implement `IPostgresSchema.repository()` with `getRepositoryToken(Entity, PostgresConnectionName.PRIMARY)`.
-5. Register the entity with `TypeOrmModule.forFeature` in the owning module and inject it through the schema's `repository()` token.
+4. Set `connectionName` and implement `IPostgresSchema.repository()` with `getRepositoryToken(Entity, this.connectionName)`.
+5. Set the schema's `connectionName` to the connection used by its `repository()` token. Register the entity in the owning module with `TypeOrmModule.forFeature([Entity], schema.connectionName)` and inject it through the schema's `repository()` token.
 
 The TypeORM CLI and runtime DataSource discover entities from `src/infra/database/postgres/schemas/`. A new schema still needs a migration for persisted database changes; see [Migrations](./migration.md).

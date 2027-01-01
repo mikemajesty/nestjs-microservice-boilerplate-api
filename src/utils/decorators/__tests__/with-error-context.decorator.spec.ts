@@ -17,21 +17,24 @@ class CatService {
 }
 
 describe(WithErrorOperation.name, () => {
-  test('when the error has no context, should add Class.method and rethrow the same error', async () => {
+  test('when the error has no operation, should add Class.method and rethrow the same error', async () => {
     const error = new ApiNotFoundException({ message: 'cat not found' })
 
     await expect(new CatService(error).find()).rejects.toBe(error)
     expect(error.operation).toBe('CatService.find')
   })
 
-  test('when the error already has a context, should keep it', async () => {
-    const error = new ApiNotFoundException({ message: 'cat not found', metadata: { operation: 'Origin', code: null } })
+  test('when the error already has an operation, should keep it', async () => {
+    const error = new ApiNotFoundException({
+      message: 'cat not found',
+      metadata: { operation: 'ExistingService.find', code: null }
+    })
 
     await expect(new CatService(error).find()).rejects.toBe(error)
-    expect(error.operation).toBe('Origin')
+    expect(error.operation).toBe('ExistingService.find')
   })
 
-  test('when the error is frozen, should wrap it with the context and keep it as cause', async () => {
+  test('when the error is frozen, should wrap it with the operation and keep it as cause', async () => {
     const error = Object.freeze(TestUtils.thirdPartyError('frozen'))
 
     const thrown = await new CatService(error).find().catch((e: BaseException) => e)
@@ -47,7 +50,7 @@ describe(WithErrorOperation.name, () => {
     TestUtils.toMatchObject<BaseException>(thrown, { message: 'boom', operation: 'CatService.find' })
   })
 
-  test('when applied to a sync method, should not compile', () => {
+  test('when applied to a sync method, should preserve its return value', () => {
     @WithErrorOperation()
     class SyncService {
       find(): string {
@@ -55,7 +58,7 @@ describe(WithErrorOperation.name, () => {
       }
     }
 
-    expect(SyncService).toBeDefined()
+    expect(new SyncService().find()).toBe('cat')
   })
 
   test('when a sync method throws, should add the context without becoming async', () => {
@@ -72,7 +75,7 @@ describe(WithErrorOperation.name, () => {
     expect(error).toHaveProperty('operation', 'SyncService.find')
   })
 
-  test('when a map is provided, should add the context to the mapped error', async () => {
+  test('when a map is provided, should add the operation to the mapped error', async () => {
     const mapped = TestUtils.thirdPartyError('mapped')
 
     @WithErrorOperation({ map: () => mapped })
