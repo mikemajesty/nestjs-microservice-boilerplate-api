@@ -2,7 +2,7 @@
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/secrets.md
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/infra/standards.md
  */
-import { LogLevelEnum } from '@/infra/logger'
+import { LogLevelEnum } from '@/infra/logger/types'
 import { Schema } from '@/utils/schema'
 import type { ZodInferSchema } from '@/utils/types'
 

@@ -3,6 +3,8 @@
  */
 import { AsyncContext } from '../async-context'
 
+export const CORRELATION_ID_HEADER = 'x-correlation-id'
+
 export class RequestContextStore {
   private static readonly storage = new AsyncContext<RequestContext>()
 

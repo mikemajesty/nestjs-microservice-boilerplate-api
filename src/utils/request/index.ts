@@ -13,6 +13,9 @@ import type { UserEntity } from '@/core/user/entity/user'
 
 import type { PickProperties } from '../types'
 import { UUIDUtils } from '../uuid'
+import { CORRELATION_ID_HEADER } from './context'
+
+export { CORRELATION_ID_HEADER }
 
 export type TracingType = {
   span: Span
@@ -78,7 +81,6 @@ export const generalizePath = (path: string): string => {
  * Keep them lowercase because Node and Fastify normalize incoming header names.
  */
 export const REQUEST_ID_HEADER = 'x-request-id'
-export const CORRELATION_ID_HEADER = 'x-correlation-id'
 export const TRACE_ID_HEADER = 'x-trace-id'
 
 /**

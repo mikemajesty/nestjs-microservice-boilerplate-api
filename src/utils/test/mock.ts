@@ -15,11 +15,11 @@ import { EnvEnum } from '@/infra/secrets/types'
 import type { BaseException } from '../exception'
 import type { ApiTracingInput, TracingType, UserRequest } from '../request'
 import type { AnyType } from '../types'
-import { TestEnd2EndUtils } from './e2e'
 import type { MethodKeys, MockAnyFunction } from './utils'
 
 export class MockUtils {
   static faker: typeof faker = faker
+  static readonly SESSION_ID = 'e2e-session'
 
   static fn<T = void>(): jest.Mock<NoInfer<T>> {
     return jest.fn() as jest.Mock<NoInfer<T>>
@@ -133,7 +133,7 @@ export class MockUtils {
       email: faker.internet.email(),
       name: faker.person.fullName(),
       id: this.UUID(),
-      sid: TestEnd2EndUtils.SESSION_ID,
+      sid: this.SESSION_ID,
       roles: Object.values(RoleEnum),
       ...moock
     }

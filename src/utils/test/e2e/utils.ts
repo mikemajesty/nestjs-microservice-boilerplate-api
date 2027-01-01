@@ -79,7 +79,7 @@ export class TestEnd2EndUtils {
   static readonly AUTHORIZATION_HEADER: [string, string] = ['Authorization', 'Bearer fake-token']
 
   /** Session id carried by the mocked access token (`sid` claim). */
-  static readonly SESSION_ID = 'e2e-session'
+  static readonly SESSION_ID = MockUtils.SESSION_ID
 
   static sessionMock(user: SessionUserInput): jest.Mocked<ISessionAdapter> {
     return {

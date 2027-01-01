@@ -7,7 +7,7 @@ import { HttpException, HttpStatus } from '@nestjs/common'
 import type { $ZodCustomDef } from 'zod/v4/core'
 
 import { ObjectUtils } from './object'
-import { CORRELATION_ID_HEADER } from './request'
+import { CORRELATION_ID_HEADER } from './request/context'
 import type { ZodExceptionIssue } from './schema'
 import type { AnyType } from './types'
 
