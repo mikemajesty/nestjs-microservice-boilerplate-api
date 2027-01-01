@@ -1,4 +1,3 @@
-
 /**
  * @see https://github.com/mikemajesty/nestjs-microservice-boilerplate-api/blob/master/guides/setup/husky.md
  */
@@ -29,10 +28,32 @@ for (const directory of getDirectories(sourcePath)) {
 }
 
 const customScopes = [
-  'remove', 'revert', 'conflict', 'config', 'entity', 'utils', 'deps',
-  'modules', 'migration', 'core', 'swagger', 'usecases', 'ci', 'github',
-  'workflow', 'none', 'coverage', 'build', 'changelog', 'IaC', 'gitops',
-  'observability', 'global', 'infra', `guides`
+  'remove',
+  'revert',
+  'conflict',
+  'config',
+  'entity',
+  'utils',
+  'deps',
+  'modules',
+  'migration',
+  'core',
+  'swagger',
+  'usecases',
+  'ci',
+  'github',
+  'workflow',
+  'none',
+  'coverage',
+  'build',
+  'changelog',
+  'IaC',
+  'gitops',
+  'observability',
+  'global',
+  'infra',
+  `guides`,
+  `agent`
 ]
 
 customScopes.forEach((scope) => scopes.add(scope))
@@ -40,9 +61,7 @@ customScopes.forEach((scope) => scopes.add(scope))
 module.exports = {
   extends: ['@commitlint/config-conventional'],
 
-  ignores: [
-    (message) => /^chore\(release\):.*\[skip ci\]$/.test(message)
-  ],
+  ignores: [(message) => /^chore\(release\):.*\[skip ci\]$/.test(message)],
 
   rules: {
     'scope-empty': [2, 'never'],
