@@ -83,7 +83,7 @@ When an entity contains a Value Object, embed the Value Object's schema as the
 field schema. `BaseEntity` validates that nested data but does not hydrate it
 into a Value Object instance automatically. Reconstruct the value object when
 its behavior is needed, then write its `toData()` back through an entity
-method. See [using a Value Object inside an Entity](../utils/value-object.md#use-a-value-object-inside-an-entity)
+method. See [using Value Object data inside an Entity](../utils/value-object.md#use-value-object-data-inside-an-entity)
 for a complete example.
 
 ### Schema.mock for test data

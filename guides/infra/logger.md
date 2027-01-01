@@ -56,18 +56,22 @@ Structured logging service built on **Pino** with automatic shipping to **Grafan
 | `warn`  | `logger.warn()`  | Potential issues            | ✅           |
 | `error` | `logger.error()` | Errors (caught)             | ✅           |
 | `fatal` | `logger.fatal()` | Critical errors (app exits) | ✅           |
+| `silent` | - | Suppresses Pino log output | ❌ |
 
 ## ILoggerAdapter Interface
 
 ```typescript
+import type { AppHttpLogger, ErrorType, LogMessageOptions } from '@/infra/logger/types'
+import { LogLevelEnum } from '@/infra/logger/types'
+
 abstract class ILoggerAdapter {
-  abstract logger: HttpLogger
-  abstract connect(logLevel?: LogLevelEnum): void
+  abstract logger: AppHttpLogger
+  abstract connect<TLevel = LogLevelEnum>(logLevel?: TLevel): void
   abstract setApplication(app: string): void
   abstract log(message: string): void
-  abstract debug({ message, context, obj }): void
-  abstract info({ message, context, obj }): void
-  abstract warn({ message, context, obj }): void
+  abstract debug(input: LogMessageOptions): void
+  abstract info(input: LogMessageOptions): void
+  abstract warn(input: LogMessageOptions): void
   abstract error(error: ErrorType, message?: string): void
   abstract fatal(error: ErrorType, message?: string): void
 }
@@ -85,8 +89,8 @@ export class OrderService {
   async createOrder(data: CreateOrderDTO) {
     this.logger.info({
       message: 'Creating new order',
-      operation: `${OrderService.name}.createOrder`,
       metadata: {
+        operation: `${OrderService.name}.createOrder`,
         userId: data.userId,
         itemsCount: data.items.length,
         totalValue: data.totalValue
@@ -97,8 +101,7 @@ export class OrderService {
 
     this.logger.info({
       message: 'Order created successfully',
-      operation: `${OrderService.name}.createOrder`,
-      metadata: { orderId: order.id }
+      metadata: { operation: `${OrderService.name}.createOrder`, orderId: order.id }
     })
   }
 }
@@ -132,8 +135,7 @@ INFO [2025-12-17 10:30:45]: [nestjs-microservice-boilerplate-api] Creating new o
 async processPayment(orderId: string) {
   this.logger.debug({
     message: 'Payment processing started',
-    operation: `${PaymentService.name}.processPayment`,
-    metadata: { orderId, gateway: 'stripe' }
+    metadata: { operation: `${PaymentService.name}.processPayment`, orderId, gateway: 'stripe' }
   })
 
   // Debug logs are NOT sent to Loki (level: trace in console only)
@@ -149,8 +151,7 @@ async findUser(id: string) {
   if (!user.emailVerified) {
     this.logger.warn({
       message: 'User accessing system without verified email',
-      operation: `${UserService.name}.findUser`,
-      metadata: { userId: id, email: user.email }
+      metadata: { operation: `${UserService.name}.findUser`, userId: id, email: user.email }
     })
   }
 
@@ -180,7 +181,7 @@ async chargeCustomer(customerId: string, amount: number) {
   try {
     await this.paymentGateway.charge(customerId, amount)
   } catch (error) {
-    this.logger.error(error, 'Payment charge failed')
+    this.logger.error(error as ErrorType, 'Payment charge failed')
     throw new ApiPaymentException('Payment failed')
   }
 }
@@ -208,7 +209,7 @@ async connectDatabase() {
   try {
     await this.database.connect()
   } catch (error) {
-    this.logger.fatal(error, 'Database connection failed - cannot start application')
+    this.logger.fatal(error as ErrorType, 'Database connection failed - cannot start application')
     // App exits with process.exit(1) after fatal log
   }
 }

@@ -1,121 +1,72 @@
-# Event Service
+# In-Process Event Emitter
 
-Simple **pub/sub event system** using NestJS EventEmitter2. Enables decoupled communication between services through events.
-
-## The Problem
-
-```
-❌ Without Events:
-- Services tightly coupled
-- Direct method calls create dependencies
-- Hard to extend functionality
-
-✅ With Events:
-- Loose coupling between services
-- Easy to add new listeners
-- Async processing
-```
-
-## How It Works
-
-```
-┌─────────────────┐         ┌─────────────────┐
-│    Publisher    │  emit   │   EventEmitter  │
-│   (Any Service) │────────▶│    (Event Bus)  │
-└─────────────────┘         └────────┬────────┘
-                                     │
-                    ┌────────────────┼────────────────┐
-                    ▼                ▼                ▼
-             ┌──────────┐     ┌──────────┐     ┌──────────┐
-             │ Listener │     │ Listener │     │ Listener │
-             │    A     │     │    B     │     │    C     │
-             └──────────┘     └──────────┘     └──────────┘
-```
+The `event-emitter` lib adapts NestJS `EventEmitter2` behind
+`IInProcessEventEmitterAdapter`. Events are delivered in-process; this is not a
+durable queue or a cross-service transport.
 
 ## Event Names
 
+`InProcessEventNameEnum` currently declares the email event:
+
 ```typescript
-// src/libs/event/types.ts
-export enum EventNameEnum {
+// src/libs/event-emitter/types.ts
+export enum InProcessEventNameEnum {
   SEND_EMAIL = 'send-email'
 }
 ```
 
-## API Usage
+## Emit an Event
 
-### Emitting Events
+The adapter accepts one object containing the event name and payload. The
+underlying `EventEmitter2.emit()` returns a boolean; it does not wait for an
+async listener to finish.
 
 ```typescript
-@Injectable()
-export class UserService {
-  constructor(private readonly event: IEventAdapter) {}
+import { EmailSendInput } from '@/infra/email'
+import { IInProcessEventEmitterAdapter, InProcessEventNameEnum } from '@/libs/event-emitter'
 
-  async createUser(input: CreateUserInput): Promise<User> {
-    const user = await this.userRepository.create(input)
+class Publisher {
+  constructor(private readonly event: IInProcessEventEmitterAdapter) {}
 
-    // Emit event - fire and forget
-    this.event.emit(EventNameEnum.SEND_EMAIL, {
-      email: user.email,
-      subject: 'Welcome!',
-      template: 'welcome',
-      payload: { name: user.name }
+  sendWelcomeEmail(email: string, name: string): void {
+    this.event.emit<EmailSendInput>({
+      event: InProcessEventNameEnum.SEND_EMAIL,
+      payload: { email, subject: 'Welcome', template: 'welcome', payload: { name } }
     })
-
-    return user
   }
 }
 ```
 
-### Listening to Events
+## Listen to an Event
+
+The email infra service listens with Nest's `@OnEvent` decorator:
 
 ```typescript
 import { OnEvent } from '@nestjs/event-emitter'
+import { EmailSendInput } from '@/infra/email'
+import { InProcessEventNameEnum } from '@/libs/event-emitter'
 
-@Injectable()
-export class EmailService {
-  @OnEvent(EventNameEnum.SEND_EMAIL)
-  async handleSendEmail(payload: EmailSendInput) {
-    await this.send(payload)
-    this.logger.info({ message: 'email sent successfully' })
-  }
+class EmailService {
+@OnEvent(InProcessEventNameEnum.SEND_EMAIL)
+async handleSendEmailEvent(payload: EmailSendInput): Promise<void> {
+  await this.send(payload)
+}
 }
 ```
 
-## Adding New Events
+The event emitter invokes the listener, but its `emit()` result does not report
+the completion or failure of async listener work. Use a durable mechanism such
+as the transactional outbox when delivery must survive process failure.
 
-### 1. Add to Enum
+## Implementation
 
-```typescript
-// src/libs/event/types.ts
-export enum EventNameEnum {
-  SEND_EMAIL = 'send-email',
-  USER_CREATED = 'user-created',
-  ORDER_PLACED = 'order-placed'
-}
-```
+| File | Responsibility |
+| --- | --- |
+| [`adapter.ts`](../../src/libs/event-emitter/adapter.ts) | `IInProcessEventEmitterAdapter` contract |
+| [`types.ts`](../../src/libs/event-emitter/types.ts) | Event input/output and current event name |
+| [`service.ts`](../../src/libs/event-emitter/service.ts) | Calls `EventEmitter2.emit()` |
+| [`module.ts`](../../src/libs/event-emitter/module.ts) | Registers the Nest event emitter and adapter |
 
-### 2. Emit Event
-
-```typescript
-this.event.emit(EventNameEnum.USER_CREATED, { userId: user.id })
-```
-
-### 3. Create Listener
-
-```typescript
-@OnEvent(EventNameEnum.USER_CREATED)
-async onUserCreated(payload: { userId: string }) {
-  // Handle event
-}
-```
-
-## Summary
-
-| Feature | Description |
-|---------|-------------|
-| **Pattern** | Pub/Sub with EventEmitter2 |
-| **Emit** | `event.emit(EventNameEnum.X, payload)` |
-| **Listen** | `@OnEvent(EventNameEnum.X)` decorator |
-| **Async** | Non-blocking, fire and forget |
-
-**Event Service** - *Decoupled service communication through events.*
+See [Email](../infra/email.md) for the current event consumer and
+[Transactional Outbox](../infra/transactional-outbox.md) for durable event
+delivery.

@@ -7,7 +7,7 @@ Without it, every caller needs to repeat the same cache flow:
 
 ```ts
 const cached = await cache.get(key)
-if (cached) return JSON.parse(cached)
+if (cached !== null) return JSON.parse(cached)
 
 const value = await repository.findById(id)
 await cache.set(key, JSON.stringify(value))
@@ -36,7 +36,9 @@ Benefits:
 - applies TTL jitter to reduce simultaneous expirations;
 - caches `null` temporarily to limit repeated lookups for missing data;
 - supports one `MGET` and one write transaction for multiple related keys;
-- keeps read and write failures from interrupting the primary business flow.
+- treats cache read failures as misses and cache write failures as best-effort;
+  loader errors still reach the caller, and invalidation failures reject by
+  default unless `onError: 'ignore'` is selected.
 
 The module uses Redis through `CacheRedisModule` and exposes `ICacheAsideAdapter`.
 
@@ -138,10 +140,10 @@ await this.cacheAside.invalidateMany(roleIds.map((id) => Namespaces.roleById(id)
 
 `invalidate`, `invalidateMany` and `invalidateByTag` try the deletion up to 3 times. If all attempts fail, `onError` decides what happens:
 
-| `onError`           | Result                             | Log level | Use it when                                    |
-| ------------------- | ---------------------------------- | --------- | ---------------------------------------------- |
-| `'throw'` (default) | rejects with `CacheAsideException` | `error`   | stale data is not acceptable, e.g. permissions |
-| `'ignore'`          | resolves                           | `warn`    | stale data is tolerable until the TTL expires  |
+| `onError`           | Result                             | Logging                                                   | Use it when                                    |
+| ------------------- | ---------------------------------- | --------------------------------------------------------- | ---------------------------------------------- |
+| `'throw'` (default) | rejects with `CacheAsideException` | Error logging is left to the caller's error handling     | stale data is not acceptable, e.g. permissions |
+| `'ignore'`          | resolves                           | Logs a warning through the cache-aside logger             | stale data is tolerable until the TTL expires  |
 
 ```ts
 await this.cacheAside.invalidate(`product:id:${productId}`, { onError: 'ignore' })
@@ -166,11 +168,10 @@ The tag index expiration is extended to at least the lifetime of each tagged ent
 
 ## Failure behavior
 
-Failures are logged:
-
-- a read failure behaves as a cache miss;
-- a write failure still returns the loader result;
-- `invalidate`, `invalidateMany` and `invalidateByTag` reject after 3 failed attempts, unless `onError` is `'ignore'`.
+- A cache read failure is logged and behaves as a cache miss.
+- A cache write failure is logged, but the loader result is still returned.
+- `invalidate`, `invalidateMany` and `invalidateByTag` reject after 3 failed
+  attempts, unless `onError` is `'ignore'`.
 
 The loader itself is not swallowed: its errors continue to the caller.
 

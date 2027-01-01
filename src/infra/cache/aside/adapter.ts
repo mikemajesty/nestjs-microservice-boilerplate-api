@@ -80,8 +80,9 @@ export abstract class ICacheAsideAdapter {
   /**
    * Invalidates a single cache key.
    *
-   * Failures are logged and swallowed, so a resolved promise does not
-   * guarantee the key was removed. See the consistency note on the class.
+   * Retries failures and, by default, rejects with `CacheAsideException` after
+   * the final attempt. Set `onError: 'ignore'` to log and swallow the failure.
+   * A resolved promise does not guarantee the key was removed.
    */
   abstract invalidate(key: string, options?: CacheAsideInvalidateOptionsInput): Promise<void>
 
@@ -97,8 +98,8 @@ export abstract class ICacheAsideAdapter {
    * Invalidates every cache key associated with the given tag.
    *
    * Removal of the currently tracked keys is atomic, but loads still in
-   * progress may write and tag old values afterwards. Failures are logged
-   * and swallowed.
+   * progress may write and tag old values afterwards. It uses the same retry
+   * and `onError` behavior as `invalidate`.
    */
   abstract invalidateByTag(tag: string, options?: CacheAsideInvalidateOptionsInput): Promise<void>
 }

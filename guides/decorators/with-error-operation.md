@@ -1,10 +1,12 @@
-# WithErrorOperation
+# `@WithErrorOperation()`
 
 `WithErrorOperation` is a class decorator. It wraps the class's instance
 methods and adds `ClassName.methodName` as the error's `operation` when a method
-throws or rejects. Existing operations are preserved. When the error cannot
-receive an operation, it is wrapped in `ApiInternalServerException` with the
-original value as its cause.
+throws or rejects. Existing operations are preserved. The decorator rethrows
+`BaseException` instances by identity; if one is immutable, it may not be
+possible to add a new operation. Other values that cannot receive an operation
+(such as primitives or frozen third-party errors) are wrapped in
+`ApiInternalServerException` with the original value as their cause.
 
 ```ts
 import { Injectable } from '@nestjs/common'
@@ -55,5 +57,7 @@ class UserRepository {
 ```
 
 The mapper is responsible for preserving the original cause when it creates a
-new exception. If it returns a primitive or an error that cannot receive an
-operation, the decorator wraps it in `ApiInternalServerException`.
+new exception. If it returns a primitive or a non-`BaseException` value that
+cannot receive an operation, the decorator wraps it in
+`ApiInternalServerException`. A `BaseException` is kept by identity even when
+immutable, as described above.

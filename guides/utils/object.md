@@ -75,6 +75,16 @@ if (ObjectUtils.isPlainObject(value)) {
 }
 ```
 
+## `isEmpty` — check enumerable content
+
+For a `Map` or `Set`, `isEmpty` checks its size. For other objects, it checks
+own enumerable string-keyed properties.
+
+```typescript
+ObjectUtils.isEmpty(new Map()) // true
+ObjectUtils.isEmpty({ id: 1 }) // false
+```
+
 ## `mergeShallow` — apply shallow defaults or overrides
 
 Use this to copy enumerable own properties into an existing target. Sources are applied

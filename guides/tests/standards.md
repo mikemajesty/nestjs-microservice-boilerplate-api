@@ -177,7 +177,7 @@ Apply the decorator to the class, not to individual methods. **Never apply it
 to controllers**: wrapping controller handlers interferes with Nest route
 discovery and can cause 404 or route-not-found responses. Put it on the
 controller's use case or provider instead. See
-[WithErrorOperation](../decorators/with-error-context.md).
+[WithErrorOperation](../decorators/with-error-operation.md).
 
 ### Property names: `TestUtils.nameOf`
 
@@ -241,20 +241,20 @@ describe(UserCreateUsecase.name, () => {
       providers: [
         MockUtils.mockProvider(IUserRepository),
         MockUtils.mockProvider(IRoleRepository),
-        MockUtils.mockProvider(IEventAdapter, {
-          emit: MockUtils.mockReturnValue<EmitEventOutput>()
+        MockUtils.mockProvider(IInProcessEventEmitterAdapter, {
+          emit: MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
         }),
         {
           provide: IUserCreate,
           useFactory: (
             userRepository: IUserRepository,
             logger: ILoggerAdapter,
-            event: IEventAdapter,
+            event: IInProcessEventEmitterAdapter,
             roleRepository: IRoleRepository
           ) => {
             return new UserCreateUsecase({ repository: userRepository, logger, event, roleRepository })
           },
-          inject: [IUserRepository, ILoggerAdapter, IEventAdapter, IRoleRepository]
+          inject: [IUserRepository, ILoggerAdapter, IInProcessEventEmitterAdapter, IRoleRepository]
         }
       ]
     }).compile()

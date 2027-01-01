@@ -25,19 +25,23 @@ abstraction when it helps rather than creating one for every dependency.
 ```
 src/modules/
 ├── cat/
-│   ├── adapter.ts       # Use case contracts (ICatCreateAdapter, etc.)
+│   ├── interfaces.ts    # Module-level use case contracts
 │   ├── controller.ts    # HTTP entry point
 │   ├── module.ts        # NestJS wiring
 │   └── repository.ts    # ICatRepository implementation
 ├── user/
-│   └── ...
+│   ├── interfaces.ts    # IUserCreate, IUserUpdate, etc.
+│   ├── controller.ts
+│   └── module.ts
 ├── login/
 │   └── ...
 └── health/
     └── ...
 ```
 
-Each **module** has the same structure: `adapter.ts`, `controller.ts`, `module.ts`, `repository.ts`.
+Module files vary by feature. Current module-level use-case contracts are
+declared in `interfaces.ts`; repository implementations and auxiliary service
+files exist only in modules that need them.
 
 ---
 
@@ -47,7 +51,7 @@ Modules is where Nest providers are composed and bindings are made:
 
 ```
 ICatRepository (core)          →  CatRepository (modules)
-ICatCreateAdapter (modules)    →  CatCreateUsecase (core)
+ICatCreate (modules)           →  CatCreateUsecase (core)
 IHttpAdapter (infra)           →  HttpResilienceService (infra)
 ```
 
@@ -56,7 +60,7 @@ The `module.ts` is the glue for feature-level bindings:
 ```typescript
 // Binding abstraction to implementation
 { provide: ICatRepository, useFactory: ... → new CatRepository({ repository }) }
-{ provide: ICatCreateAdapter, useFactory: ... → new CatCreateUsecase({ repository }) }
+{ provide: ICatCreate, useFactory: ... → new CatCreateUsecase({ repository }) }
 ```
 
 ---
@@ -90,7 +94,7 @@ This shows runtime collaboration, not source import restrictions:
 │   │ Controller  │ ◄── @Version, @Permission, ApiRequest        │
 │   └─────────────┘                                              │
 │         │                                                       │
-│         │ Injects ICatCreateAdapter                            │
+│         │ Injects ICatCreate                                    │
 │         ▼                                                       │
 │   ┌─────────────┐                                              │
 │   │   Module    │ ◄── Binds Adapter → UseCase                  │
@@ -116,8 +120,8 @@ This shows runtime collaboration, not source import restrictions:
 
 2. **Create the Adapter** — Define use case contracts
    ```typescript
-   // adapter.ts
-   export abstract class IProductCreateAdapter implements IUsecase { ... }
+   // interfaces.ts
+   export abstract class IProductCreate implements IUsecase { ... }
    ```
    See [adapter.md](./adapter.md)
 

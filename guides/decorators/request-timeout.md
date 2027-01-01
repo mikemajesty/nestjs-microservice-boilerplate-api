@@ -12,11 +12,13 @@ Postgres query/transaction in progress. The [RxJS `timeout()` operator](../middl
 just stops listening to the `Observable`; it does not abort the underlying
 Promise or close the database connection.
 
-By default, Postgres connections use a fixed, global `statement_timeout`
+At runtime, Postgres connections use a fixed, global `statement_timeout`
 derived from `DEPENDENCY_TIMEOUT_MS` (see [timeout-budget.md](../infra/timeout-budget.md)),
 which is always **lower** than the default `HTTP_REQUEST_TIMEOUT_MS`. This
-keeps the chain safe out of the box: the database always cancels a slow query
-before the HTTP timeout would even trigger.
+keeps the chain safe for routes using the global HTTP timeout: PostgreSQL
+cancels a slow statement before that timeout triggers. The database setting is
+not dynamically reduced for a shorter route timeout or an earlier inbound
+deadline, so either can expire while a query is still running.
 
 **If you raise `@RequestTimeout` above the default to allow a legitimately
 slower route** (e.g. a heavy report), the database side does **not** scale

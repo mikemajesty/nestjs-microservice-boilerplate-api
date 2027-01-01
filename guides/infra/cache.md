@@ -66,7 +66,9 @@ The shared adapter also exposes Redis-specific operations for existing consumers
 
 `setIfAbsent({ key, value, ttlSeconds })` stores the value only if the key is absent and returns a boolean. Use `CacheSetIfAbsentSchema` to generate valid test data. Choose Redis when an operation in this list is required.
 
-`ping()` returns `PONG` for both implementations. It checks Redis connectivity for Redis and reports that the in-process memory cache is available for memory.
+`ping()` returns `PONG` when the provider is healthy. Redis logs connectivity
+errors and returns `DOWN` when its health check fails; the in-process memory
+provider returns `PONG`.
 
 ## Provider modules
 

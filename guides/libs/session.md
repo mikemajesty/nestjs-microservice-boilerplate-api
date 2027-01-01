@@ -34,7 +34,7 @@ Redis expires each session on its own when its refresh token would expire.
 
 | Token   | Secret                   | Lifetime                   | Payload                          |
 |---------|--------------------------|----------------------------|----------------------------------|
-| Access  | `JWT_SECRET_KEY`         | `TOKEN_EXPIRATION`         | `id`, `email`, `name`, `sid`     |
+| Access  | `JWT_SECRET_KEY`         | `TOKEN_EXPIRATION`         | `id`, `email`, `name`, `roles`, `sid` |
 | Refresh | `JWT_REFRESH_SECRET_KEY` | `REFRESH_TOKEN_EXPIRATION` | `userId`, `sid`, `jti`           |
 
 Both are HS256; `TokenService` pins the algorithm on sign and verify. Different secrets mean an
@@ -47,9 +47,9 @@ access token is rejected by `/refresh`, and a refresh token is rejected by the g
 | Method | Used by | What it does |
 |--------|---------|--------------|
 | `start(user)` | `LoginUsecase` | New `sid` and `jti`, stores the session, returns the token pair |
-| `rotate(refreshToken, loadUser)` | `RefreshTokenUsecase` | Validates the refresh token, swaps its `jti` for a new one, returns a new pair |
-| `isActive(userId, sid)` | `AuthenticationGuard` | `EXISTS` on the session key |
-| `revoke(userId, sid)` | `LogoutUsecase` | Ends one session (this device only) |
+| `rotate({ refreshToken, loadUser })` | `RefreshTokenUsecase` | Validates the refresh token, swaps its `jti` for a new one, returns a new pair |
+| `isActive({ userId, sessionId })` | `AuthenticationGuard` | `EXISTS` on the session key |
+| `revoke({ userId, sessionId })` | `LogoutUsecase` | Ends one session (this device only) |
 | `revokeAll(userId)` | Change password, reset password | Ends every session of the user (`SCAN` + `DEL`) |
 
 ### Rotation and reuse detection
@@ -74,7 +74,7 @@ new refresh token, so the session cannot be used again.
 
 ```
 POST /login          → start()       → { accessToken, refreshToken }
-any protected route  → guard: verify JWT + isActive(id, sid)       → 401 if the session ended
+any protected route  → guard: verify JWT + isActive({ userId, sessionId }) → 401 if the session ended
 POST /refresh        → rotate()      → new pair; the old refresh token stops working
 POST /logout         → revoke()      → 204; this session's tokens stop working, other devices keep theirs
 change/reset password → revokeAll()  → every device must log in again

@@ -30,7 +30,7 @@ export class CatRepository {
       // ❌ Manual validation - error prone!
       Object.keys(input.search).forEach((key) => {
         if (!allowedFilterFields.includes(key)) {
-          throw new ApiBadRequestException(`Filter '${key}' not allowed`)
+          throw new ApiBadRequestException({ message: `Filter '${key}' not allowed` })
         }
       })
 

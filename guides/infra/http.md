@@ -9,9 +9,10 @@ The client uses `DEPENDENCY_TIMEOUT_MS` as its default timeout. This keeps
 outbound HTTP calls below the global `HTTP_REQUEST_TIMEOUT_MS` budget. The
 default can be changed per instance (`new HttpResilienceService({ loggerService, options: { timeout } })`) or
 per request with `.timeout(ms)` / the Axios config passed to an HTTP verb. When
-there is an inbound `Deadline`, the resolved timeout is always capped to its
-remaining time, and if the deadline already expired the request is not sent and
-an `ApiTimeoutException` (408) is thrown.
+there is an inbound `Deadline`, the resolved timeout is capped to the remaining
+time minus `RESPONSE_SAFETY_MARGIN_MS`, leaving time to send the response. If no
+dependency time remains, the request is not sent and an `ApiTimeoutException`
+(408) is thrown.
 
 Every request automatically carries the current `correlationId` and
 OpenTelemetry `traceId`, and respects the remaining
@@ -276,7 +277,7 @@ respond. `timeoutMs` replaces that default:
 
 | Context                           | Without `timeoutMs`                              | With `timeoutMs`                     |
 | --------------------------------- | ------------------------------------------------ | ------------------------------------ |
-| Inbound `Deadline` (HTTP request) | `min(DEPENDENCY_TIMEOUT_MS, remaining deadline)` | `min(timeoutMs, remaining deadline)` |
+| Inbound `Deadline` (HTTP request) | `min(DEPENDENCY_TIMEOUT_MS, remaining deadline - RESPONSE_SAFETY_MARGIN_MS)` | `min(timeoutMs, remaining deadline - RESPONSE_SAFETY_MARGIN_MS)` |
 | No deadline (jobs, cron tasks)    | `DEPENDENCY_TIMEOUT_MS`                          | `timeoutMs`, without an upper bound  |
 
 Set `timeoutMs` when a job needs a longer fallback; it never extends an active

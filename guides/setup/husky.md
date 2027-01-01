@@ -14,11 +14,7 @@ This project uses **Husky** to enforce code quality at every step of the git wor
 │       ▼                                                              │
 │   git commit -m "feat(module): message"                              │
 │       │                                                              │
-│       ├──► [pre-commit] ─► lint-staged                               │
-│       │         │                                                    │
-│       │         ├──► eslint --fix                                    │
-│       │         ├──► prettier --write                                │
-│       │         └──► jest --findRelatedTests                         │
+│       ├──► [pre-commit] ─► lint-staged, i18n:check, jscpd             │
 │       │                                                              │
 │       ├──► [commit-msg] ─► commitlint                                │
 │       │         │                                                    │
@@ -27,11 +23,7 @@ This project uses **Husky** to enforce code quality at every step of the git wor
 │       ▼                                                              │
 │   git push                                                           │
 │       │                                                              │
-│       └──► [pre-push] ─► npm run test                                │
-│                   │                                                  │
-│                   ├──► npm run build                                 │
-│                   │                                                  │
-│                   └──► npm run make-badges                           │
+│       └──► [pre-push] ─► build, audit, test, coverage badges         │
 │                                                                      │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -62,9 +54,6 @@ When you run `git commit`, this hook executes **before** the commit is created.
 {
   "*.{ts,js}": [
     "eslint --fix",
-    "prettier --write"
-  ],
-  "*.{ts,js}": [
     "npm run test -- --findRelatedTests --passWithNoTests --bail"
   ]
 }
@@ -75,8 +64,11 @@ When you run `git commit`, this hook executes **before** the commit is created.
 | Step | Command | Purpose |
 |------|---------|---------|
 | 1 | `eslint --fix` | Fix linting errors automatically |
-| 2 | `prettier --write` | Format code to consistent style |
-| 3 | `jest --findRelatedTests` | Run tests for changed files only |
+| 2 | `npm run test -- --findRelatedTests --passWithNoTests --bail` | Run related tests for staged files |
+
+After `lint-staged`, the hook runs `npm run i18n:check` and `npx jscpd ./src`
+with `.jscpd-baseline.json`, then adds the generated
+`.jscpd/jscpd-report.html` to the index.
 
 ### Flags Explained
 
@@ -90,8 +82,7 @@ When you run `git commit`, this hook executes **before** the commit is created.
 # You modify: src/modules/cat/controller.ts
 # lint-staged will:
 # 1. ESLint fix controller.ts
-# 2. Prettier format controller.ts
-# 3. Run tests in src/modules/cat/__tests__/ that import controller.ts
+# 2. Run related tests for the changed file
 ```
 
 ---
@@ -141,7 +132,7 @@ From `@commitlint/config-conventional`:
 
 ### Allowed Scopes
 
-**File:** [commitlint.config.js](../commitlint.config.js)
+**File:** [commitlint.config.js](../../commitlint.config.js)
 
 Scopes are **dynamically generated** by reading subdirectories from `src/`:
 
@@ -151,11 +142,11 @@ getDirectories('./src')  // → ['core', 'infra', 'libs', 'middlewares', 'module
 
 // 2. For each folder, read its subdirectories
 ./src/core/*       → cat, permission, reset-password, role, user
-./src/infra/*      → cache, database, email, http, logger, repository, secrets
-./src/libs/*       → event, i18n, metrics, token
-./src/middlewares/* → filters, guards, interceptors, middlewares
+./src/infra/*      → cache, database, distributed-lock, email, http, idempotency, logger, repository, secrets, transactional-outbox
+./src/libs/*       → event-emitter, i18n, session, token
+./src/middlewares/* → filters, guards, interceptors
 ./src/modules/*    → alert, cat, health, login, logout, permission, reset-password, role, user
-./src/utils/*      → (files, not folders - not included)
+./src/utils/*      → decorators, domain, request, test
 ```
 
 **Plus hardcoded scopes** for common operations:
@@ -170,7 +161,6 @@ getDirectories('./src')  // → ['core', 'infra', 'libs', 'middlewares', 'module
 | `utils` | Utility functions |
 | `deps` | Dependency updates |
 | `modules` | Module-level changes |
-| `test` | Test files |
 | `migration` | Database migrations |
 | `core` | Core layer changes |
 | `swagger` | API documentation |
@@ -179,7 +169,14 @@ getDirectories('./src')  // → ['core', 'infra', 'libs', 'middlewares', 'module
 | `github` | GitHub workflows/configs |
 | `workflow` | Workflow changes |
 | `none` | No specific scope |
-| `docs` | Documentation |
+| `coverage` | Coverage updates |
+| `build` | Build changes |
+| `changelog` | Changelog changes |
+| `IaC` | Infrastructure as code |
+| `gitops` | GitOps changes |
+| `observability` | Observability changes |
+| `global` | Global changes |
+| `infra` | Infrastructure changes |
 
 ### Configuration Details
 
@@ -189,7 +186,7 @@ getDirectories('./src')  // → ['core', 'infra', 'libs', 'middlewares', 'module
  */
 module.exports = {
   extends: ['@commitlint/config-conventional'],
-  ignores: [(message) => message.includes('release')],
+  ignores: [(message) => /^chore\(release\):.*\[skip ci\]$/.test(message)],
   rules: {
     'scope-empty': [2, 'never'],    // Scope is REQUIRED
     'scope-enum': [2, 'always', scopes]  // Must be from allowed list
@@ -197,7 +194,7 @@ module.exports = {
 }
 ```
 
-**Note:** Commits containing `release` in the message are ignored (for semantic-release).
+**Note:** Only semantic-release messages matching `chore(release): ... [skip ci]` are ignored.
 
 ---
 
@@ -206,8 +203,9 @@ module.exports = {
 **File:** `.husky/pre-push`
 
 ```bash
-npm run test
 npx npm run build
+npm run audit
+npm run test
 npm run make-badges
 ```
 
@@ -219,9 +217,10 @@ When you run `git push`, this hook executes **before** pushing to remote.
 
 | Step | Command | Purpose |
 |------|---------|---------|
-| 1 | `npm run test` | Run **ALL** tests (not just related) |
-| 2 | `npm run build` | Verify TypeScript compiles without errors |
-| 3 | `npm run make-badges` | Update coverage badges in README |
+| 1 | `npx npm run build` | Type-check and build the application |
+| 2 | `npm run audit` | Run the dependency/security audit script |
+| 3 | `npm run test` | Run the full Jest test suite |
+| 4 | `npm run make-badges` | Update coverage badges in README |
 
 ### Why Full Test Suite?
 
@@ -232,11 +231,8 @@ Pre-commit only runs **related tests** for speed. Pre-push runs **everything** t
 
 ### Time Expectation
 
-This hook takes longer (1-3 minutes) because it:
-- Runs all unit tests
-- Runs all E2E tests with Testcontainers (spins up Docker)
-- Compiles the entire project
-- Generates coverage report
+This hook takes longer because it builds the application, runs the audit and
+full Jest suite (including container-backed tests), and updates coverage badges.
 
 ---
 
@@ -305,12 +301,12 @@ npm run test -- --verbose
 
 | Hook | Trigger | Actions | Fail = Block |
 |------|---------|---------|--------------|
-| **pre-commit** | `git commit` | ESLint, Prettier, Related Tests | ✅ |
+| **pre-commit** | `git commit` | lint-staged, i18n check, duplicate-code check | ✅ |
 | **commit-msg** | `git commit` | Validate message format | ✅ |
-| **pre-push** | `git push` | All Tests, Build, Badges | ✅ |
+| **pre-push** | `git push` | Build, audit, all tests, badges | ✅ |
 
 This workflow ensures:
-- ✅ **Consistent code style** (ESLint + Prettier)
+- ✅ **Code checks** (ESLint, translation keys, duplicate-code baseline)
 - ✅ **No broken tests** committed
 - ✅ **Readable git history** (Conventional Commits)
 - ✅ **Build always passes** before push

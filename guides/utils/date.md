@@ -30,7 +30,7 @@ const iso = DateUtils.toIso(instant)
 
 `toInstant()` accepts a `Date`, a `Temporal.Instant`, or an ISO timestamp with `Z` or an explicit offset. `toCalendarDate()` accepts only `YYYY-MM-DD` or a `Temporal.PlainDate`. These methods reject invalid input instead of silently interpreting it in the server's local timezone. Invalid input throws `ApiBadRequestException` (HTTP 400).
 
-`addDays()`, `subtractDays()`, `addTime()` and `subtractTime()` return the same kind of value they receive: `Date`, ISO string or `Temporal.Instant`. The day methods also accept `YYYY-MM-DD` and `Temporal.PlainDate`. ISO strings are returned in UTC with millisecond precision.
+`addDays()`, `subtractDays()`, `addTime()` and `subtractTime()` preserve the kind of value they receive. Instant arithmetic returns `Date`, ISO string or `Temporal.Instant`; day arithmetic also accepts and returns `YYYY-MM-DD` strings or `Temporal.PlainDate`. ISO timestamp strings are returned in UTC with millisecond precision.
 
 `toDate()` converts to JavaScript `Date` and therefore has millisecond precision. Keep the `Temporal.Instant` when sub-millisecond precision matters.
 
@@ -86,11 +86,11 @@ The default timezone for calendar-day arithmetic is UTC. A calendar day in a tim
 
 ```typescript
 if (!DateUtils.isValidTimeZone(input.timeZone)) {
-  throw new ApiBadRequestException('invalidTimezone')
+  throw new ApiBadRequestException({ message: 'invalidTimezone' })
 }
 ```
 
-`toZonedDateTime()`, `format()`, and calendar-day arithmetic validate the supplied timezone and throw `ApiInternalServerException` for an invalid zone.
+`toZonedDateTime()`, `format()`, and calendar-day arithmetic validate the supplied timezone and throw `ApiBadRequestException` for an invalid zone.
 
 ## Application boundaries
 

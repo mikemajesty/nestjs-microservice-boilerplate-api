@@ -36,7 +36,7 @@
       "  })",
       "",
       "  it('/${1|get,post,put,delete|} /v1/${2:${TM_DIRECTORY/^.*\\/([^\\/]+)\\/__tests?__$/$1/}s} without token should fail', async () => {",
-      "    await context.request.authenticated('${1}', '/${2}').expect(ApiUnauthorizedException.STATUS)",
+      "    await context.request.public('${1}', '/${2}').expect(ApiUnauthorizedException.STATUS)",
       "  })$0",
       "})"
     ],

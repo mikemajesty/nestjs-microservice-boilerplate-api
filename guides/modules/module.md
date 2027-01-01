@@ -14,7 +14,7 @@ contract:
 
 ```
 ICatRepository (core)          →  CatRepository (modules)
-ICatCreateAdapter (modules)    →  CatCreateUsecase (core)
+ICatCreate (modules)           →  CatCreateUsecase (core)
 IHttpAdapter (infra)           →  HttpResilienceService (infra)
 ```
 
@@ -45,19 +45,15 @@ follow an inward-only dependency rule.
     { provide: ICatRepository, useFactory: ..., inject: [...] },
 
     // Use case bindings
-    { provide: ICatCreateAdapter, useFactory: ..., inject: [...] },
-    { provide: ICatUpdateAdapter, useFactory: ..., inject: [...] },
-    { provide: ICatGetByIdAdapter, useFactory: ..., inject: [...] },
-    { provide: ICatListAdapter, useFactory: ..., inject: [...] },
-    { provide: ICatDeleteAdapter, useFactory: ..., inject: [...] }
+    { provide: ICatCreate, useFactory: ..., inject: [...] },
+    { provide: ICatUpdate, useFactory: ..., inject: [...] },
+    { provide: ICatGetById, useFactory: ..., inject: [...] },
+    { provide: ICatList, useFactory: ..., inject: [...] },
+    { provide: ICatDelete, useFactory: ..., inject: [...] }
   ],
   exports: [...]
 })
-export class CatModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(AuthenticationMiddleware).forRoutes(CatController)
-  }
-}
+export class CatModule {}
 ```
 
 ---
@@ -68,28 +64,28 @@ Each use case is bound to its **Adapter interface**:
 
 ```typescript
 {
-  provide: ICatCreateAdapter,
+  provide: ICatCreate,
   useFactory: (repository: ICatRepository) => new CatCreateUsecase({ repository }),
   inject: [ICatRepository]
 },
 {
-  provide: ICatUpdateAdapter,
+  provide: ICatUpdate,
   useFactory: (logger: ILoggerAdapter, repository: ICatRepository) =>
     new CatUpdateUsecase({ repository, logger }),
   inject: [ILoggerAdapter, ICatRepository]
 },
 {
-  provide: ICatGetByIdAdapter,
+  provide: ICatGetById,
   useFactory: (repository: ICatRepository) => new CatGetByIdUsecase({ repository }),
   inject: [ICatRepository]
 },
 {
-  provide: ICatListAdapter,
+  provide: ICatList,
   useFactory: (repository: ICatRepository) => new CatListUsecase({ repository }),
   inject: [ICatRepository]
 },
 {
-  provide: ICatDeleteAdapter,
+  provide: ICatDelete,
   useFactory: (repository: ICatRepository) => new CatDeleteUsecase({ repository }),
   inject: [ICatRepository]
 }
@@ -110,7 +106,7 @@ See [Adapter](./adapter.md) for the interface definitions.
 **Best practice:** Export adapters and repositories that other modules might use:
 
 ```typescript
-exports: [ICatRepository, ICatCreateAdapter, ICatUpdateAdapter, ICatGetByIdAdapter, ICatListAdapter, ICatDeleteAdapter]
+exports: [ICatRepository, ICatCreate, ICatUpdate, ICatGetById, ICatList, ICatDelete]
 ```
 
 This allows other modules to:
@@ -120,19 +116,17 @@ This allows other modules to:
 
 ---
 
-## Authentication Middleware
-
-Apply authentication to all controller routes:
+## Application-Wide Guards
 
 ```typescript
-export class CatModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(AuthenticationMiddleware).forRoutes(CatController)
-  }
-}
+// src/app.module.ts imports GuardsModule and InterceptorsModule
+@Module({ imports: [GuardsModule, InterceptorsModule, CatModule] })
+export class AppModule {}
 ```
 
-See [Authentication Middleware](../middlewares/authentication.middleware.md).
+`GuardsModule` registers `AuthenticationGuard` and `AuthorizationGuard` with
+Nest's `APP_GUARD`; feature modules do not apply an authentication middleware
+with `configure()`. See [Authentication Guard](../middlewares/authentication.guard.md).
 
 ---
 
@@ -281,9 +275,9 @@ When a module needs only one implementation, import its module and inject the sh
 ## Complete Example: MongoDB
 
 ```typescript
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
+import { Module } from '@nestjs/common'
 import { getConnectionToken } from '@nestjs/mongoose'
-import mongoose, { Connection, PaginateModel, Schema } from 'mongoose'
+import { Connection } from 'mongoose'
 
 import { ICatRepository } from '@/core/cat/repository/cat'
 import { CatCreateUsecase } from '@/core/cat/use-cases/cat-create'
@@ -292,15 +286,15 @@ import { CatGetByIdUsecase } from '@/core/cat/use-cases/cat-get-by-id'
 import { CatListUsecase } from '@/core/cat/use-cases/cat-list'
 import { CatUpdateUsecase } from '@/core/cat/use-cases/cat-update'
 import { CacheRedisModule } from '@/infra/cache/redis'
-import { ConnectionName } from '@/infra/database/types'
-import { Cat, CatMongoModel, CatMongoModelRepository, CatSchema } from '@/infra/database/mongo/schemas/cat'
+import { CatMongo, CatMongoModelRepository } from '@/infra/database/mongo/schemas/cat'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { TokenLibModule } from '@/libs/token'
-import { AuthenticationMiddleware } from '@/middlewares/middlewares'
 
-import { ICatCreateAdapter, ICatDeleteAdapter, ICatGetByIdAdapter, ICatListAdapter, ICatUpdateAdapter } from './adapter'
+import { ICatCreate, ICatDelete, ICatGetById, ICatList, ICatUpdate } from './interfaces'
 import { CatController } from './controller'
 import { CatRepository } from './repository'
+
+const schema = new CatMongo()
 
 @Module({
   imports: [TokenLibModule, LoggerModule, CacheRedisModule],
@@ -309,60 +303,51 @@ import { CatRepository } from './repository'
     {
       provide: ICatRepository,
       useFactory: async (connection: Connection) => {
-        type Model = mongoose.PaginateModel<CatMongoModel>
-
-        const repository: CatMongoModelRepository = connection.model<CatMongoModel, Model>(
-          Cat.name,
-          CatSchema as Schema
-        )
+        const repository: CatMongoModelRepository = schema.repository(connection)
 
         repository.connection = connection
 
         return new CatRepository({ repository })
       },
-      inject: [getConnectionToken(ConnectionName.CATS)]
+      inject: [getConnectionToken(schema.connectionName)]
     },
     {
-      provide: ICatCreateAdapter,
+      provide: ICatCreate,
       useFactory: (repository: ICatRepository) => new CatCreateUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
-      provide: ICatUpdateAdapter,
+      provide: ICatUpdate,
       useFactory: (logger: ILoggerAdapter, repository: ICatRepository) =>
         new CatUpdateUsecase({ repository, logger }),
       inject: [ILoggerAdapter, ICatRepository]
     },
     {
-      provide: ICatGetByIdAdapter,
+      provide: ICatGetById,
       useFactory: (repository: ICatRepository) => new CatGetByIdUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
-      provide: ICatListAdapter,
+      provide: ICatList,
       useFactory: (repository: ICatRepository) => new CatListUsecase({ repository }),
       inject: [ICatRepository]
     },
     {
-      provide: ICatDeleteAdapter,
+      provide: ICatDelete,
       useFactory: (repository: ICatRepository) => new CatDeleteUsecase({ repository }),
       inject: [ICatRepository]
     }
   ],
   exports: [
     ICatRepository,
-    ICatCreateAdapter,
-    ICatUpdateAdapter,
-    ICatGetByIdAdapter,
-    ICatListAdapter,
-    ICatDeleteAdapter
+    ICatCreate,
+    ICatUpdate,
+    ICatGetById,
+    ICatList,
+    ICatDelete
   ]
 })
-export class CatModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(AuthenticationMiddleware).forRoutes(CatController)
-  }
-}
+export class CatModule {}
 ```
 
 ---
@@ -370,43 +355,41 @@ export class CatModule implements NestModule {
 ## Complete Example: PostgreSQL
 
 ```typescript
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
+import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { IUserRepository } from '@/core/user/repository/user'
-import { UserEntity } from '@/core/user/entity/user'
 import { UserCreateUsecase } from '@/core/user/use-cases/user-create'
-import { UserSchema } from '@/infra/database/postgres/schemas/user'
+import { UserPostgresModelRepository, UserPostgresSchema } from '@/infra/database/postgres/schemas/user'
 import { ILoggerAdapter, LoggerModule } from '@/infra/logger'
 import { IRoleRepository } from '@/core/role/repository/role'
 import { IInProcessEventEmitterAdapter, InProcessEventEmitterLibModule } from '@/libs/event-emitter'
 import { RoleModule } from '@/modules/role/module'
-import { AuthenticationMiddleware } from '@/middlewares/middlewares'
 
-import { IUserCreateAdapter } from './adapter'
+import { IUserCreate } from './interfaces'
 import { UserController } from './controller'
 import { UserRepository } from './repository'
 
-const schema = new UserSchema()
+const schema = new UserPostgresSchema()
 
 @Module({
   imports: [
     LoggerModule,
     InProcessEventEmitterLibModule,
     RoleModule,
-    TypeOrmModule.forFeature([UserSchema], schema.connectionName) // Standard TypeORM
+    TypeOrmModule.forFeature([UserPostgresSchema], schema.connectionName) // Standard TypeORM
   ],
   controllers: [UserController],
   providers: [
     {
       provide: IUserRepository,
-      useFactory: (repository: UserPostgresModel) => {
+      useFactory: (repository: UserPostgresModelRepository) => {
         return new UserRepository({ repository })
       },
       inject: [schema.repository()]
     },
     {
-      provide: IUserCreateAdapter,
+      provide: IUserCreate,
       useFactory: (
         userRepository: IUserRepository,
         logger: ILoggerAdapter,
@@ -419,13 +402,9 @@ const schema = new UserSchema()
     }
     // ... other use cases
   ],
-  exports: [IUserRepository, IUserCreateAdapter]
+  exports: [IUserRepository, IUserCreate]
 })
-export class UserModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(AuthenticationMiddleware).forRoutes(UserController)
-  }
-}
+export class UserModule {}
 ```
 
 ---
@@ -435,5 +414,5 @@ export class UserModule implements NestModule {
 - [Adapter](./adapter.md) — Use case interface adapters
 - [Controller](./controller.md) — HTTP entry point
 - [Repository](./repository.md) — Repository implementation
-- [Authentication Middleware](../middlewares/authentication.middleware.md) — Auth middleware
+- [Authentication Guard](../middlewares/authentication.guard.md) — Auth guard
 - [Database](../infra/database/README.md) — Database connections and configuration

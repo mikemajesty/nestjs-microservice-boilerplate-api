@@ -814,6 +814,6 @@ async find(filter, options): Promise<T[]> {
 ## Related
 
 - [@NormalizeMongooseFilter](../decorators/normalize-mongoose-filter.md) — Auto filter conversion
-- [@TransformTypeormSearch](../decorators/transform-type-ormsearch.md) — TypeORM search conversion in module repositories
+- [@TransformTypeormSearch](../decorators/transform-typeorm-search.md) — TypeORM search conversion in module repositories
 - [Entity](../utils/entity.md) — Base entity interface
 - [Pagination](../utils/pagination.md) — Pagination utilities

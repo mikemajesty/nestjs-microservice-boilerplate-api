@@ -32,7 +32,7 @@ const customScopes = [
   'remove', 'revert', 'conflict', 'config', 'entity', 'utils', 'deps',
   'modules', 'migration', 'core', 'swagger', 'usecases', 'ci', 'github',
   'workflow', 'none', 'coverage', 'build', 'changelog', 'IaC', 'gitops',
-  'observability', 'global', 'infra'
+  'observability', 'global', 'infra', `guides`
 ]
 
 customScopes.forEach((scope) => scopes.add(scope))

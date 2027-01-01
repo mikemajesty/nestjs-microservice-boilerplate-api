@@ -108,7 +108,7 @@ For a shared adapter with provider-specific configuration, export a named input/
   logging. Existing, more specific operations are preserved. Use its `map`
   option to translate driver errors and preserve their original cause. Never
   apply it to controllers; wrap the provider or use case behind the controller
-  instead. See [WithErrorOperation](../decorators/with-error-context.md).
+  instead. See [WithErrorOperation](../decorators/with-error-operation.md).
 - Do not swallow dependency errors or log secrets and payloads. Use the injected logger for operational diagnostics.
 - Give long-lived clients a clear owner and lifecycle. Close clients and timers in the owning provider or module, and always close them in tests.
 

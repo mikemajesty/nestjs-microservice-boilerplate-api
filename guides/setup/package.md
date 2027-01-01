@@ -18,6 +18,7 @@ Complete reference for all npm scripts available in this project.
 | `npm run docker:stop`      | Stop Docker container                   |
 | `npm run docker:start`     | Stop + Build + Run (all-in-one)         |
 | `npm run scaffold`         | Generate CRUD module                    |
+| `npm run circular:deps`    | Check TypeScript circular dependencies |
 
 ---
 
@@ -31,8 +32,8 @@ npm run start
 
 **What it does:**
 
-1. Runs all database migrations (`migration:run`)
-2. Starts the application with `node dist/main.js`
+Starts the built application with `node dist/main.js`. It does not run
+migrations; run `npm run migration:run` separately when needed.
 
 ---
 
@@ -44,9 +45,10 @@ npm run start:dev
 
 **What it does:**
 
-1. Runs all database migrations
-2. Type-checks with `tsc --noEmit` (no output, just validation)
-3. Starts NestJS in **watch mode** with **SWC** compiler
+1. Type-checks with `tsc --noEmit` (no output, just validation)
+2. Stops a prior Nest watch process and clears the listener on port 5000
+3. Runs all database migrations
+4. Starts NestJS in **watch mode** with **SWC** compiler
 
 **Why SWC?**
 
@@ -64,9 +66,10 @@ npm run start:debug
 
 **What it does:**
 
-1. Runs all database migrations
-2. Type-checks with `tsc --noEmit`
-3. Starts NestJS in **debug mode** with watch
+1. Type-checks with `tsc --noEmit`
+2. Stops a prior Nest watch process and clears the listener on port 5000
+3. Runs all database migrations
+4. Starts NestJS in **debug mode** with watch
 
 **Usage with VS Code:**
 
@@ -86,8 +89,7 @@ npm run test
 
 **What it does:**
 
-- Runs unit tests, integration tests, then E2E tests
-- Integration and E2E commands check Docker before starting Jest
+- Checks Docker, then runs all Jest-discovered `*.spec.ts` tests in one invocation
 
 **Test files pattern:** `*.spec.ts`
 
@@ -112,7 +114,7 @@ npm run test:cov
 **What it does:**
 
 1. Runs Jest with coverage enabled
-2. Uses `jest-coverage.config.ts` configuration
+2. Uses `test/jest-coverage.config.ts` configuration
 3. Generates coverage report in `coverage/` folder
 4. Updates README badges with `istanbul-badges-readme`
 
@@ -153,8 +155,7 @@ npm run test:load
 
 **What it does:**
 
-- Runs **Artillery** load tests
-- Configuration: `.artillery/config.yaml`
+- Attempts to run Artillery with `.artillery/config.yaml`, which is not present in the current repository. Use the supported Artillery commands in [Makefile](../../Makefile) and the [Artillery guide](../../.artillery/README.md) instead.
 - `--record`: Records results to Artillery Cloud
 - Requires `--key <token>` for cloud recording
 
@@ -211,12 +212,12 @@ npm run migration-mongo:create
 npm run migration-mongo:run
 
 # Revert last migration
-npm run migration-mongo:undo
+npm run migration-mongo:rollback
 ```
 
-**Migration files location:** Uses `mongo-migrate-ts` configuration
+**Migration files location:** `src/infra/database/mongo/migrations/`; register each migration in `cli.ts`.
 
-**Uses:** Custom config from `src/infra/database/mongo/config.ts`
+**Uses:** `@mikemajesty/mongo-migration` via `src/infra/database/mongo/migrations/cli.ts`
 
 ---
 
@@ -396,7 +397,7 @@ npm run lint
 - `@typescript-eslint` - TypeScript rules
 - `eslint-plugin-security` - Security best practices
 - `eslint-plugin-simple-import-sort` - Import organization
-- `eslint-plugin-prettier` - Prettier integration
+- `eslint-config-prettier` - Disables conflicting formatting rules
 
 ---
 
@@ -413,6 +414,30 @@ npm run check-newest:deps
 - Does NOT update `package.json` (safe to run)
 
 **To update:** `npx npm-check-updates -u` then `npm install`
+
+---
+
+## Additional Scripts
+
+| Script | Current behavior |
+| --- | --- |
+| `npm run typecheck` | Run TypeScript with `tsc --noEmit`. |
+| `npm run build` | Type-check, then run `nest build`. |
+| `npm run lint:check` | Run ESLint without `--fix` on `src/` and `test/`. |
+| `npm run oxlint` | Run Oxlint with type-aware rules on `src/` and `test/`. |
+| `npm run audit` | Run the repository's `scripts/npm-audit.mjs` audit. |
+| `npm run i18n:check` | Validate translation keys with `scripts/check-i18n.mjs`. |
+| `npm run circular:deps` | Run Madge with `--circular --extensions ts --ts-config tsconfig.json` over `src/`. |
+| `npm run redis:web` | Start RedisInsight with Docker on port 5540. |
+| `npm run typeorm` | Invoke the TypeORM CLI through `ts-node` and `tsconfig-paths`. |
+| `npm run migration-mongo:status` | Show MongoDB migration status. |
+| `npm run renew:deps` | Remove `node_modules`, `package-lock.json`, and `dist`, then reinstall dependencies. This is destructive to local dependency state. |
+| `npm run dev:prestart` | Internal development cleanup: stop a previous Nest watch process and clear the port-5000 listener. |
+
+`npm run test:load` currently points to `.artillery/config.yaml`, which is not
+present in the repository. Use the supported Make targets described in
+[`Makefile`](../../Makefile) and the [Artillery README](../../.artillery/README.md)
+instead.
 
 ---
 

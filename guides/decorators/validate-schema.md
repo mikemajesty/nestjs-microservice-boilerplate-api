@@ -156,7 +156,7 @@ class UpdateUserProfileUseCase {
     // 1. Validate user exists
     const existingUser = await this.userRepository.findById(userId)
     if (!existingUser) {
-      throw new ApiNotFoundException('User not found')
+      throw new ApiNotFoundException({ message: 'User not found' })
     }
     
     // 2. Update profile with validated data

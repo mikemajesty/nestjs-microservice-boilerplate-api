@@ -27,7 +27,7 @@ TextUtils.capitalizeFirstLetter('API')        // → 'API'
 
 ### removeAccents(text)
 
-Removes accents and diacritics from text.
+Removes accents and diacritics from text, then trims outer whitespace.
 
 ```typescript
 TextUtils.removeAccents('José da Silva')  // → 'Jose da Silva'
@@ -37,12 +37,16 @@ TextUtils.removeAccents('Açaí')          // → 'Acai'
 
 ### slugify(text)
 
-Creates URL-friendly slugs from text.
+Lowercases text, removes characters outside ASCII word characters, spaces, and
+hyphens, then collapses separators into hyphens. It does not transliterate
+diacritics; call `removeAccents()` first when the slug should retain their base
+letters.
 
 ```typescript
 TextUtils.slugify('My Blog Post Title')     // → 'my-blog-post-title'
 TextUtils.slugify('Product Name & Price')   // → 'product-name-price'
 TextUtils.slugify('  Special   Chars!  ')  // → 'special-chars'
+TextUtils.slugify(TextUtils.removeAccents('São Paulo')) // → 'sao-paulo'
 ```
 
 ## Common Use Cases

@@ -8,18 +8,24 @@ requirement for an access token.
 @Controller()
 @Public()
 export class LoginController {
-  @Post('refresh')
-  @Public()
-  async refresh() {
-    // The route does not require an access token.
+  @Post('login')
+  async login() {
+    // No access token is required.
+  }
+
+  @Get('account')
+  @Public(false)
+  async account() {
+    // Handler metadata overrides the controller's public metadata.
   }
 }
 ```
 
-The decorator can be applied at controller or handler level. Handler metadata
-takes precedence over controller metadata. Public means authentication is not
-required; when an authorization header is supplied, the guard still validates
-the token and checks that its session is still active.
+The decorator accepts an optional boolean and defaults to `true`. It can be
+applied at controller or handler level; handler metadata takes precedence over
+controller metadata. Public means authentication is not required when no
+authorization header is present. If a header is supplied, the guard still
+validates the token and checks that its session is active.
 
 `@Public()` does not grant authorization or bypass other guards such as
 `AuthorizationGuard` when a route also declares `@Permission(...)`.

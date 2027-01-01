@@ -36,7 +36,7 @@ export class UserRepository {
       Object.keys(input.search).forEach((key) => {
         // ❌ Manual check for each field
         if (!allowedFilterFields.includes(key)) {
-          throw new ApiBadRequestException(`Filter field '${key}' not allowed`)
+          throw new ApiBadRequestException({ message: `Filter field '${key}' not allowed` })
         }
       })
 
@@ -95,7 +95,7 @@ export class UserRepository {
         // Convert string to number with validation
         const age = Number(input.search.age)
         if (isNaN(age)) {
-          throw new ApiBadRequestException('Invalid age format')
+          throw new ApiBadRequestException({ message: 'Invalid age format' })
         }
         where.age = age
       }

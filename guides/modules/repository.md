@@ -194,7 +194,7 @@ Converts search input to TypeORM query format:
 ])
 ```
 
-See [TransformTypeormSearch](../decorators/transform-type-ormsearch.md).
+See [TransformTypeormSearch](../decorators/transform-typeorm-search.md).
 
 ---
 
@@ -236,4 +236,4 @@ See [Module](./module.md) for full details.
 - [PostgresRepository](../infra/repository.md) — Generic PostgreSQL repository
 - [TransformSort](../decorators/transform-sort.md) — Sort validation
 - [TransformMongooseSearch](../decorators/transform-mongoose-search.md) — Mongoose filter conversion
-- [TransformTypeormSearch](../decorators/transform-type-ormsearch.md) — TypeORM filter conversion
+- [TransformTypeormSearch](../decorators/transform-typeorm-search.md) — TypeORM filter conversion

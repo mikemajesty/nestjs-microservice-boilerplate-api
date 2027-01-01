@@ -9,9 +9,10 @@ routes.
 
 ```typescript
 import { PermissionModule } from '../module'
+import { PermissionController } from '../controller'
 import { type AuthTestApp, AuthTestContext } from '@/utils/test/e2e'
 
-describe('PermissionController', () => {
+describe(PermissionController.name, () => {
   let context: AuthTestApp
   const auth = new AuthTestContext()
 

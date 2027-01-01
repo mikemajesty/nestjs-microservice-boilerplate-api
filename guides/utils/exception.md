@@ -1,14 +1,20 @@
 # Exception
 
-Centralized error handling system that provides a consistent base for all application errors, ensuring uniform error structure, tracing, and response formatting across the entire project.
+`BaseException` is the base class for the project's API exceptions. It provides
+consistent status, metadata, cause, and operation handling for errors processed
+by the global exception filter. Third-party and runtime errors do not inherit
+from it automatically.
 
 ## Purpose
 
-This utility serves as the **central hub for all error handling** throughout the application. Instead of using generic exceptions or inconsistent error formats, all errors extend from `BaseException`, providing standardized error handling, tracing integration, and consistent API responses.
+Use the project API exceptions when an error should follow the application's
+standard HTTP response and logging behavior. The global filter also handles
+other thrown errors and normalizes them for its response.
 
-## BaseException - Foundation for All Errors
+## BaseException - Foundation for API Exceptions
 
-The `BaseException` class is the foundation that all application errors inherit from:
+`BaseException` extends NestJS `HttpException` and carries API exception
+metadata:
 
 ```typescript
 export class BaseException extends HttpException {
@@ -49,6 +55,25 @@ ApiBadRequestException // 400 - Invalid request format
 ApiForbiddenException // 403 - Permission denied
 ApiTimeoutException // 408 - Request timeout
 ```
+
+### Constructor signatures
+
+The built-in `Api...Exception` classes take an `ApiExceptionOptions` object,
+not a message string:
+
+```typescript
+throw new ApiNotFoundException({ message: 'userNotFound' })
+throw new ApiUnprocessableEntityException({
+  message: 'cannotUpdateDeletedUser',
+  metadata: { operation: `${UserEntity.name}.updateEmail` }
+})
+```
+
+Custom exception classes define their own constructor signatures. A custom
+`ApiPaymentException` may accept a string, for example, while
+`ExternalServiceException` may accept a service name, message, and metadata.
+Follow the constructor of the exception being used; do not assume custom
+exceptions share the built-in `ApiExceptionOptions` signature.
 
 ## Critical Fields for Frontend Integration
 
@@ -184,7 +209,7 @@ throw new ExternalServiceException('PaymentAPI', 'gatewayUnavailable', {
 ```
 
 For classes whose methods throw errors without an existing operation, prefer
-the class-level [`WithErrorOperation`](../decorators/with-error-context.md)
+the class-level [`WithErrorOperation`](../decorators/with-error-operation.md)
 decorator. Set `metadata.operation` manually when a more specific step or
 boundary is important. Use `ClassName.name` rather than repeating the class name
 as a string. The operation is used for server-side logging; it is not included

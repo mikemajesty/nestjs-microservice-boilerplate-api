@@ -85,7 +85,7 @@ const advancedConfig = [
 ]
 ```
 
-### Conditional Formatting
+### Per-column styling
 
 ```typescript
 export class OrderExportService {
@@ -289,23 +289,24 @@ export class StreamingExportService {
 ## Controller Integration
 
 ```typescript
+import type { FastifyReply } from 'fastify'
+
 @Controller('exports')
 export class ExportController {
   @Get('users.xlsx')
   @HttpCode(200)
-  async exportUsers(@Query() filters: UserExportFilters, @Res() res: Response): Promise<void> {
+  async exportUsers(@Query() filters: UserExportFilters, @Res() reply: FastifyReply): Promise<void> {
     const users = await this.userService.findForExport(filters)
     const excelBuffer = await this.userExportService.exportUsers(users)
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="users-${Date.now()}.xlsx"`)
-    res.setHeader('Content-Length', excelBuffer.length)
-
-    res.end(excelBuffer)
+    reply
+      .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('Content-Disposition', `attachment; filename="users-${Date.now()}.xlsx"`)
+      .send(excelBuffer)
   }
 
   @Get('financial-report.xlsx')
-  async exportFinancialReport(@Query() filters: ReportFilters, @Res() res: Response): Promise<void> {
+  async exportFinancialReport(@Query() filters: ReportFilters, @Res() reply: FastifyReply): Promise<void> {
     // Pre-check data size to avoid hitting the limit
     const recordCount = await this.transactionService.countRecords(filters)
 
@@ -324,9 +325,10 @@ export class ExportController {
     const transactions = await this.transactionService.findForReport(filters)
     const excelBuffer = await this.financialReportService.generateMonthlyReport(transactions)
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('Content-Disposition', `attachment; filename="financial-report-${Date.now()}.xlsx"`)
-    res.end(excelBuffer)
+    reply
+      .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('Content-Disposition', `attachment; filename="financial-report-${Date.now()}.xlsx"`)
+      .send(excelBuffer)
   }
 }
 ```

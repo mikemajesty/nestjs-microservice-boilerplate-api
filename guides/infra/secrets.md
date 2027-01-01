@@ -67,7 +67,7 @@ export class PaymentService {
 │           │                                                                 │
 │           ▼                                                                 │
 │  ┌─────────────────┐     ┌──────────────────────────────────────────────┐  │
-│  │  schema.ts      │ ──▶ │  Zod Validation                              │  │
+│  │  types.ts       │ ──▶ │  Zod Validation                              │  │
 │  │ SecretsSchema() │     │  • Required fields present?                  │  │
 │  └─────────────────┘     │  • Types correct?                            │  │
 │                          │  • URLs valid?                               │  │
@@ -92,7 +92,7 @@ export class PaymentService {
 | ------------ | ------------------------------------------------------------------------ |
 | `adapter.ts` | Abstract class defining the **interface** (types)                        |
 | `service.ts` | **Builder** - maps env vars into a configuration object                  |
-| `schema.ts`  | **Validation schema** - defines conversion and validation rules          |
+| `types.ts`   | **Validation schema** - defines conversion and validation rules            |
 | `module.ts`  | **Provider** - builds, validates, freezes, and exposes the configuration |
 
 ## Adding a New Environment Variable
@@ -132,10 +132,10 @@ export class SecretsService {
 
 `build(): ISecretsAdapter` makes the compiler require the new property in the builder. `get()` only helps TypeScript describe the expected shape; it does not convert runtime values.
 
-### Step 3: Add Validation (schema.ts)
+### Step 3: Add Validation (`types.ts`)
 
 ```typescript
-// src/infra/secrets/schema.ts
+// src/infra/secrets/types.ts
 export const SecretsSchema = () =>
   Schema.object<ZodInferSchema<ISecretsAdapter>>({
     // ... existing validations
@@ -188,6 +188,8 @@ DEBUG_MODE: Schema.boolean().optional().default(false)
 ### Type Transformation
 
 ```typescript
+import { LogLevelEnum } from '@/infra/logger/types'
+
 // String from env → Number in code
 PORT: Schema.number()
   .or(Schema.string())
@@ -207,7 +209,7 @@ FROM: Schema.string().email()
 
 // Must be one of allowed values
 ENV: Schema.enum(EnvEnum) // 'local' | 'dev' | 'hml' | 'prd'
-LOG_LEVEL: Schema.enum(LogLevelEnum) // 'debug' | 'info' | 'warn' | 'error'
+LOG_LEVEL: Schema.enum(LogLevelEnum) // 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent'
 ```
 
 ### Nested Objects
@@ -284,7 +286,7 @@ The magic of `ZodInferSchema<ISecretsAdapter>` ensures the validation schema **m
 
 ```typescript
 // If you add a property to ISecretsAdapter but forget to add validation,
-// TypeScript will show an error in schema.ts!
+// TypeScript will show an error in src/infra/secrets/types.ts!
 
 const SecretsSchema = () =>
   Schema.object<ZodInferSchema<ISecretsAdapter>>({

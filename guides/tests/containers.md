@@ -52,11 +52,13 @@ All three wrappers follow the same lifecycle:
 `MONGO_DATABASE` when none is passed.
 
 ```typescript
+import { CatMongo } from '@/infra/database/mongo/schemas/cat'
+
 const container = new TestMongoContainer('repository_integration')
 
 beforeAll(async () => {
   await container.start()
-  model = new Cat().repository(container.getConnection())
+  model = new CatMongo().repository(container.getConnection())
 })
 
 afterEach(async () => {
@@ -78,11 +80,15 @@ a TypeORM `DataSource` with the project's migrations, entities and naming
 strategy (or the `DataSourceOptions` passed to the constructor).
 
 ```typescript
+import { UserEntity } from '@/core/user/entity/user'
+import { UserPostgresSchema } from '@/infra/database/postgres/schemas/user'
+import { UserRepository } from '@/modules/user/repository'
+
 const container = new TestPostgresContainer()
 
 beforeAll(async () => {
   await container.start()
-  repository = container.getDomainRepository(UserSchema, UserEntity, UserRepository)
+  repository = container.getDomainRepository(UserPostgresSchema, UserEntity, UserRepository)
 })
 
 afterAll(async () => {

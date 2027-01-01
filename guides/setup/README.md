@@ -18,7 +18,7 @@ guides/setup/
 | Guide | Implementation | Description |
 |-------|----------------|-------------|
 | [Main](./main.md) | [main.ts](../../src/main.ts) | Application bootstrap, security headers, error handling |
-| [Environment](./environment.md) | [.env](../../.env) | All environment variables with descriptions |
+| [Environment](./environment.md) | [Secrets schema](../../src/infra/secrets/types.ts) | Application environment variables and validation |
 | [Package](./package.md) | [package.json](../../package.json) | npm scripts for dev, test, build, docker |
 | [Docker](./docker.md) | [Dockerfile](../../Dockerfile), [docker-compose-infra.yml](../../docker-compose-infra.yml) | Multi-stage build, infrastructure services |
 | [Husky](./husky.md) | [.husky/](../../.husky/) | Pre-commit, commit-msg, pre-push hooks |
@@ -26,8 +26,8 @@ guides/setup/
 ## Quick Start
 
 ```bash
-# 1. Configure environment
-cp .env.example .env
+# 1. Create and configure the local .env from setup/environment.md
+nano .env
 
 # 2. Start infrastructure (MongoDB, PostgreSQL, Redis, etc.)
 npm run setup

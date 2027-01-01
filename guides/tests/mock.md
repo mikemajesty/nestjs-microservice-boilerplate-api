@@ -26,6 +26,7 @@ Use `Schema.mock()` in tests rather than importing the underlying
 | `Boolean()`            | Faker boolean                                          |
 | `Array(length, make)`  | Array built by calling `make` once per element        |
 | `User(overrides?)`     | `UserRequest` with generated fields, test session ID and every `RoleEnum` role |
+| `SESSION_ID`           | Shared test session ID used by `User()`                |
 | `Tracing()`            | `ApiTracingInput` with a deep-mocked tracing object and generated user |
 | `faker`                | Shared Faker instance, for values not covered above   |
 
@@ -35,6 +36,9 @@ const email = MockUtils.faker.internet.email()
 const tracing = MockUtils.Tracing()
 const users = MockUtils.Array(3, () => MockUtils.User())
 ```
+
+`TestEnd2EndUtils.SESSION_ID` is an alias of `MockUtils.SESSION_ID`; use the
+`MockUtils` constant as the shared source of the test session ID.
 
 - Generated values are not fixed constants. If the exact value matters to a
   scenario, use a literal or an override; for deterministic time, use a fixed
@@ -56,7 +60,7 @@ Use the typed value helpers for dependency methods and callbacks:
 const find = MockUtils.mockResolvedValue<UserEntity>(null)
 const create = MockUtils.mockResolvedValue<CreatedModel>({ created: true, id: MockUtils.UUID() })
 const verify = MockUtils.mockRejectedValue<UserRequest>(new ApiUnauthorizedException({ message: 'invalidToken' }))
-const emit = MockUtils.mockReturnValue<EmitEventOutput>()
+const emit = MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
 ```
 
 | Helper                                      | Creates                                                         |
@@ -90,8 +94,8 @@ const emit = MockUtils.mockReturnValue<EmitEventOutput>()
   ```typescript
   providers: [
     MockUtils.mockProvider(IUserRepository),
-    MockUtils.mockProvider(IEventAdapter, {
-      emit: MockUtils.mockReturnValue<EmitEventOutput>()
+    MockUtils.mockProvider(IInProcessEventEmitterAdapter, {
+      emit: MockUtils.mockReturnValue<InProcessEventEmitterOutput>()
     })
   ]
   ```

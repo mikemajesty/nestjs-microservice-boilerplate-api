@@ -1,6 +1,11 @@
-# NormalizeTypeormFilter Decorator
+# NormalizeTypeormFilter
 
-Adds an explicit `deletedAt IS NULL` condition to TypeORM filters, including each condition in an OR array. It accepts an optional argument index for methods where the filter is not the first parameter.
+`@NormalizeTypeormFilter()` adds `deletedAt: IsNull()` to a TypeORM `where`
+filter, ensuring soft-deleted entities are excluded. It overwrites any
+caller-supplied `deletedAt` condition and does not mutate the input.
+
+The decorator targets the first method argument by default. Pass an argument
+index when the filter appears later:
 
 ```typescript
 @NormalizeTypeormFilter()
@@ -14,4 +19,11 @@ async findWithFields(fields: string[], filter?: Partial<UserEntity>) {
 }
 ```
 
-The decorator creates a new filter object and does not mutate the caller's input. It is intended for methods whose annotated argument is a TypeORM `where` filter, not for arbitrary options or command lists.
+For an array of `where` conditions, each condition receives `deletedAt:
+IsNull()`; TypeORM treats that array as OR conditions. An empty array remains
+empty. An `undefined` filter becomes `{ deletedAt: IsNull() }`, so an optional
+filter parameter still limits the query to active entities. `null` and other
+non-object values pass through unchanged.
+
+Use this only on methods whose indexed argument is a TypeORM `where` filter,
+not on arbitrary options or command lists.

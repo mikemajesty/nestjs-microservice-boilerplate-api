@@ -21,7 +21,8 @@ import { IsNull } from 'typeorm'
  * The original filter properties are preserved, except for `deletedAt`,
  * which is always overwritten with `IsNull()`.
  *
- * If the specified argument is not an object or an array, it is passed
+ * If the specified argument is undefined, it is normalized as an empty filter.
+ * Empty arrays remain unchanged. Null and other non-object values are passed
  * to the original method without modification.
  *
  * The normalized filter replaces the original argument before the

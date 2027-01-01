@@ -108,10 +108,12 @@ repository; the caller controls its transaction lifecycle.
 ### PostgreSQL
 
 `IdempotencyPostgresModule` provides the PostgreSQL implementation. Acquisition
-runs in a transaction and serializes each identity with a transaction-scoped
-advisory lock; an existing row is locked with `FOR UPDATE`. PostgreSQL server
-clock functions decide expiration and TTL. When no `EntityManager` is supplied,
-the repository creates a transaction; a supplied manager is used as-is.
+runs in a transaction and tries a transaction-scoped advisory lock for each
+identity. Contention returns `PROCESSING` instead of waiting for that lock; an
+existing row is also locked with `FOR UPDATE`. PostgreSQL server clock
+functions decide expiration and TTL. When no `EntityManager` is supplied, the
+repository creates a `READ COMMITTED` transaction. A supplied manager is used
+as-is and must belong to an active `READ COMMITTED` transaction.
 
 ## HTTP retries and idempotency keys
 

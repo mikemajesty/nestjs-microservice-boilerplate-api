@@ -10,8 +10,8 @@ import { ObjectUtils } from '@/utils/object'
  * is executed by applying the following transformations:
  *
  * - Adds `deletedAt: null` to exclude soft-deleted documents.
- * - Converts the `id` field into MongoDB's `_id` field and removes
- *   the original `id` property.
+ * - Converts a root-level `id` field into MongoDB's `_id` field and removes
+ *   the original `id` property. A nested `customer.id` remains unchanged.
  * - Flattens nested filter objects into MongoDB dot notation.
  *
  * Nested objects are converted into dot-separated field paths,

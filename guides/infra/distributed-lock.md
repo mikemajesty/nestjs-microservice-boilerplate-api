@@ -12,6 +12,9 @@ negative, or non-canonical tokens before converting to `bigint`, so JavaScript
 does not lose 64-bit integer precision. Redis errors during acquisition
 propagate to the caller.
 
+The key is trimmed, must be non-empty, and is limited to 256 characters.
+`ttlSeconds` must be a positive safe integer.
+
 ```ts
 const lock = await this.distributedLock.tryAcquireLock({
   key: `invoice:${invoiceId}`,
@@ -41,9 +44,10 @@ try {
 Always release in a `finally` block. Release is conditional on the owner token,
 so an expired lock that has since been acquired by another process is not
 deleted by the previous owner. Release is best-effort: if Redis rejects the
-release command or returns a value other than its expected `0`/`1`, the service
-logs the failure and the lock remains until its TTL expires; the returned
-`release()` promise does not report that failure to the caller.
+release command or returns an unexpected value, the service logs the failure
+and resolves the returned `release()` promise. The caller cannot know whether
+Redis applied a command whose response was lost; if the lock remains held, its
+TTL eventually releases it.
 
 ## Fencing tokens
 

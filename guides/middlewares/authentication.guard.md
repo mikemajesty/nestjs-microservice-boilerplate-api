@@ -102,61 +102,48 @@ Every access token carries the id of its login session (`sid`). After verifying 
 checks that the session still exists in Redis:
 
 ```typescript
-const active = await this.session.isActive(request.user.id, request.user.sid)
+const active = await this.args.session.isActive({ userId: user.id, sessionId: user.sid })
 if (!active) {
-  throw new ApiUnauthorizedException('you have been logged out')
+  this.reject({
+    request,
+    message: 'session is no longer active',
+    code: 'AUTH_SESSION_INACTIVE',
+    operation: 'ensureActiveSession'
+  })
 }
 ```
 
 Logout, password change and password reset end sessions, so their tokens are rejected right away.
-Tokens without `sid` (for example password-reset tokens) are rejected as `invalidToken`.
+Tokens without `sid` (for example password-reset tokens) are rejected with
+`AUTH_TOKEN_INVALID` (the response message is normalized to `Unauthorized`).
 See [Session](../libs/session.md).
 
 ## Error Responses
 
-**401 Unauthorized** - No token:
+The filter normalizes all `401` response messages to `Unauthorized`. The stable
+`error.code` identifies the authentication failure:
 
 ```json
 {
   "error": {
-    "code": 401,
-    "message": ["no token provided"]
+    "code": "AUTH_TOKEN_MISSING",
+    "status": 401,
+    "name": "ApiUnauthorizedException",
+    "message": ["Unauthorized"],
+    "timestamp": "2025-01-15T10:30:00.000Z",
+    "path": "/api/users/me",
+    "observability": {
+      "correlationId": "corr-abc",
+      "requestId": "req-abc",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00f067aa0ba902b7"
+    }
   }
 }
 ```
 
-**401 Unauthorized** - Malformed header:
-
-```json
-{
-  "error": {
-    "code": 401,
-    "message": ["malformed authorization header"]
-  }
-}
-```
-
-**401 Unauthorized** - Invalid token:
-
-```json
-{
-  "error": {
-    "code": 401,
-    "message": ["invalidToken"]
-  }
-}
-```
-
-**401 Unauthorized** - Logged out:
-
-```json
-{
-  "error": {
-    "code": 401,
-    "message": ["you have been logged out"]
-  }
-}
-```
+Other guard codes are `AUTH_HEADER_MALFORMED`, `AUTH_TOKEN_INVALID`,
+`AUTH_SESSION_INACTIVE`, and `AUTH_SESSION_UNVERIFIABLE`.
 
 ## Summary
 
@@ -165,7 +152,7 @@ See [Session](../libs/session.md).
 | **Decorator** | `@Public()` to skip                              |
 | **Header**    | `Authorization: Bearer <token>`                  |
 | **Verify**    | JWT via `ITokenAdapter`                          |
-| **Session**   | Redis key `auth:session:<userId>:<sid>`          |
+| **Session**   | Active session checked through `ISessionAdapter` |
 | **401**       | Missing, malformed, invalid token or ended session |
 | **Runs**      | Before `AuthorizationGuard`                      |
 

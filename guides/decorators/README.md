@@ -10,11 +10,11 @@ in the paths, but the Markdown files are not nested.
 | `src/utils/decorators/request-timeout.decorator.ts`                           | `RequestTimeout`          | [request-timeout.md](./request-timeout.md)                     |
 | `src/utils/decorators/role.decorator.ts`                                      | `Permission`              | [permission.md](./permission.md)                               |
 | `src/utils/decorators/validate-schema.decorator.ts`                           | `ValidateSchema`          | [validate-schema.md](./validate-schema.md)                     |
-| `src/utils/decorators/with-error-context.decorator.ts`                        | `WithErrorOperation`      | [with-error-context.md](./with-error-context.md)               |
+| `src/utils/decorators/with-error-context.decorator.ts`                        | `WithErrorOperation`      | [with-error-operation.md](./with-error-operation.md)           |
 | `src/utils/decorators/filter/mongoose/normalize-mongoose-filter.decorator.ts` | `NormalizeMongooseFilter` | [normalize-mongoose-filter.md](./normalize-mongoose-filter.md) |
 | `src/utils/decorators/filter/mongoose/transform-mongoose-search.decorator.ts` | `TransformMongooseSearch` | [transform-mongoose-search.md](./transform-mongoose-search.md) |
 | `src/utils/decorators/filter/typeorm/normalize-typeorm-filter.decorator.ts`   | `NormalizeTypeormFilter`  | [normalize-typeorm-filter.md](./normalize-typeorm-filter.md)   |
-| `src/utils/decorators/filter/typeorm/transform-type-orm-search.decorator.ts`  | `TransformTypeormSearch`  | [transform-type-ormsearch.md](./transform-type-ormsearch.md)   |
+| `src/utils/decorators/filter/typeorm/transform-typeorm-search.decorator.ts`  | `TransformTypeormSearch`  | [transform-typeorm-search.md](./transform-typeorm-search.md)   |
 | `src/utils/decorators/sort/transform-sort.decorator.ts`                       | `TransformSort`           | [transform-sort.md](./transform-sort.md)                       |
 
 `AllowedFilter`, `SearchTypeEnum`, and other shared decorator types are

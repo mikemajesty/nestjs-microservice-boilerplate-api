@@ -135,35 +135,46 @@ Request
 ```json
 {
   "error": {
-    "code": 401,
-    "message": ["invalidToken"]
+    "code": "AUTH_TOKEN_INVALID",
+    "status": 401,
+    "name": "ApiUnauthorizedException",
+    "message": ["Unauthorized"],
+    "timestamp": "2025-01-15T10:30:00.000Z",
+    "path": "/api/users",
+    "observability": {
+      "correlationId": "corr-abc",
+      "requestId": "req-abc",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00f067aa0ba902b7"
+    }
   }
 }
 ```
 
-**403 Forbidden** - User not found (access revoked):
+**403 Forbidden** - Permission denied:
 
 ```json
 {
   "error": {
-    "code": 403,
-    "message": ["accessRevoked"]
-  }
-}
-```
-
-**403 Forbidden** - No permission:
-
-```json
-{
-  "error": {
-    "code": 403,
+    "code": "AUTH_PERMISSION_DENIED",
+    "status": 403,
+    "name": "AuthorizationException",
     "message": ["You Shall Not Pass"],
-    "context": "UserController/deleteUser",
-    "parameters": { "permission": "user:delete" }
+    "timestamp": "2025-01-15T10:30:00.000Z",
+    "path": "/api/users",
+    "observability": {
+      "correlationId": "corr-abc",
+      "requestId": "req-abc",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00f067aa0ba902b7"
+    }
   }
 }
 ```
+
+The exception's `operation` metadata is used for server-side error context; it
+is not included in the response body. The filter exposes `details`, not
+arbitrary metadata such as the required permission.
 
 ## Summary
 

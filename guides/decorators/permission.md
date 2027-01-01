@@ -1,230 +1,54 @@
-# Permission Decorator
+# Permission
 
-Critical authorization decorator that **enforces granular access control** on route endpoints. This decorator ensures only users with specific permissions can access protected resources, implementing a **robust permission-based security system**.
+`@Permission(name)` validates a permission name and stores it as Nest metadata
+for the route. The decorator does **not** enforce access by itself;
+`AuthorizationGuard` reads the metadata and checks the authenticated user's
+permissions.
 
-## The Authorization Problem
+## Permission names
 
-Without proper permission control, applications face serious security vulnerabilities:
-
-```typescript
-// ❌ DANGEROUS: No permission control
-@Post('cats')
-async createCat(@Req() { body }: ApiRequest) {
-  // ANY authenticated user can create cats
-  return this.catService.create(body)
-}
-
-// ❌ RISKY: Role-only authorization (too broad)
-@Roles('admin', 'user')
-@Post('cats')
-async createCat(@Req() { body }: ApiRequest) {
-  // All users can create cats - no granular control
-  return this.catService.create(body)
-}
-```
-
-## Permission-Based Security
-
-The `@Permission` decorator provides **fine-grained access control** with standardized permission naming:
+Names must match `^[a-z]+:[a-z-]+$`: a lowercase resource, a colon, then a
+lowercase action that may contain hyphens.
 
 ```typescript
-// ✅ SECURE: Granular permission control
-@Post('cats')
 @Permission('cat:create')
-async createCat(@Req() { body }: ApiRequest) {
-  // Only users with 'cat:create' permission can access
-  return this.catService.create(body)
-}
+@Permission('permission:routes-view')
 ```
 
-## Permission Format Requirements
+Uppercase letters, spaces, underscores, and other formats are rejected; the
+decorator does not automatically lowercase invalid input. Invalid names throw
+`ApiInternalServerException` with code `DECORATOR_PERMISSION_FORMAT`.
 
-### **Mandatory Colon Format**
+The existing permission records are created by the
+[permission seed migration](../../src/infra/database/postgres/migrations/1727654555722-insertPermissions.ts).
+When adding a new route permission, add the matching database record and
+associate it with the appropriate role as well.
 
-All permissions MUST follow the `resource:action` pattern:
+## Applying and enforcing permissions
 
-```typescript
-// ✅ CORRECT FORMAT
-@Permission('cat:create')     // Resource: cat, Action: create
-@Permission('user:update')    // Resource: user, Action: update
-@Permission('role:delete')    // Resource: role, Action: delete
-
-// ❌ INVALID FORMAT - Will throw ApiInternalServerException
-@Permission('createcat')      // Missing colon
-@Permission('cat-create')     // Wrong separator
-@Permission('CAT:CREATE')     // Will be auto-lowercased to 'cat:create'
-```
-
-### **Auto-Sanitization**
-
-The decorator automatically converts permissions to lowercase:
-
-```typescript
-@Permission('CAT:CREATE')     // Becomes 'cat:create'
-@Permission('User:Update')    // Becomes 'user:update'
-@Permission('ROLE:DELETE')    // Becomes 'role:delete'
-```
-
-## Real Permission System
-
-### **Database Structure**
-
-From migrations, the system defines these permissions:
-
-```typescript
-// User permissions
-const userPermissions = [
-  'cat:create',
-  'cat:update',
-  'cat:getbyid',
-  'cat:list',
-  'cat:delete',
-  'user:logout',
-  'user:create',
-  'user:update',
-  'user:list',
-  'user:getbyid',
-  'user:changepassword',
-  'user:delete'
-]
-
-// Backoffice permissions
-const backofficePermissions = [
-  'permission:create',
-  'permission:update',
-  'permission:getbyid',
-  'permission:list',
-  `health:metrics`,
-  'permission:delete',
-  'role:create',
-  'role:update',
-  'role:getbyid',
-  'role:list',
-  'role:delete',
-  'role:addpermission',
-  'role:deletepermission'
-]
-```
-
-### **Controller Implementation**
+Apply the decorator to a route handler, as current controllers do:
 
 ```typescript
 @Controller('cats')
 export class CatController {
   @Post()
   @Permission('cat:create')
-  async create(@Req() { body }: ApiRequest) {
-    return this.catService.create(body)
-  }
-
-  @Get(':id')
-  @Permission('cat:getbyid')
-  async getById(@Param('id') id: string) {
-    return this.catService.getById(id)
-  }
-
-  @Get()
-  @Permission('cat:list')
-  async list(@Query() query: ListCatsDto) {
-    return this.catService.list(query)
-  }
-
-  @Put(':id')
-  @Permission('cat:update')
-  async update(@Param('id') id: string, @Req() { body }: ApiRequest) {
-    return this.catService.update(id, body)
-  }
-
-  @Delete(':id')
-  @Permission('cat:delete')
-  async delete(@Param('id') id: string) {
-    return this.catService.delete(id)
+  async create(@Req() request: ApiRequest) {
+    return this.catService.create(request.body)
   }
 }
 ```
 
-## Prerequisites for Functionality
+The [`GuardsModule`](../../src/middlewares/guards/module.ts) registers
+`AuthenticationGuard` before `AuthorizationGuard`. Authentication validates a
+supplied bearer token and its active session, then populates `request.user`.
+Authorization reads the route's permission metadata and checks the user's
+assigned roles for an exact match against their permission names. It uses the
+repositories and cache-aside layer; the decorator itself does not load roles,
+permissions, or database records. Role and permission lookups are cached, so
+review cache invalidation and TTL behavior when immediate revocation matters.
 
-### **1. Permission Guard Implementation**
-
-The decorator requires a **PermissionGuard** that:
-
-- Extracts user permissions from JWT/session
-- Compares required permission with user permissions
-- Allows/denies access based on permission match
-
-### **2. Database Schema Setup**
-
-Required tables from migrations:
-
-- **permissions** table with predefined permissions
-- **roles** table defining available roles
-- **users_roles** junction table for user-role mapping
-- **permissions_roles** junction table for role-permission mapping
-
-The permission system works through roles: **User → Role → Permission**
-
-```
-┌─────────────┐    ┌─────────────┐    ┌─────────────┐
-│    User     │───▶│    Role     │───▶│ Permission  │
-│             │    │             │    │             │
-│ mike.lima   │    │ admin       │    │ cat:create  │
-│ john.doe    │    │ user        │    │ cat:update  │
-│ jane.smith  │    │ editor      │    │ user:list   │
-└─────────────┘    └─────────────┘    └─────────────┘
-       │                   │                   │
-       │                   │                   │
-  users_roles       permissions_roles      permissions
-  (ManyToMany)       (ManyToMany)            table
-```
-
-**TypeORM Relationships:**
-
-- `UserSchema.roles` → `@ManyToMany(() => RoleSchema)` via `users_roles` table
-- `RoleSchema.permissions` → `@ManyToMany(() => PermissionSchema)` via `permissions_roles` table
-- Both relationships use `eager: true` for automatic loading
-
-**Authorization Flow:**
-
-1. Request arrives with `@Permission('cat:create')`
-2. Extract user from JWT token
-3. Get user's roles via `users_roles` junction (eager loaded)
-4. Get role permissions via `permissions_roles` junction (eager loaded)
-5. Check if any role has required permission
-6. Allow/deny access based on permission match
-
-### **3. Authentication Prerequisites**
-
-User must be authenticated with:
-
-- Valid JWT token containing user ID
-- User roles loaded and available in request context
-- Role-to-permission resolution to determine user permissions
-
-## Security Benefits
-
-### **🔒 Granular Access Control**
-
-- **Resource-specific permissions** instead of broad roles
-- **Action-level security** (create vs read vs delete)
-- **Principle of least privilege** enforcement
-
-### **🛡️ Standardized Permission Format**
-
-- **Consistent naming convention** across entire application
-- **Auto-validation** prevents malformed permissions
-- **Case-insensitive** handling reduces errors
-
-### **⚡ Performance Optimized**
-
-- **Metadata-based** implementation using NestJS SetMetadata
-- **Guard-level checking** prevents unnecessary route execution
-- **Cached permission resolution** for authenticated users
-
-### **🔧 Maintainable Security**
-
-- **Centralized permission definitions** in migrations
-- **Clear permission hierarchy** with resource:action pattern
-- **Easy permission auditing** and management
-
-The Permission decorator is the **cornerstone of application security**, ensuring that every protected endpoint validates user permissions before executing business logic, implementing defense-in-depth with granular, standardized access control.
+Authentication failures return `401`; an authenticated user without the
+required permission is rejected with `403`. `@Public()` affects the
+authentication guard only; it does not bypass a permission declared on the
+same route. See [Public](./public.md).

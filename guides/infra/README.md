@@ -12,6 +12,7 @@ src/infra/
 ├── database/           # MongoDB + PostgreSQL
 ├── email/              # Email service with templates
 ├── http/               # HTTP client (Axios wrapper)
+├── idempotency/        # Request/event idempotency over MongoDB and PostgreSQL
 ├── logger/             # Structured logging (Pino + Loki)
 ├── repository/         # Database-agnostic repository pattern
 ├── transactional-outbox/ # Transactional event persistence over MongoDB and PostgreSQL
@@ -30,7 +31,9 @@ src/infra/
 | [Cache](./cache.md)                               | [cache/](../../src/infra/cache/)                                   | ICacheAdapter for Redis and Memory (node-cache)                          |
 | [Cache Aside](./cache-aside.md)                   | [cache/aside/](../../src/infra/cache/aside/)                       | Read-through cache with batching, single-flight, and invalidation        |
 | [Distributed Lock](./distributed-lock.md)         | [distributed-lock/](../../src/infra/distributed-lock/)             | Redis lease with owner-safe release and fencing tokens                   |
+| [Idempotency](./idempotency.md)                   | [idempotency/](../../src/infra/idempotency/)                       | Atomic acquire, completion, failure, and response replay                 |
 | [Transactional Outbox](./transactional-outbox.md) | [transactional-outbox/](../../src/infra/transactional-outbox/)     | Atomic event enqueue and lease-based delivery for PostgreSQL and MongoDB |
+| [Timeout Budget](./timeout-budget.md)             | [TimeoutBudget](../../src/utils/request/timeout-budget.ts)          | Shared default timeout ceilings and active request-deadline budget       |
 | [Database overview](./database/README.md)         | [database/](../../src/infra/database/)                             | Connection ownership and database responsibilities                       |
 | [Database schemas](./database/schema.md)          | [database/{mongo,postgres}/schemas/](../../src/infra/database/)    | Shared schema factory pattern and driver-specific usage                  |
 | [Database migrations](./database/migration.md)    | [database/{mongo,postgres}/migrations/](../../src/infra/database/) | Historical schema and data changes                                       |
@@ -70,14 +73,20 @@ After creating (via scaffold or manually), you **must** register it in `src/infr
 // src/infra/module.ts
 import { Module } from '@nestjs/common'
 
+import { CacheAsideModule } from './cache/aside'
 import { CacheMemoryModule } from './cache/memory'
 import { CacheRedisModule } from './cache/redis'
 import { MongoDatabasePrimaryModule } from './database/mongo'
-import { PostgresDatabasePrimaryModule } from './database/postgres/module'
+import { PostgresDatabasePrimaryModule } from './database/postgres'
+import { DistributedLockModule } from './distributed-lock'
 import { EmailModule } from './email'
 import { HttpModule } from './http'
+import { IdempotencyMongoModule } from './idempotency/mongo'
+import { IdempotencyPostgresModule } from './idempotency/postgres'
 import { LoggerModule } from './logger'
 import { SecretsModule } from './secrets'
+import { TransactionalOutboxMongoModule } from './transactional-outbox'
+import { TransactionalOutboxPostgresModule } from './transactional-outbox/postgres'
 import { NewModule } from './new-module' // 👈 1. Import
 
 @Module({
@@ -90,6 +99,12 @@ import { NewModule } from './new-module' // 👈 1. Import
     CacheRedisModule,
     CacheMemoryModule,
     EmailModule,
+    DistributedLockModule,
+    CacheAsideModule,
+    IdempotencyMongoModule,
+    IdempotencyPostgresModule,
+    TransactionalOutboxPostgresModule.forRoot(),
+    TransactionalOutboxMongoModule.forRoot(),
     NewModule // 👈 2. Add to imports
   ],
   exports: [
@@ -101,6 +116,12 @@ import { NewModule } from './new-module' // 👈 1. Import
     CacheRedisModule,
     CacheMemoryModule,
     EmailModule,
+    CacheAsideModule,
+    DistributedLockModule,
+    IdempotencyMongoModule,
+    IdempotencyPostgresModule,
+    TransactionalOutboxPostgresModule,
+    TransactionalOutboxMongoModule,
     NewModule // 👈 3. Add to exports
   ]
 })

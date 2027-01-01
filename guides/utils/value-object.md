@@ -99,12 +99,15 @@ implementation checks it at runtime as well. If it is absent, construction
 throws `ApiUnprocessableEntityException` with code
 `VALUE_OBJECT_SCHEMA_REQUIRED`.
 
-## Use a Value Object inside an Entity
+## Use Value Object data inside an Entity
 
 An entity can use a Value Object to model a field with its own validation and
-domain behavior. The entity schema embeds the Value Object's **schema**, not
-its class. `BaseEntity` parses nested values as plain data and does not
-automatically construct Value Object instances.
+domain behavior. In this example, `BaseValueObject` provides a class for that
+behavior, but the entity embeds and retains the Value Object's **schema-parsed
+data**, not its class instance. `BaseEntity` does not automatically construct
+nested Value Objects. Recreate the class explicitly when its behavior is
+needed, then pass its `toData()` back to the entity. Do not assume the entity
+property remains a Value Object instance.
 
 The following illustrative example uses only the existing `BaseValueObject`
 and `BaseEntity` APIs. `withCity()` is domain behavior defined by this example;

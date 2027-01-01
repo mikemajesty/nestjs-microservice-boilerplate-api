@@ -7,12 +7,12 @@ Complete reference for all environment variables used in this project.
 ## Quick Setup
 
 ```bash
-# Copy the example file
-cp .env.example .env
-
-# Edit with your values
+# Create the local environment file from the variables documented below
 nano .env
 ```
+
+There is no checked-in `.env.example`; `.env` is local configuration and must
+not be committed.
 
 ---
 
@@ -22,11 +22,10 @@ nano .env
 | ------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PORT`                    | `5000`                  | HTTP server port                                                                                                                                                                                     |
 | `HTTP_REQUEST_TIMEOUT_MS` | `5000`                  | Global HTTP request timeout in milliseconds; routes may override it with `@RequestTimeout()`. Also used to derive the dependency timeout budget, see [timeout-budget.md](../infra/timeout-budget.md) |
-| `NODE_ENV`                | `local`                 | Environment: `local`, `dev`, `hml`, `prod`                                                                                                                                                           |
+| `NODE_ENV`                | `local`                 | Environment: `local`, `test`, `dev`, `hml`, `prod`                                                                                                                                                    |
 | `HOST`                    | `http://localhost:5000` | Application base URL                                                                                                                                                                                 |
-| `WEBHOOK_HOST`            | -                       | Your public IP for webhooks                                                                                                                                                                          |
-| `TZ`                      | `America/Sao_Paulo`     | Host process timezone for libraries that use local time; `DateUtils` uses UTC or an explicit IANA timezone                                                                                           |
 | `LOG_LEVEL`               | `trace`                 | Log verbosity: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                                                                                                                          |
+| `CORS_ORIGINS`            | -                       | Comma-separated production origins allowed by CORS                                                                                                                                                  |
 
 ---
 
@@ -36,6 +35,7 @@ nano .env
 | ---------------------- | ---------------------------------------------- | --------------------------------------- |
 | `MONGO_URL`            | `mongodb://admin:admin123@127.0.0.1:27017/...` | Full connection string with replica set |
 | `MONGO_DATABASE`       | `nestjs_microservice`                          | Database name                           |
+| `IS_DOCUMENTDB`        | `false`                                        | Optional flag used to identify Amazon DocumentDB deployments |
 | `MONGO_ADMIN_PASSWORD` | `admin123`                                     | Admin user password                     |
 
 **Connection String Format:**
@@ -82,8 +82,9 @@ redis://:password@host:port
 | Variable                   | Default          | Description                                       |
 | -------------------------- | ---------------- | ------------------------------------------------- |
 | `JWT_SECRET_KEY`           | `MIGeMA0GCSq...` | Secret key for signing JWT tokens                 |
-| `TOKEN_EXPIRATION`         | `1h`             | Access token expiration (e.g., `1h`, `30m`, `7d`) |
-| `REFRESH_TOKEN_EXPIRATION` | `1d`             | Refresh token expiration                          |
+| `JWT_REFRESH_SECRET_KEY`   | -                | Separate secret used to sign refresh tokens       |
+| `TOKEN_EXPIRATION`         | -                | Access-token lifetime in seconds (numeric value)  |
+| `REFRESH_TOKEN_EXPIRATION` | -                | Refresh-token lifetime in seconds (numeric value) |
 
 ### Google OAuth
 
@@ -113,8 +114,7 @@ redis://:password@host:port
 
 | Variable                 | Default                 | Description                    |
 | ------------------------ | ----------------------- | ------------------------------ |
-| `ZIPKIN_URL`             | `http://localhost:9411` | Zipkin server URL              |
-| `COLLECTOR_OTLP_ENABLED` | `true`                  | Enable OpenTelemetry collector |
+| `ZIPKIN_URL`             | `http://localhost:9411` | Zipkin URL shown in the startup summary; the collector's exporter endpoint is configured in `.docker/collector/collector-config.yaml` |
 
 ### Metrics & Logs
 
@@ -139,12 +139,6 @@ redis://:password@host:port
 | `PGADMIN_DEFAULT_PASSWORD` | `PgAdmin2019!`           | pgAdmin login password |
 
 ---
-
-## System
-
-| Variable             | Default | Description                                    |
-| -------------------- | ------- | ---------------------------------------------- |
-| `UV_THREADPOOL_SIZE` | `8`     | Node.js libuv thread pool size (for async I/O) |
 
 ---
 
@@ -174,9 +168,14 @@ REDIS_URL=redis://:redis123@localhost:6379
 
 ```env
 POSTGRES_HOST=host.docker.internal
-MONGO_URL=mongodb://admin:admin123@host.docker.internal:27017/...
+MONGO_URL=mongodb://admin:admin123@host.docker.internal:27017/nestjs_microservice?authSource=admin&replicaSet=rs0&directConnection=true
 REDIS_URL=redis://:redis123@host.docker.internal:6379
 ```
+
+When connecting from a container outside the Compose network through the
+published primary MongoDB port, keep `directConnection=true`; otherwise replica
+set discovery may return Compose-only hostnames. Replace example credentials
+with the values from your local `.env`.
 
 ### Production
 
@@ -190,6 +189,6 @@ LOG_LEVEL=info
 
 ## Related Files
 
-- [.env](../../.env) - Environment file (not committed)
-- [.env.example](../../.env.example) - Example template
+- [Secrets schema](../../src/infra/secrets/types.ts) - Required application configuration and validation
+- [Secrets builder](../../src/infra/secrets/service.ts) - Maps environment variables into the secrets adapter
 - [Docker Reference](docker.md) - Container setup

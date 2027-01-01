@@ -28,7 +28,7 @@ Every error follows this robust structure:
     code: "USER_NOT_FOUND",
     status: 404,
     name: "ApiNotFoundException",
-    message: ["User not found"],
+    message: ["Not Found"],
     timestamp: "2025-01-15T10:30:00.000Z",
     path: "/api/users/123",
     observability: {
@@ -58,8 +58,8 @@ all values.
     "code": "USER_NOT_FOUND",
     "status": 404,
     "name": "ApiNotFoundException",
-    "message": ["User with ID 123 not found"],
-    "timestamp": "2025-01-15 10:30:00",
+    "message": ["Not Found"],
+    "timestamp": "2025-01-15T10:30:00.000Z",
     "path": "/api/users/123",
     "observability": {
       "correlationId": "corr-abc-123",
@@ -76,11 +76,10 @@ all values.
 ```json
 {
   "error": {
-    "code": "VALIDATION_ERROR",
     "status": 400,
     "name": "ApiBadRequestException",
     "message": ["email: Invalid email", "password: String must contain at least 8 character(s)"],
-    "timestamp": "2025-01-15 10:30:00",
+    "timestamp": "2025-01-15T10:30:00.000Z",
     "path": "/api/users",
     "observability": {
       "correlationId": "corr-def-456",
@@ -99,10 +98,12 @@ Some errors should **never expose internal details** to clients. The `DefaultErr
 ```typescript
 // src/utils/http-status.ts
 export const DefaultErrorMessage: { [key: string]: string } = {
-  ECONNREFUSED: 'Connection Refused',
+  ECONNREFUSED: 'Connection refused',
+  401: 'Unauthorized',
   403: 'You Shall Not Pass',
+  404: 'Not Found',
   405: 'Method Not Allowed',
-  500: 'Internal Server Error.',
+  500: 'Internal Server Error',
   502: 'Bad Gateway',
   503: 'Service Unavailable'
   // ... more
@@ -117,11 +118,11 @@ export const DefaultErrorMessage: { [key: string]: string } = {
 │                                                                    │
 │                              ▼                                     │
 │                                                                    │
-│  DefaultErrorMessage['ECONNREFUSED'] = 'Connection Refused'       │
+│  DefaultErrorMessage['ECONNREFUSED'] = 'Connection refused'       │
 │                                                                    │
 │                              ▼                                     │
 │                                                                    │
-│  Client sees: "Connection Refused"  ✅ (no IP leaked)             │
+│  Client sees: "Connection refused"  ✅ (no IP leaked)             │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -129,9 +130,9 @@ export const DefaultErrorMessage: { [key: string]: string } = {
 
 | Original Error               | Sanitized Response       |
 | ---------------------------- | ------------------------ |
-| `ECONNREFUSED 10.0.0.5:5432` | `Connection Refused`     |
-| `Error: DB password invalid` | `Internal Server Error.` |
-| `TypeError: Cannot read...`  | `Internal Server Error.` |
+| `ECONNREFUSED 10.0.0.5:5432` | `Connection refused`     |
+| `Error: DB password invalid` | `Internal Server Error`  |
+| `TypeError: Cannot read...`  | `Internal Server Error`  |
 | `403: JWT signature invalid` | `You Shall Not Pass`     |
 
 ## Error Type Handling

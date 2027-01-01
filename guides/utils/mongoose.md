@@ -1,88 +1,42 @@
-# Mongoose
+# MongoDB utilities
 
-MongoDB-specific utilities for enhanced text filtering, ObjectId handling, and query optimization.
+[`MongoUtils`](../../src/utils/mongoose.ts) contains MongoDB-specific helpers.
 
-## Key Text Filtering Features
-
-### escapeParentheses()
-
-Safely escapes parentheses in filter strings to prevent regex injection issues.
+## ObjectIds and offsets
 
 ```typescript
-MongoUtils.escapeParentheses('user(admin)')     // → 'user\\(admin\\)'
-MongoUtils.escapeParentheses(['test(1)', 'user(2)'])  // → ['test\\(1\\)', 'user\\(2\\)']
+MongoUtils.createObjectId() // new Mongoose ObjectId
+MongoUtils.isObjectId('507f1f77bcf86cd799439011') // boolean format check
+MongoUtils.toObjectId(id) // preserves an ObjectId or converts a string
+MongoUtils.toObjectIdArray(ids) // converts a list of IDs
+MongoUtils.calculateSkip(page, limit) // non-negative MongoDB skip value
 ```
 
-**Why Used**: Prevents regex errors when user input contains parentheses, which are special regex characters that can break MongoDB text queries.
+`isObjectId` checks for 24 hexadecimal characters. `toObjectId` delegates
+validation to Mongoose's `ObjectId` constructor.
 
-### diacriticSensitiveRegex()
+## Search patterns
 
-Converts text to regex patterns that match accented variations, perfect for Portuguese/Spanish content.
+`createRegexFilterText(text)` escapes regular-expression metacharacters,
+normalizes text to NFC, and replaces supported Latin letters with character
+groups that include common diacritic variants. It accepts a string or an array
+of strings and returns the same shape:
 
 ```typescript
-MongoUtils.diacriticSensitiveRegex('jose')    // → 'jos[e,é,ë,è,ê]'
-MongoUtils.diacriticSensitiveRegex('João')    // → 'J[o,ó,ö,ò,ô][a,á,à,ä,â,ã]o'
-MongoUtils.diacriticSensitiveRegex(['ana', 'carlos'])  // → ['[a,á,à,ä,â,ã]n[a,á,à,ä,â,ã]', 'c[a,á,à,ä,â,ã]rlos']
+const pattern = MongoUtils.createRegexFilterText('jose')
+// A regex pattern that can match common accented forms such as "José".
 ```
 
-**Character Mappings**:
-- `a` → `[a,á,à,ä,â,ã]`
-- `e` → `[e,é,ë,è,ê]` 
-- `i` → `[i,í,ï,ì,î]`
-- `o` → `[o,ó,ö,ò,ô]`
-- `c` → `[c,ç]`
-- `u` → `[u,ü,ú,ù]`
+The method returns a pattern string; the caller decides how it is applied to a
+Mongo query and whether to use case-insensitive options.
 
-### Combined Text Processing
+## Filters and transaction errors
 
-```typescript
-// Complete text filter processing
-MongoUtils.createRegexFilterText('José(admin)')
-// 1. Escapes parentheses: 'José\\(admin\\)'  
-// 2. Adds diacritic patterns: 'J[o,ó,ö,ò,ô]s[e,é,ë,è,ê]\\(admin\\)'
-```
+- `formatFilter(criteria)` requires a plain object. It maps a root-level `id`
+  to `_id`; an explicitly provided `_id` takes precedence. Other fields are
+  retained.
+- `isWriteConflictError(error)` recognizes Mongo transaction/write conflicts,
+  including transient transaction labels and duplicate-key races.
 
-## Benefits for MongoDB Filters
-
-### Flexible User Search
-```javascript
-// User searches for "jose" but database has "José"
-db.users.find({ name: { $regex: 'jos[e,é,ë,è,ê]', $options: 'i' } })
-// ✅ Matches: José, jose, Jose, Josè, etc.
-
-// User searches for "sao paulo" but database has "São Paulo"  
-db.locations.find({ city: { $regex: 's[a,á,à,ä,â,ã]o p[a,á,à,ä,â,ã]ulo', $options: 'i' } })
-// ✅ Matches: São Paulo, sao paulo, Sao Paulo, etc.
-```
-
-### Safe Input Handling
-```javascript
-// User input: "Test(1)" - without escaping would break regex
-// With escaping: safely handled as literal text match
-```
-
-## Other Utilities
-
-### ObjectId Helpers
-```typescript
-MongoUtils.createObjectId()                    // → new ObjectId
-MongoUtils.isObjectId('507f1f77bcf86cd799439011')  // → true/false
-MongoUtils.toObjectId('507f1f77bcf86cd799439011')  // → ObjectId instance
-```
-
-### Pagination Support  
-```typescript
-MongoUtils.calculateSkip(2, 10)  // → 10 (page 2, limit 10)
-```
-
-## Real-World Impact
-
-**Without diacritic handling:**
-- User searches "jose" → No results (database has "José")
-- User searches "sao paulo" → No results (database has "São Paulo")
-
-**With diacritic handling:**  
-- User searches "jose" → ✅ Finds "José", "jose", "José Carlos"
-- User searches "sao paulo" → ✅ Finds "São Paulo", "SAO PAULO"
-
-This is especially valuable for Brazilian/international applications where users may type without accents but expect to find accented content.
+See the Mongo repository and schema guides for how these utilities are used at
+the persistence boundary.
